@@ -77,6 +77,7 @@ between jobs and can be redeployed, scaled or replaced without touching user dat
 | `URL_SIGNING_SECRET` | Worker secret | signs media / source / artifact URLs |
 | `GEMINI_API_KEY` | Worker secret only (optional) | wording polish of validated findings |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Worker variables (optional) | primary model, and one model tried once when the primary is overloaded |
+| `AUTO_CONFIRM_POINTS` | Worker variable, default off | lets the media service's visual check confirm points without a person. Unvalidated: leave off |
 
 All three are server-side. None is ever sent to the browser or stored in the repository;
 `web/.dev.vars.example` and `media-service/.env.example` contain placeholders only.
@@ -112,3 +113,13 @@ The Worker is the only component that calls Gemini (`web/src/worker/llm.ts`), an
 * The media service deletes its working directory when a job ends (kept only after a retryable
   failure, so the retry can resume from the last completed stage).
 * No automatic expiry is implemented yet (limitation: add an R2 lifecycle rule or a cron purge).
+
+## Active-play gate
+
+Audio proposes candidate intervals; it does not establish that a point was played. Each point has a
+`source` (`auto` or `user`) and optional `play_json` evidence from the media service. The engine
+receives `confirmed` per point and returns status `unconfirmed` with no observations or findings
+unless it is true. `confirmed` is true when the user set or accepted the boundaries (saving the point
+editor sends `confirmed: true`, which turns the point into a `user` point and re-analyses it), or
+when `AUTO_CONFIRM_POINTS=on` and the evidence says `corroborated`. Reports carry
+`needsConfirmation` and count unconfirmed intervals separately from analysed ones.

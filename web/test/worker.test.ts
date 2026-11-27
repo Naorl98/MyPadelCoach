@@ -85,8 +85,16 @@ class Client {
     const up = await this.upload(mode);
     await this.waitFor(up.id, (d) => d.video.status === 'needs_identity', 'needs_identity');
     await this.ok('POST', `/api/videos/${up.id}/identity`, { me: [1], partner: [2], opp1: [3], opp2: [4] });
-    const d = await this.waitFor(up.id, (x) => x.video.status === 'ready' && x.report?.current, 'report');
+    await this.waitFor(up.id, (x) => x.video.status === 'ready' && x.report?.current, 'first report (awaiting confirmation)');
+    const d = await this.confirmPoints(up.id);
     return { ...up, d };
+  }
+  /** What the user does in the point editor: accept the proposed boundaries as real play. */
+  async confirmPoints(id: string) {
+    const before = await this.detail(id);
+    const res = await this.ok('PUT', `/api/videos/${id}/points`, { points: before.points.map((p: any) => ({ id: p.id, start: p.start_s, end: p.end_s, confirmed: true })) });
+    const d = await this.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > (before.report?.rev ?? -1), 'report after confirmation');
+    return Object.assign(d, { confirmChanged: res.changed as string[] });
   }
 }
 const waitJob = async (pred: (j: JobSpec) => boolean) => {
@@ -146,14 +154,26 @@ test('upload to report: resumable multipart, processing, identity, report, signe
   assert.equal((await c.req('POST', `/api/videos/${v.videoId}/identity`, { me: [1], partner: [1] })).status, 400, 'same track twice rejected');
   await c.ok('POST', `/api/videos/${v.videoId}/identity`, { me: [1], partner: [2], opp1: [3], opp2: [4] });
 
-  const d = await c.waitFor(v.videoId, (x) => x.video.status === 'ready' && x.report?.current, 'report');
+  // audio-proposed intervals are only candidates: the first report coaches nothing and asks for confirmation
+  const d0 = await c.waitFor(v.videoId, (x) => x.video.status === 'ready' && x.report?.current, 'report');
+  assert.equal(d0.report.data.needsConfirmation, true);
+  assert.equal(d0.report.data.findings.length + d0.report.data.patterns.length + d0.report.data.priorities.length, 0, 'no tactical feedback before play is confirmed');
+  assert.ok(d0.points.every((p: any) => p.source === 'auto' && p.status === 'unconfirmed'));
+  assert.equal(d0.report.data.coverage.points.unconfirmed, 3);
+
+  // the user confirms the boundaries in the point editor -> every point is analysed and the report is recomputed
+  const d = await c.confirmPoints(v.videoId);
+  assert.equal(d.confirmChanged.length, 3, 'confirming re-analyses every confirmed point');
+  assert.ok(d.points.every((p: any) => p.source === 'user' && p.status !== 'unconfirmed'));
   const r = d.report.data;
+  assert.equal(r.needsConfirmation, false);
+  assert.equal(r.coverage.points.unconfirmed, 0);
   assert.ok(r.findings.some((f: any) => f.type === 'staggered_advance'));
   for (const f of r.findings) assert.ok(f.evidence.end > f.evidence.start && f.evidence.end <= d.video.duration && f.videoId === v.videoId);
   const st = r.patterns.find((p: any) => p.type === 'staggered_advance');
   assert.equal(st.occurrences, 2);
   assert.equal(st.eligible, 3);
-  assert.equal(r.coverage.points.analyzed + r.coverage.points.partial + r.coverage.points.skipped + r.coverage.points.failed, 3);
+  assert.equal(r.coverage.points.analyzed + r.coverage.points.partial + r.coverage.points.skipped + r.coverage.points.failed + r.coverage.points.unconfirmed, 3);
 
   // playback: scoped + expiring URL, Range support, nothing without a valid signature
   const { urls } = await c.ok('GET', `/api/videos/${v.videoId}/media-urls?names=playback.mp4`);

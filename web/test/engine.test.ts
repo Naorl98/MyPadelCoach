@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import { analyzePoint, buildReport } from '../src/shared/coach/engine';
 import { validateFinding } from '../src/shared/coach/schema';
 import type { AnalysisOptions, Finding, PointSpec } from '../src/shared/coach/types';
-import { GAP, IDENTITY, makeInput, POINT_LEN, Scenario } from './fixture';
+import { existsSync, readFileSync } from 'node:fs';
+import { GAP, IDENTITY, makeInput, makeWideClipLike, POINT_LEN, Scenario, WIDE } from './fixture';
 
 const opts = (mode: AnalysisOptions['mode'], locale: 'he' | 'en' = 'en'): AnalysisOptions => ({ mode, level: 'beginner', focus: [], locale });
-const spec = (i: number): PointSpec => ({ id: `p${i}`, idx: i, start: i * (POINT_LEN + GAP) + 0.5, end: i * (POINT_LEN + GAP) + POINT_LEN });
+const spec = (i: number): PointSpec => ({ id: `p${i}`, idx: i, start: i * (POINT_LEN + GAP) + 0.5, end: i * (POINT_LEN + GAP) + POINT_LEN, confirmed: true });
 const allText = (f: Finding) => [f.title, f.interpretation, f.alternative, f.action, f.drill, ...f.moments.map((m) => m.text), ...f.missingEvidence].filter(Boolean).join(' ');
 
 function run(scenarios: Scenario[], mode: AnalysisOptions['mode'], extra = {}) {
@@ -113,7 +114,7 @@ test('match: patterns need repetition, carry denominators, and priorities are ca
     for (const e of pr.examples) assert.ok(points.some((p) => p.spec.id === e.pointId && e.start >= p.spec.start - 6 && e.end <= p.spec.end + 0.2));
   }
   const c = report.coverage.points;
-  assert.equal(c.analyzed + c.partial + c.skipped + c.failed, scen.length);
+  assert.equal(c.analyzed + c.partial + c.skipped + c.failed + c.unconfirmed, scen.length);
 });
 
 test('match: a single occurrence is not called a pattern', () => {
@@ -143,4 +144,82 @@ test('sampling rate: 5 Hz tracking (the full-match rate) yields the same finding
     const g = a10.findings.find((x) => x.type === f.type)!;
     assert.ok(Math.abs(f.start - g.start) <= 0.5 && Math.abs(f.end - g.end) <= 0.5, `${f.type}: ${f.start}-${f.end} vs ${g.start}-${g.end}`);
   }
+});
+
+// ---- active-play gate (regression for the wide sample clip: a ball being collected was coached as tactics) ----
+const types = (a: { findings: Finding[] }) => a.findings.map((f) => f.type);
+
+test('play gate: an automatic proposal that nobody confirmed yields no tactical findings, and the report asks for confirmation', () => {
+  const input = makeInput(['staggered']);
+  for (const mode of ['bad', 'good', 'open', 'match'] as const) {
+    const s = { ...spec(0), confirmed: false };
+    const a = analyzePoint(input, IDENTITY, s, opts(mode), 'v');
+    assert.equal(a.status, 'unconfirmed');
+    assert.deepEqual(a.findings, []);
+    assert.deepEqual(a.observations, [], 'nothing measured is presented for an unconfirmed interval');
+    const r = buildReport({ videoId: 'v', rev: 1, input, opts: opts(mode), points: [{ spec: s, analysis: a }] });
+    assert.equal(r.needsConfirmation, true);
+    assert.equal(r.findings.length + r.priorities.length + r.patterns.length + r.strengths.length, 0);
+    assert.equal(r.coverage.points.unconfirmed, 1);
+    assert.equal(r.coverage.points.analyzed + r.coverage.points.partial, 0);
+    assert.match(r.headline, /confirm/i);
+    assert.ok(r.summary.some((x) => /confirm/i.test(x)));
+    assert.ok(!r.summary.some((x) => /evidence threshold/.test(x)), 'does not claim the play was examined');
+  }
+});
+
+test('wide clip sequence: the audio proposal (ball collection + serve) produces zero tactical findings until confirmed', () => {
+  const input = makeWideClipLike();
+  const s = { id: 'p1', idx: 0, ...WIDE.proposal, confirmed: false };
+  assert.deepEqual(types(analyzePoint(input, IDENTITY, s, opts('bad'), 'v')), []);
+  // the positions themselves would trigger the old findings: this is what the gate prevents
+  const ungated = analyzePoint(input, IDENTITY, { ...s, confirmed: true }, opts('bad'), 'v');
+  assert.ok(types(ungated).includes('staggered_advance'), `fixture reproduces the false positive when the pause is treated as play: ${types(ungated)}`);
+});
+
+test('wide clip sequence: with the exchange confirmed, only the exchange is analysed; the pause and the bench walk yield nothing', () => {
+  const input = makeWideClipLike();
+  const s = { id: 'p1', idx: 0, ...WIDE.exchange, confirmed: true };
+  for (const mode of ['bad', 'good', 'open'] as const) {
+    const a = analyzePoint(input, IDENTITY, s, opts(mode), 'v');
+    for (const f of a.findings) {
+      assert.ok(f.start >= s.start - 0.11 && f.end <= s.end + 0.11, `${f.type} [${f.start}, ${f.end}] is outside the confirmed exchange`);
+      for (const m of f.moments) assert.ok(m.t >= s.start - 0.11 && m.t <= s.end + 0.11, `${f.type} cites ${m.t}s, outside the exchange`);
+    }
+    for (const o of a.observations) assert.ok(o.start >= s.start - 0.11 && o.end <= s.end + 0.11, `observation ${o.type} outside the exchange`);
+    // the partner is out of frame during the exchange and "me" stands still: nothing supportable, so empty is right
+    assert.deepEqual(types(a), [], mode);
+    assert.equal(a.status, 'partial');
+    const r = buildReport({ videoId: 'v', rev: 1, input, opts: opts(mode), points: [{ spec: s, analysis: a }] });
+    assert.equal(r.needsConfirmation, false);
+    assert.equal(r.findings.length, 0);
+    assert.ok(r.limitations.some((l) => /Pair-coordination analysis unavailable/.test(l)), 'the report says why it is empty');
+  }
+});
+
+test('wide clip sequence: a mixed report counts unconfirmed intervals separately and never as analysed', () => {
+  const input = makeWideClipLike();
+  const pts = [
+    { id: 'p1', idx: 0, start: 0.5, end: 18.5, confirmed: false },
+    { id: 'p2', idx: 1, ...WIDE.exchange, confirmed: true },
+    { id: 'p3', idx: 2, ...WIDE.benchWalk, confirmed: false },
+  ];
+  const points = pts.map((s) => ({ spec: s, analysis: analyzePoint(input, IDENTITY, s, opts('match'), 'v') }));
+  const r = buildReport({ videoId: 'v', rev: 1, input, opts: opts('match'), points });
+  assert.equal(r.findings.length, 0, 'ball collection and the walk to the bench produce no coaching');
+  assert.deepEqual(r.coverage.points, { analyzed: 0, partial: 1, skipped: 0, failed: 0, unconfirmed: 2 });
+  assert.equal(r.needsConfirmation, true);
+  assert.deepEqual(r.points.map((p) => p.confirmed), [false, true, false]);
+});
+
+// Local only: the same checks on the real tracking output of the wide clip, when it exists on this machine.
+// The data is derived from private footage and is never committed.
+const REAL = new URL('../../media-service/work/orig/analysis_input.json', import.meta.url);
+test('wide clip, real tracking data (local only): gate holds and the confirmed exchange yields an empty report', { skip: !existsSync(REAL) }, () => {
+  const input = JSON.parse(readFileSync(REAL, 'utf8'));
+  const id = { me: [2], partner: [1, 11], opp1: [4], opp2: [3] };
+  for (const p of input.points) assert.deepEqual(types(analyzePoint(input, id, { id: 'p', idx: 0, start: p.start, end: p.end, confirmed: false }, opts('bad'), 'v')), []);
+  const ex = analyzePoint(input, id, { id: 'p', idx: 0, ...WIDE.exchange, confirmed: true }, opts('bad'), 'v');
+  assert.deepEqual(types(ex), []);
+  assert.equal(ex.status, 'partial');
 });

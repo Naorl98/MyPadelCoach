@@ -69,3 +69,58 @@ def propose_points(onsets: list[dict], energy: np.ndarray, duration: float, hz: 
         # short clip without a clear audio rhythm: treat the clip as one candidate point
         merged = [{"start": 0.0, "end": round(duration, 2), "impacts": len(ts), "confidence": "low", "source": "auto"}]
     return merged
+
+
+# ---------------------------------------------------------------------------------------------
+# Is a candidate interval actually play?
+#
+# Audio alone is not evidence of play: on the wide sample clip the audio proposal (0.5-24.4 s)
+# covered 19 s in which a player was collecting a ball, with impact-like sounds from elsewhere.
+# The visual check below asks a narrow question: around each impact, did someone on EACH side of
+# the net move? During a pause typically one person walks and the rest stand.
+# It is a heuristic that has been checked on one clip only. Its result is stored as evidence and
+# shown to the user; the web app does not issue tactical findings on the strength of it unless
+# an operator switches that on (AUTO_CONFIRM_POINTS). By default a person confirms each point.
+# ---------------------------------------------------------------------------------------------
+MOVE_SPEED = 1.0  # m/s on the court plane
+IMPACT_WINDOW = (-0.5, 1.5)  # s around an impact in which a reaction is expected
+MIN_CORROBORATED_IMPACTS = 4
+MIN_BOTH_SIDES_FRAC = 0.6
+
+
+def _speeds(track: dict) -> list[tuple[float, float]]:
+    """(time, court speed m/s) from a track's rows [t, x1, y1, x2, y2, conf, X, Y, flags], ~1 s baseline."""
+    pts = [(r[0], r[6], r[7]) for r in track["frames"] if (r[8] & 4) and r[6] is not None]
+    out, j = [], 0
+    for i, (t, x, y) in enumerate(pts):
+        while j < i and t - pts[j][0] > 1.0:
+            j += 1
+        t0, x0, y0 = pts[j]
+        if 0.4 <= t - t0 <= 1.2:
+            out.append((t, float(np.hypot(x - x0, y - y0)) / (t - t0)))
+    return out
+
+
+def corroborate(points: list[dict], tracks: list[dict], onsets: list[dict]) -> list[dict]:
+    """Attach `play` evidence to each candidate point. Never changes boundaries."""
+    sides: dict[str, list[list[tuple[float, float]]]] = {"near": [], "far": []}
+    for tr in tracks:
+        if tr.get("side") in sides and tr.get("on_court_frac", 0) >= 0.5:
+            sides[tr["side"]].append(_speeds(tr))
+    measurable = bool(sides["near"]) and bool(sides["far"])
+
+    def moved(side: str, a: float, b: float) -> bool:
+        return any(any(a <= t <= b and v >= MOVE_SPEED for t, v in sp) for sp in sides[side])
+
+    for p in points:
+        imp = [o["t"] for o in onsets if p["start"] <= o["t"] <= p["end"]]
+        if not measurable:
+            p["play"] = {"status": "unverified", "reason": "no_court_positions", "impacts": len(imp), "both_sides": 0}
+            continue
+        both = sum(1 for t in imp if moved("near", t + IMPACT_WINDOW[0], t + IMPACT_WINDOW[1])
+                   and moved("far", t + IMPACT_WINDOW[0], t + IMPACT_WINDOW[1]))
+        ok = len(imp) >= MIN_CORROBORATED_IMPACTS and both / max(len(imp), 1) >= MIN_BOTH_SIDES_FRAC
+        p["play"] = {"status": "corroborated" if ok else "unverified",
+                     "reason": None if ok else ("few_impacts" if len(imp) < MIN_CORROBORATED_IMPACTS else "one_sided_motion"),
+                     "impacts": len(imp), "both_sides": both}
+    return points

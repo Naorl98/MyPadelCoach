@@ -3,6 +3,82 @@
 Both clips are private and git-ignored (`sample-videos/`). Nothing derived from them is committed.
 All numbers below were measured on the development laptop (CPU only) on 2026-11-27.
 
+> **Correction, 27 Nov 2026 — read this first.** The first manual annotation of the wide clip (kept
+> below for the record, marked as superseded) was wrong, and the three findings built on it were
+> never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
+
+## Wide original — corrected timeline
+
+Re-annotated from frames sampled at 2–5 per second, after the Gemini video experiment
+(`docs/gemini-video-experiment.md`) contradicted the first annotation.
+
+| Time | What happens | Confidence |
+|---|---|---|
+| 0–2 s | All four players stand near their back walls. A ball lies on the near side close to the net | high |
+| 2–9 s | A (black shirt) walks forward, bends down and collects the ball at about 6–8 s. B stands with hands on hips; C and D stand | high |
+| 9–14 s | A stays near the net, right of centre | high |
+| 14–19 s | A walks back to the left back position | high |
+| ≈19.5 s | B hits a serve from the right. Ball visible in the air by 19.8 s; strongest audio onset at 19.4 s | contact time ±0.2 s |
+| 19.5–≈22.5 s | Short exchange: C and D move and play the ball; last strong audio onset 22.4 s. A stands still and never hits. **B is outside the frame** (behind the visible strip) for all of it | start high; end ±1 s |
+| ≈22.5–25 s | No hit seen or heard. D drifts to the right side | medium |
+| 25–31 s | B reappears and walks forward along the right side to the bench; D walks to the net and out of frame | high |
+
+Not determinable from this footage: whether the exchange was a competitive point or a warm-up feed,
+whether B hit again after the serve, and how the exchange ended.
+
+**Verified play interval: about 19.4–23 s.** Everything before it is a pause; everything after 25 s
+is players leaving.
+
+## What went wrong, and the fix
+
+* The pipeline proposed **0.48–24.4 s as one point** from audio onsets alone. The onsets before 19 s
+  are not hits on this court (neighbouring courts, a ball being bounced). The first annotation
+  accepted that interval and read A's ball pick-up as "a low volley at 7.7–7.9 s".
+* The measured positions were correct. The error was treating a pause as play: "A forward while B
+  stays back" is true of someone fetching a ball.
+
+Fix (in the code now):
+
+* **Tactical findings are issued only for confirmed points.** A point is confirmed when a person
+  sets or accepts its boundaries in the point editor. An audio proposal is a candidate: it is shown,
+  analysed as `unconfirmed`, and produces no observations, findings, patterns or priorities. The
+  report's headline and a notice ask the user to mark when the point was played; saving the editor
+  confirms the points and recomputes the report.
+* The media service attaches **visual evidence** to each candidate (did someone on each side of the
+  net move around each impact?). On this clip it does **not** separate play from pause: it scores the
+  pause higher (7 of 14 impacts with motion on both sides) than the real exchange (2 of 7, because B
+  is out of frame and A stands still). It is therefore stored and tested but **not trusted**: the
+  switch that would let it confirm points (`AUTO_CONFIRM_POINTS`) is off by default and should stay
+  off until the check is validated on annotated clips.
+
+Result on this clip (real tracking data, `web/scripts/run-engine.ts`):
+
+| Input | Status | Findings |
+|---|---|---|
+| Automatic proposal 0.48–24.4 s, not confirmed | unconfirmed | 0 — the app asks for confirmation |
+| Exchange confirmed as 19.4–23 s | partial | 0 — pair analysis unavailable (B measured 27 % of the time); A does not move |
+| Pause 0.5–18.5 s, if a user wrongly confirmed it | analysed | the 3 old findings return |
+| Bench walk 25–31 s, if a user wrongly confirmed it | analysed | 1 false finding ("staggered advance", B walking to the bench) |
+
+The last two rows are the remaining exposure: a user-confirmed interval is trusted. The correct
+output for this clip is an **empty report with the reason stated**, and that is what a correctly
+confirmed point now gives.
+
+### Validation beyond this clip — not done
+
+The request was to validate on separately annotated clips with real rallies and pauses, reporting
+false findings during pauses and missed rallies separately. That could not be done:
+
+* Only two clips exist here. The second (vertical AI export) cannot be calibrated, so it produces no
+  findings in any case and says nothing about the gate.
+* Neither clip contains a rally of more than one or two shots with all four players in frame.
+
+What can be stated: with confirmation required, **false findings during unconfirmed pauses are zero
+by construction** (tested), and **no rally is analysed until someone confirms it**, so the "missed
+rally" rate of the automatic path is 100 % by design. The open question — whether any automatic
+check can safely confirm play — needs roughly ten or more annotated clips containing both real
+rallies and between-point pauses, from more than one court and camera.
+
 ## The clips
 
 | | Wide original | Vertical "AI" export |
@@ -15,7 +91,7 @@ All numbers below were measured on the development laptop (CPU only) on 2026-11-
 The two files are **not** the same moment: audio cross-correlation and visual registration found no
 consistent time offset. They are treated as two independent examples.
 
-## Wide original — manual annotation (ground truth used)
+## Wide original — first manual annotation (SUPERSEDED — wrong, kept for the record)
 
 Neutral ids. Near pair: **A** (plain black shirt, left) and **B** (striped shirt, right). Far pair:
 **C** (left) and **D** (right).
@@ -27,7 +103,7 @@ Neutral ids. Near pair: **A** (plain black shirt, left) and **B** (striped shirt
   leaves the frame at ≈20.2–20.6 s.
 * The near back strip is not visible: the floor is visible only up to ≈17.7 m of the 20 m.
 
-## Wide original — what the pipeline measured
+## Wide original — what the pipeline measured (positions are right; the "point" and the findings are not)
 
 | Step | Result |
 |---|---|
@@ -40,7 +116,7 @@ Neutral ids. Near pair: **A** (plain black shirt, left) and **B** (striped shirt
 
 Report for "me" = A, partner = B (bad-play mode):
 
-| Finding | Interval | Confidence | Agrees with manual annotation? |
+| Finding (all three are false positives: this span is a pause) | Interval | Confidence | Agreed with the first, wrong annotation? |
 |---|---|---|---|
 | "You went to the net alone" — A advanced from ≈7.1 m to <1 m from the net; depth gap up to ≈6.3 m for ≈12.4 s; gap closed at ≈14.4 s | 2.0–17.1 s | high | Yes: A is at the net for the 7.8 s volley while B is deep |
 | "You took the net while the opponents were back" (positive) | 2.0–13.6 s | medium | Yes: C and D are both deep in that span |

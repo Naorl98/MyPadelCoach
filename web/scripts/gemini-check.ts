@@ -14,7 +14,7 @@ if (!key || key.startsWith('your-')) { console.error('GEMINI_API_KEY is not set 
 
 const locale = (process.argv[2] === 'en' ? 'en' : 'he') as 'he' | 'en';
 const input = makeInput(['staggered']);
-const spec = { id: 'p0', idx: 0, start: 0.5, end: 14 };
+const spec = { id: 'p0', idx: 0, start: 0.5, end: 14, confirmed: true };
 const opts = { mode: 'open' as const, level: 'beginner' as const, focus: [], locale };
 const full = buildReport({ videoId: 'v_synthetic', rev: 1, input, opts, points: [{ spec, analysis: analyzePoint(input, IDENTITY, spec, opts, 'v_synthetic'), failed: false }] });
 const report: Report = { ...full, findings: full.findings.slice(0, 1) };

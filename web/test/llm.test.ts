@@ -9,7 +9,7 @@ import { IDENTITY, makeInput } from './fixture';
 
 function report(): Report {
   const input = makeInput(['staggered']);
-  const spec = { id: 'p0', idx: 0, start: 0.5, end: 14 };
+  const spec = { id: 'p0', idx: 0, start: 0.5, end: 14, confirmed: true };
   const opts = { mode: 'open' as const, level: 'beginner' as const, focus: [], locale: 'en' as const };
   return buildReport({ videoId: 'v_secret_video_id', rev: 1, input, opts, points: [{ spec, analysis: analyzePoint(input, IDENTITY, spec, opts, 'v_secret_video_id'), failed: false }] });
 }

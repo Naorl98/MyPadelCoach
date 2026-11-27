@@ -76,7 +76,8 @@ CREATE TABLE points (
   end_s REAL NOT NULL,
   source TEXT NOT NULL CHECK (source IN ('auto', 'user')),
   confidence TEXT,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'analyzed', 'partial', 'skipped', 'failed')),
+  play_json TEXT,                            -- media-service evidence about whether this interval is play
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'analyzed', 'partial', 'skipped', 'unconfirmed', 'failed')),
   status_detail TEXT,
   rev INTEGER NOT NULL DEFAULT 0,            -- analysis_rev of the stored result
   result_json TEXT,                          -- PointAnalysis (observations + findings)

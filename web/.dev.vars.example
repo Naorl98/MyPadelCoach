@@ -12,3 +12,5 @@ GEMINI_API_KEY=your-gemini-api-key-here
 # LLM_POLISH=off
 # Tried once when the primary model answers 429/503 or times out. "none" disables it.
 # GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+# Leave off: lets an unvalidated visual check confirm points without a person.
+# AUTO_CONFIRM_POINTS=on

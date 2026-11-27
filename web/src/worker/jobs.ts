@@ -1,5 +1,5 @@
 import { analyzePoint, buildReport } from '../shared/coach/engine';
-import type { AnalysisInput, AnalysisOptions, Identity, PointAnalysis, PointSpec, TrackIn, TrackRow } from '../shared/coach/types';
+import type { AnalysisInput, AnalysisOptions, Identity, PlayEvidence, PointAnalysis, PointSpec, TrackIn, TrackRow } from '../shared/coach/types';
 import type { Env, JobMessage } from './env';
 import { HttpError, logSafe, newId, now, signBody, signPath } from './lib';
 import { polishReport } from './llm';
@@ -150,8 +150,8 @@ export async function handleJobCallback(env: Env, jobId: string, action: string,
     const existing = await env.DB.prepare(`SELECT COUNT(*) AS n FROM points WHERE video_id = ?`).bind(job.video_id).first<{ n: number }>();
     if (!existing?.n) {
       const proposals = input.points.length ? input.points : [{ start: 0, end: input.video.duration, confidence: 'low', source: 'auto' }];
-      proposals.forEach((p, i) => stmts.push(env.DB.prepare(`INSERT INTO points (id, video_id, idx, start_s, end_s, source, confidence, status, rev, updated_at) VALUES (?, ?, ?, ?, ?, 'auto', ?, 'pending', 0, ?)`)
-        .bind(newId('p_'), job.video_id, i, p.start, p.end, p.confidence ?? null, t)));
+      proposals.forEach((p, i) => stmts.push(env.DB.prepare(`INSERT INTO points (id, video_id, idx, start_s, end_s, source, confidence, play_json, status, rev, updated_at) VALUES (?, ?, ?, ?, ?, 'auto', ?, ?, 'pending', 0, ?)`)
+        .bind(newId('p_'), job.video_id, i, p.start, p.end, p.confidence ?? null, (p as { play?: unknown }).play ? JSON.stringify((p as { play?: unknown }).play) : null, t)));
     }
     await env.DB.batch(stmts);
     logSafe('ingest.completed', { jobId, videoId: job.video_id });
@@ -242,6 +242,14 @@ export function optionsFor(video: VideoRow, locale: 'he' | 'en' = 'he'): Analysi
   return { mode: video.mode, level: video.level, focus, locale };
 }
 
+/** A point counts as play when a person set or confirmed it; the visual check counts only if the operator opted in. */
+export function specOf(env: Pick<Env, 'AUTO_CONFIRM_POINTS'>, p: { id: string; idx: number; start_s: number; end_s: number; source: string; play_json?: string | null }): PointSpec {
+  let play: PlayEvidence | null = null;
+  try { play = p.play_json ? (JSON.parse(p.play_json) as PlayEvidence) : null; } catch { play = null; }
+  const confirmed = p.source === 'user' || (env.AUTO_CONFIRM_POINTS === 'on' && play?.status === 'corroborated');
+  return { id: p.id, idx: p.idx, start: p.start_s, end: p.end_s, confirmed, play };
+}
+
 /** Analyze one point. Writes only if the video's analysis_rev is unchanged (stale results are discarded). */
 export async function runPointAnalysis(env: Env, msg: { videoId: string; rev: number; pointId: string }, finalAttempt: boolean): Promise<void> {
   if (await isDeleted(env, msg.videoId)) return;
@@ -249,7 +257,7 @@ export async function runPointAnalysis(env: Env, msg: { videoId: string; rev: nu
   if (!video || video.analysis_rev !== msg.rev || !video.identity_json || !video.input_key) return;
   const point = await env.DB.prepare('SELECT * FROM points WHERE id = ? AND video_id = ?').bind(msg.pointId, msg.videoId).first<any>();
   if (!point) return;
-  const spec: PointSpec = { id: point.id, idx: point.idx, start: point.start_s, end: point.end_s };
+  const spec = specOf(env, point);
   try {
     const input = await loadInput(env, msg.videoId, spec.start, spec.end);
     const identity = JSON.parse(video.identity_json) as Identity;
@@ -280,7 +288,7 @@ export async function buildVideoReport(env: Env, videoId: string, rev: number): 
   const base = buildReport({
     videoId, rev, input, opts: optionsFor(video),
     points: pts.map((p) => ({
-      spec: { id: p.id, idx: p.idx, start: p.start_s, end: p.end_s },
+      spec: specOf(env, p),
       analysis: p.result_json && p.status !== 'failed' ? (JSON.parse(p.result_json) as PointAnalysis) : null,
       failed: p.status === 'failed',
     })),

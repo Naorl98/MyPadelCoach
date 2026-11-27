@@ -32,7 +32,8 @@ export interface VideoListItem {
 }
 export interface PointRow {
   id: string; idx: number; start_s: number; end_s: number; source: 'auto' | 'user'; confidence: string | null;
-  status: 'pending' | 'analyzed' | 'partial' | 'skipped' | 'failed'; status_detail: string | null; rev: number;
+  play_json: string | null;
+  status: 'pending' | 'analyzed' | 'partial' | 'skipped' | 'unconfirmed' | 'failed'; status_detail: string | null; rev: number;
 }
 export interface VideoDetail {
   video: {
@@ -74,7 +75,7 @@ export const api = {
   selection: (id: string) => request<Selection>('GET', `/api/videos/${id}/selection`),
   mediaUrls: (id: string, names: string[]) => request<{ urls: Record<string, string>; expiresIn: number }>('GET', `/api/videos/${id}/media-urls?names=${encodeURIComponent(names.join(','))}`),
   setIdentity: (id: string, identity: Identity) => request<{ ok: true }>('POST', `/api/videos/${id}/identity`, identity),
-  setPoints: (id: string, points: { id?: string; start: number; end: number }[]) => request<{ ok: true; changed: string[] }>('PUT', `/api/videos/${id}/points`, { points }),
+  setPoints: (id: string, points: { id?: string; start: number; end: number; confirmed?: boolean }[]) => request<{ ok: true; changed: string[] }>('PUT', `/api/videos/${id}/points`, { points }),
   rerunPoint: (id: string, pointId: string) => request<{ ok: true }>('POST', `/api/videos/${id}/points/${pointId}/rerun`),
   retry: (id: string) => request<{ ok: true }>('POST', `/api/videos/${id}/retry`),
   cancel: (id: string) => request<{ ok: true; cancelled: boolean }>('POST', `/api/videos/${id}/cancel`),

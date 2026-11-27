@@ -4,12 +4,16 @@ Upload a padel clip or a full match, pick yourself and your partner, and get coa
 every finding links to the moment in the video that supports it. Hebrew, right-to-left, built for
 iPhone Safari; English strings are complete (`?lang=en`).
 
-**Status: works end to end locally on real footage. Not deployed.** See "What is and isn't verified".
+**Status: the flow works end to end locally. Not deployed, and not ready to coach unattended.** On the one
+wide sample clip, the first version coached a player who was collecting a ball between points. Tactical
+findings are now issued only for points a person has confirmed as play. See `docs/results.md`.
 
 ## What it does
 
 * Accepts MP4/MOV from a phone or a court camera (rotation and variable frame rate are normalised).
-* Finds the court, tracks all four players, proposes point boundaries from the sound of hits.
+* Finds the court, tracks all four players, proposes candidate point boundaries from the sound of hits.
+* Asks you to confirm when each point was actually played; nothing tactical is said about an
+  unconfirmed interval.
 * You tap yourself and your partner; feedback is written from your point of view.
 * Findings are positional and pair-coordination observations it can actually measure — for example
   "you went to the net alone", "both of you were on the same half" — each with: what was seen
@@ -58,9 +62,17 @@ Verified locally:
 
 * Both sample clips through the complete flow (upload → processing → player selection → report →
   click-to-play), with the client disconnected during processing.
-* 23 web tests (engine timing/schema/gating, Gemini guard rails with a stubbed provider, Worker
-  integration: upload-to-report, permissions, duplicates, correction invalidation, cancel/retry,
-  deletion) and 11 media-service tests (timing, VFR, rotation, auth, export).
+* 30 web tests (engine timing/schema/gating and the active-play gate, including a scripted re-creation of
+  the wide clip's sequence; Gemini guard rails; Worker integration: upload-to-report with the confirmation
+  step, permissions, duplicates, correction invalidation, cancel/retry, deletion) and 16 media-service
+  tests (timing, VFR, rotation, auth, export, startup recovery, play evidence).
+
+Known wrong or unproven:
+
+* **No clip with a real rally has been analysed.** The wide clip's only play is a serve and a short
+  exchange with one near player out of frame; its correct report is empty.
+* **Automatic detection of play is not validated**; the visual check failed on the one clip it was tried on.
+* The confirmation screen was not exercised in a browser after this change (tests cover the API and engine).
 
 Not verified — blocked:
 

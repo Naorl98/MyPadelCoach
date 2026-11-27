@@ -46,11 +46,26 @@ export interface Identity {
   opp2: number[];
 }
 
+/** What the media service could tell about whether a candidate interval is play. Evidence, not proof. */
+export interface PlayEvidence {
+  status: 'corroborated' | 'unverified';
+  reason: string | null;
+  impacts: number;
+  both_sides: number;
+}
+
 export interface PointSpec {
   id: string;
   idx: number;
   start: number;
   end: number;
+  /**
+   * True only when active play in [start, end] is established: a person confirmed or set the boundaries,
+   * or (operator opt-in) the visual check corroborated the audio proposal. Tactical findings are issued
+   * for confirmed points only — an audio-proposed interval can be a pause between points.
+   */
+  confirmed: boolean;
+  play?: PlayEvidence | null;
 }
 
 export interface AnalysisOptions {
@@ -118,7 +133,7 @@ export interface PointAnalysis {
   pointId: string;
   start: number;
   end: number;
-  status: 'analyzed' | 'partial' | 'skipped';
+  status: 'analyzed' | 'partial' | 'skipped' | 'unconfirmed';
   statusReason: string | null;
   coverage: { me: number; partner: number; pair: number }; // fraction of samples with court positions
   observations: Observation[];
@@ -156,11 +171,13 @@ export interface Report {
   headline: string;
   summary: string[];
   findings: Finding[]; // the selected findings to display, ranked
-  points: { pointId: string; idx: number; start: number; end: number; status: string; statusReason: string | null; findingCount: number }[];
+  points: { pointId: string; idx: number; start: number; end: number; status: string; statusReason: string | null; findingCount: number; confirmed: boolean }[];
+  /** Some intervals are only candidates: the user must confirm when play happened before they are analysed. */
+  needsConfirmation: boolean;
   patterns: Pattern[];
   priorities: Priority[];
   strengths: Pattern[];
-  coverage: { totalSeconds: number; analyzedSeconds: number; partialSeconds: number; skippedSeconds: number; points: { analyzed: number; partial: number; skipped: number; failed: number } };
+  coverage: { totalSeconds: number; analyzedSeconds: number; partialSeconds: number; skippedSeconds: number; points: { analyzed: number; partial: number; skipped: number; failed: number; unconfirmed: number } };
   limitations: string[];
   engine: { version: string; llm: boolean };
 }

@@ -15,6 +15,9 @@ export function analyzePoint(input: AnalysisInput, identity: Identity, point: Po
   resetIds();
   const L = S(opts.locale);
   const start = Math.max(0, point.start), end = Math.min(input.video.duration, point.end);
+  // No tactical feedback on an interval nobody has established as play: positions measured while someone
+  // collects a ball or walks to the bench look exactly like "went to the net alone".
+  if (!point.confirmed) return { ...skipped(point, L.limitations.unconfirmed), status: 'unconfirmed' };
   const series: Partial<Record<Role, RoleSeries>> = {};
   for (const r of ['me', 'partner', 'opp1', 'opp2'] as Role[]) if (identity[r]?.length) series[r] = buildSeries(input, identity[r], start, end, HZ, r);
   const me = series.me;
@@ -351,17 +354,21 @@ export function buildReport(args: {
   const summary: string[] = [];
   if (opts.mode === 'bad') summary.push(L.modeBad);
   if (opts.mode === 'good') summary.push(L.modeGood);
-  if (!findings.length) summary.push(L.noFindings);
+  const unconfirmed = analyses.filter((a) => a.status === 'unconfirmed').length;
+  const judged = analyses.length - unconfirmed;
+  if (unconfirmed) summary.push(t(opts.locale, L.confirmPoints, { n: unconfirmed }));
+  if (!findings.length && judged > 0) summary.push(L.noFindings);
 
   return {
     videoId, rev, mode: opts.mode, level: opts.level, locale: opts.locale, generatedAt: Date.now(),
-    headline: t(opts.locale, L.headlineReady, { n: findings.length }),
+    headline: unconfirmed && !judged ? L.headlineConfirm : t(opts.locale, L.headlineReady, { n: findings.length }),
     summary, findings,
     points: args.points.map((p) => ({
       pointId: p.spec.id, idx: p.spec.idx, start: p.spec.start, end: p.spec.end,
       status: p.failed ? 'failed' : p.analysis?.status ?? 'pending', statusReason: p.analysis?.statusReason ?? null,
-      findingCount: p.analysis?.findings.length ?? 0,
+      findingCount: p.analysis?.findings.length ?? 0, confirmed: p.spec.confirmed,
     })),
+    needsConfirmation: unconfirmed > 0,
     patterns, priorities: priorities.slice(0, 3), strengths,
     coverage: {
       totalSeconds: round(input.video.duration, 1),
@@ -371,6 +378,7 @@ export function buildReport(args: {
         partial: analyses.filter((a) => a.status === 'partial').length,
         skipped: analyses.filter((a) => a.status === 'skipped').length,
         failed: args.points.filter((p) => p.failed).length,
+        unconfirmed,
       },
     },
     limitations: [...new Set(limitations)],

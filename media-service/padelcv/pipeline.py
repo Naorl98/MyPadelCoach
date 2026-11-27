@@ -21,7 +21,7 @@ from .calibration import Calibration, CalibrationError, auto_calibrate
 from .camera import analyse as camera_analyse
 from .detect import PersonDetector
 from .media import PLAYBACK_FPS, MediaError, ProbeInfo, iter_frames, normalize, probe, read_audio, write_jpeg
-from .segment import motion_energy, propose_points
+from .segment import corroborate, motion_energy, propose_points
 from .track import Tracker, appearance, hist_sim, stitch
 
 ProgressFn = Callable[[str, float], None]
@@ -308,6 +308,7 @@ class Ingest:
         # player candidates: on-court tracks with substantial presence
         energy = motion_energy({str(t["id"]): [{"t": r[0], "box": r[1:5]} for r in t["frames"]] for t in tracks_out}, dur)
         points = propose_points(aud["onsets"], energy, dur)
+        points = corroborate(points, tracks_out, aud["onsets"])  # evidence only; a person confirms
         static_time = sum(s["end"] - s["start"] for s in cam if s["static"])
         cal_time = sum(e - s for s, e, C in cal_objs if C is not None)
         quality = {

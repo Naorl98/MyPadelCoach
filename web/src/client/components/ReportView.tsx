@@ -105,6 +105,14 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
 
       {analyzing && <p className="notice" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
 
+      {!analyzing && points.some((p) => p.status === 'unconfirmed') && (
+        <section className="card stack tight notice" role="status">
+          <h3>{t.confirmTitle}</h3>
+          <p>{t.confirmBody}</p>
+          {!editing && <button className="btn primary" onClick={() => setEditing(true)}>{t.confirmCta}</button>}
+        </section>
+      )}
+
       {r && (
         <>
           {r.summary.map((s, i) => <p key={i} className="lede">{s}</p>)}
@@ -231,7 +239,7 @@ function PointsEditor({ videoId, duration, points, now, onSaved }: { videoId: st
   const save = async () => {
     if (!valid) return setErr(t.pointsInvalid);
     setSaving(true);
-    try { await api.setPoints(videoId, sorted); onSaved(); } catch { setErr(t.errors.generic); setSaving(false); }
+    try { await api.setPoints(videoId, sorted.map((p) => ({ ...p, confirmed: true }))); onSaved(); } catch { setErr(t.errors.generic); setSaving(false); }
   };
   return (
     <div className="stack tight">
@@ -254,7 +262,7 @@ function PointsEditor({ videoId, duration, points, now, onSaved }: { videoId: st
       <div className="row">
         <button className="btn small" onClick={() => setRows((r) => [...r, { id: undefined, start: Math.round(now * 10) / 10, end: Math.min(duration, Math.round((now + 10) * 10) / 10) }])}>{t.addPoint}</button>
         <span className="grow" />
-        <button className="btn primary" disabled={saving} onClick={save}>{t.save}</button>
+        <button className="btn primary" disabled={saving} onClick={save}>{points.some((p) => p.source === 'auto') ? t.confirmSave : t.save}</button>
       </div>
     </div>
   );

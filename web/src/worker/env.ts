@@ -23,6 +23,8 @@ export interface Env {
   GEMINI_FALLBACK_MODEL?: string;
   /** Set to "off" to disable the Gemini polish step even when a key is configured. */
   LLM_POLISH?: string;
+  /** "on": trust the media service's visual check to confirm points. Off by default: a person confirms. */
+  AUTO_CONFIRM_POINTS?: string;
   /** Max upload size in bytes (string var). */
   MAX_UPLOAD_BYTES?: string;
 }

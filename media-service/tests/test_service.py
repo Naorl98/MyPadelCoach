@@ -255,3 +255,51 @@ def test_startup_without_secret_rejects_everything(tmp_path, monkeypatch):
         assert c.post("/v1/jobs", content=body, headers={"x-mpc-signature": server.sign(body)}).status_code == 401
     monkeypatch.setenv("SERVICE_SECRET", "test-secret")
     importlib.reload(server)
+
+
+# ---- candidate points carry visual evidence; they are never confirmed by audio alone ----
+def _track(tid, side, path, hz=10):
+    """path: list of (t, x, y) knots, linearly interpolated; rows are [t, x1, y1, x2, y2, conf, X, Y, flags]."""
+    rows = []
+    t0, t1 = path[0][0], path[-1][0]
+    for i in range(int((t1 - t0) * hz) + 1):
+        t = t0 + i / hz
+        for (ta, xa, ya), (tb, xb, yb) in zip(path, path[1:]):
+            if ta <= t <= tb:
+                k = (t - ta) / (tb - ta) if tb > ta else 0
+                rows.append([round(t, 2), 0, 0, 10, 10, 0.9, xa + (xb - xa) * k, ya + (yb - ya) * k, 4])
+                break
+    return {"id": tid, "side": side, "on_court_frac": 1.0, "frames": rows}
+
+
+def test_pause_with_impact_sounds_is_not_corroborated_as_play():
+    from padelcv.segment import corroborate
+    # one near player walks to the net and back (collecting a ball); everyone else stands; sounds come from elsewhere
+    tracks = [_track(1, "near", [(0, 3, 17), (2, 3, 17), (7, 5, 12), (12, 5, 12), (18, 3, 17)]),
+              _track(2, "near", [(0, 8, 17), (18, 8, 17)]),
+              _track(3, "far", [(0, 3, 2), (18, 3, 2)]),
+              _track(4, "far", [(0, 7, 2.5), (18, 7, 2.5)])]
+    onsets = [{"t": t, "strength": 3} for t in (2, 3.5, 5, 8, 9.5, 11, 13, 15)]
+    p = corroborate([{"start": 0.5, "end": 17, "impacts": 8, "confidence": "medium", "source": "auto"}], tracks, onsets)[0]
+    assert p["play"]["status"] == "unverified" and p["play"]["reason"] == "one_sided_motion"
+    assert (p["start"], p["end"]) == (0.5, 17), "evidence never changes boundaries"
+
+
+def test_motion_on_both_sides_around_impacts_is_recorded_as_corroborated():
+    from padelcv.segment import corroborate
+    zig = lambda x, y, a: [(t, x + (a if t % 2 else -a), y) for t in range(0, 13)]
+    tracks = [_track(1, "near", zig(3, 15, 1.5)), _track(2, "near", zig(7, 15, 1.5)),
+              _track(3, "far", zig(3, 4, 1.5)), _track(4, "far", zig(7, 4, 1.5))]
+    onsets = [{"t": t, "strength": 3} for t in (2, 3.5, 5, 6.5, 8, 9.5)]
+    p = corroborate([{"start": 0.5, "end": 11.5, "source": "auto"}], tracks, onsets)[0]
+    assert p["play"] == {"status": "corroborated", "reason": None, "impacts": 6, "both_sides": 6}
+
+
+def test_without_court_positions_nothing_is_corroborated():
+    from padelcv.segment import corroborate
+    tr = _track(1, None, [(0, 3, 15), (10, 3, 15)])
+    for r in tr["frames"]:
+        r[6] = r[7] = None
+        r[8] = 0
+    p = corroborate([{"start": 0, "end": 10, "source": "auto"}], [tr], [{"t": t, "strength": 3} for t in (1, 2, 3, 4, 5)])[0]
+    assert p["play"]["status"] == "unverified" and p["play"]["reason"] == "no_court_positions"

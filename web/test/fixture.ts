@@ -74,3 +74,55 @@ export function makeArtifacts(input: AnalysisInput): Record<string, string> {
   files['input.json'] = JSON.stringify({ ...input, tracks: input.tracks.map(({ frames, ...m }) => m), chunk_seconds: CHUNK_SECONDS, chunks: n });
   return files;
 }
+
+/**
+ * Synthetic re-creation of the annotated sequence of the wide sample clip (no footage; positions scripted
+ * from the annotation in docs/results.md):
+ *   0–19 s   pause: "me" walks from the back to the net to collect a ball (reaches it ~7 s, lingers,
+ *            drifting right of centre) and walks back; partner and opponents stand.
+ *   ~19.5 s  partner serves; short exchange until ~23 s. "me" stands still at the back; the partner is
+ *            out of frame (not tracked) from 20 s; opponents move.
+ *   25–31 s  partner reappears and walks forward to the bench; one opponent walks to the net and leaves.
+ * The audio proposal covers 0.48–24.4 s as ONE candidate "point", exactly as the pipeline produced.
+ */
+export const WIDE = { duration: 31, proposal: { start: 0.48, end: 24.4 }, exchange: { start: 19.4, end: 23 }, benchWalk: { start: 25, end: 31 } };
+export function makeWideClipLike(): AnalysisInput {
+  const hz = 10, duration = WIDE.duration;
+  const seg = (t: number, pts: [number, number][]) => { // piecewise-linear
+    for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (t - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
+    return pts[pts.length - 1][1];
+  };
+  const rows: Record<number, TrackRow[]> = { 1: [], 2: [], 3: [], 4: [] };
+  for (let i = 0; i <= duration * hz; i++) {
+    const t = i / hz;
+    const pos: Record<number, [number, number] | null> = {
+      1: [seg(t, [[0, 3], [2, 3], [7, 5.5], [14, 6.3], [19, 3.4], [31, 3.4]]), seg(t, [[0, 17.2], [2, 17.2], [7, 12.2], [9, 12.1], [11, 10.2], [14, 10.4], [19, 16.4], [31, 16.5]])],
+      2: t >= 20 && t < 26 ? null : [seg(t, [[0, 8], [26, 8], [31, 8.6]]), seg(t, [[0, 17.1], [6, 17.1], [8, 16.2], [16, 16.2], [19, 17.4], [26, 16.8], [31, 11.2]])],
+      3: [3, seg(t, [[0, 1.8], [19, 2.2], [21, 4.2], [25, 4.1], [28, 1.6], [31, 1.9]])],
+      4: t > 27.5 ? null : [seg(t, [[0, 7], [23, 7], [27, 9.5]]), seg(t, [[0, 2.4], [19, 2.6], [21, 3.9], [23, 2.6], [25, 6.3], [27, 10.4]])],
+    };
+    for (const id of [1, 2, 3, 4]) {
+      const p = pos[id];
+      if (!p) continue;
+      const px = 100 + p[0] * 70, py = 60 + p[1] * 22;
+      rows[id].push([t, px - 15, py - 60, px + 15, py, 0.9, p[0], p[1], 4]);
+    }
+  }
+  const tracks: TrackIn[] = [1, 2, 3, 4].map((id) => ({
+    id, start: rows[id][0][0], end: rows[id][rows[id].length - 1][0], n: rows[id].length,
+    median_court: [id % 2 ? 3 : 7, id <= 2 ? 16 : 2], on_court_frac: 1, side: id <= 2 ? 'near' : 'far', thumb: null, frames: rows[id],
+  }));
+  const onsets = [2.0, 2.6, 3.7, 4.7, 5.0, 7.9, 8.3, 9.5, 10.6, 11.6, 12.9, 15.4, 17.0, 18.2, 19.4, 19.6, 20.4, 20.6, 21.5, 22.2, 22.4, 26.2].map((t) => ({ t, strength: 3 }));
+  return {
+    schema_version: 1,
+    video: { duration, width: 910, height: 512, fps: 30 },
+    sampling_hz: hz,
+    camera_segments: [{ start: 0, end: duration, static: true }],
+    calibrations: [{ start: 0, end: duration, calibration: { valid: true, visible_y_range: [0, 17.7], method: 'auto', line_support: 0.9, reproj_err_px: 3 }, error: null }],
+    tracks,
+    audio: { has_audio: true, onsets },
+    points: [{ ...WIDE.proposal, impacts: 21, confidence: 'medium', source: 'auto' }],
+    quality: { static_camera_frac: 1 },
+    keyframes: [{ t: 1, file: 'keyframes/kf_00000001.jpg' }],
+  };
+}

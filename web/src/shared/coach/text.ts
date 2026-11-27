@@ -87,6 +87,8 @@ const he = {
   modeGood: 'נקודה טובה לא מוכיחה שכל החלטה בה הייתה נכונה — כאן מה שעבד ובאילו תנאים.',
   noFindings: 'לא נמצא בווידאו דפוס מיקום שעומד בסף הראיות. זה לא אומר שהכול היה מושלם — רק שאין מספיק ראיות לטעון משהו.',
   headlineReady: 'ניתוח {n} ממצאים מבוססי וידאו',
+  headlineConfirm: 'לפני הניתוח: אשרו מתי שוחקה הנקודה',
+  confirmPoints: '{n} קטעים מחכים לאישור שלכם. סמנו את ההתחלה והסוף של המשחק בפועל (מההגשה ועד סוף הנקודה) ואשרו — רק אז יופק משוב טקטי.',
   pairUnavailable: 'ניתוח תיאום זוגי לא זמין: {why}',
   whyNoPartner: 'לא נבחר/ה שותף/ה',
   whyCoverage: 'המיקום של שניכם נמדד רק ב-{pct}% מהזמן',
@@ -99,6 +101,7 @@ const he = {
     crop: 'המצלמה/החיתוך זז ב-{pct}% מהזמן; מדידות מגרש מושבתות בקטעים אלה.',
     noCalibration: 'לא ניתן היה לכייל את המגרש בצילום הזה, ולכן אין מדידות מיקום במטרים. צילום רחב ממצלמה קבועה מאחורי המגרש נותן את התוצאה הטובה ביותר.',
     noSubjectPositions: 'בנקודה הזו אין מיקום מגרש מדוד עבורך, ולכן היא לא נותחה.',
+    unconfirmed: 'הקטע הזה זוהה אוטומטית לפי קול בלבד, ולא ברור שהיה בו משחק פעיל (ייתכן שזו הפסקה בין נקודות). הוא לא נותח עד שתאשרו מתי שוחקה הנקודה.',
   },
 };
 
@@ -179,6 +182,8 @@ const en: typeof he = {
   modeGood: 'A good point does not prove every decision in it was right — here is what worked and under which conditions.',
   noFindings: 'No positioning pattern in the video met the evidence threshold. That does not mean everything was perfect — only that there is not enough evidence to claim something.',
   headlineReady: 'Analysis: {n} video-based findings',
+  headlineConfirm: 'Before the analysis: confirm when the point was played',
+  confirmPoints: '{n} interval(s) are waiting for your confirmation. Mark where play actually starts and ends (from the serve to the end of the point) and confirm — tactical feedback is produced only then.',
   pairUnavailable: 'Pair-coordination analysis unavailable: {why}',
   whyNoPartner: 'no partner selected',
   whyCoverage: 'both positions were measured only {pct}% of the time',
@@ -191,6 +196,7 @@ const en: typeof he = {
     crop: 'The camera/crop moved {pct}% of the time; court measurements are disabled in those spans.',
     noCalibration: 'The court could not be calibrated on this footage, so there are no position measurements in metres. A wide shot from a fixed camera behind the court works best.',
     noSubjectPositions: 'There are no measured court positions for you in this point, so it was not analyzed.',
+    unconfirmed: 'This interval was proposed automatically from sound alone, and it is not established that a point was being played (it may be a pause between points). It is not analyzed until you confirm when the point was played.',
   },
 };
 

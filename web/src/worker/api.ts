@@ -25,7 +25,7 @@ const IdentityBody = z.object({
 });
 
 const PointsBody = z.object({
-  points: z.array(z.object({ id: z.string().optional(), start: z.number().nonnegative(), end: z.number().positive() })).min(1).max(500),
+  points: z.array(z.object({ id: z.string().optional(), start: z.number().nonnegative(), end: z.number().positive(), confirmed: z.boolean().optional() })).min(1).max(500),
 });
 
 export async function routeApi(req: Request, env: Env, url: URL): Promise<Response> {
@@ -118,7 +118,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   // ---- detail ---------------------------------------------------------------------------------
   if (sub === '' && m === 'GET') {
     const job = await latestJob(env, videoId);
-    const points = (await env.DB.prepare('SELECT id, idx, start_s, end_s, source, confidence, status, status_detail, rev FROM points WHERE video_id = ? ORDER BY idx').bind(videoId).all()).results ?? [];
+    const points = (await env.DB.prepare('SELECT id, idx, start_s, end_s, source, confidence, play_json, status, status_detail, rev FROM points WHERE video_id = ? ORDER BY idx').bind(videoId).all()).results ?? [];
     const report = await env.DB.prepare('SELECT rev, report_json FROM reports WHERE video_id = ?').bind(videoId).first<{ rev: number; report_json: string }>();
     return json({
       video: publicVideo(video),
@@ -166,7 +166,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
       if (pts[i].end <= pts[i].start || pts[i].end > dur + 0.05) throw new HttpError(400, 'point_out_of_range');
       if (i && pts[i].start < pts[i - 1].end) throw new HttpError(400, 'points_overlap');
     }
-    const existing = (await env.DB.prepare('SELECT id, start_s, end_s FROM points WHERE video_id = ?').bind(videoId).all<{ id: string; start_s: number; end_s: number }>()).results ?? [];
+    const existing = (await env.DB.prepare('SELECT id, start_s, end_s, source FROM points WHERE video_id = ?').bind(videoId).all<{ id: string; start_s: number; end_s: number; source: string }>()).results ?? [];
     const byId = new Map(existing.map((e) => [e.id, e]));
     const changed: string[] = [];
     const t = now();
@@ -174,7 +174,13 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
     const keep = new Set<string>();
     pts.forEach((pt, i) => {
       const old = pt.id ? byId.get(pt.id) : undefined;
-      if (old && Math.abs(old.start_s - pt.start) < 0.01 && Math.abs(old.end_s - pt.end) < 0.01) {
+      const same = old && Math.abs(old.start_s - pt.start) < 0.01 && Math.abs(old.end_s - pt.end) < 0.01;
+      if (old && same && pt.confirmed && old.source !== 'user') {
+        // the user confirms an automatic proposal as it stands: it becomes theirs and is analysed
+        keep.add(old.id);
+        changed.push(old.id);
+        stmts.push(env.DB.prepare(`UPDATE points SET idx = ?, source = 'user', status = 'pending', result_json = NULL, updated_at = ? WHERE id = ?`).bind(i, t, old.id));
+      } else if (old && same) {
         keep.add(old.id);
         stmts.push(env.DB.prepare('UPDATE points SET idx = ? WHERE id = ?').bind(i, old.id));
       } else if (old) {
