@@ -1,0 +1,69 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-padel-coach",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/media/*", "/internal/*"]
+  },
+  "vars": {
+    "ENVIRONMENT": "local",
+    "MEDIA_SERVICE_URL": "http://127.0.0.1:8090",
+    "PUBLIC_BASE_URL": "http://127.0.0.1:5173",
+    "MAX_UPLOAD_BYTES": "8589934592"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "my-padel-coach", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-padel-coach-media" }],
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "my-padel-coach-jobs" }],
+    "consumers": [
+      {
+        "queue": "my-padel-coach-jobs",
+        "max_batch_size": 5,
+        "max_batch_timeout": 2,
+        "max_retries": 8,
+        "max_concurrency": 5,
+        "retry_delay": 30,
+        "dead_letter_queue": "my-padel-coach-jobs-dlq"
+      }
+    ]
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "env": {
+    "production": {
+      "name": "my-padel-coach",
+      "vars": {
+        "ENVIRONMENT": "production",
+        "MEDIA_SERVICE_URL": "https://REPLACE-WITH-MEDIA-SERVICE-URL",
+        "PUBLIC_BASE_URL": "https://my-padel-coach.REPLACE.workers.dev",
+        "MAX_UPLOAD_BYTES": "8589934592"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "my-padel-coach", "database_id": "REPLACE-WITH-D1-ID", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-padel-coach-media" }],
+      "queues": {
+        "producers": [{ "binding": "JOBS", "queue": "my-padel-coach-jobs" }],
+        "consumers": [
+          {
+            "queue": "my-padel-coach-jobs",
+            "max_batch_size": 5,
+            "max_batch_timeout": 2,
+            "max_retries": 8,
+            "max_concurrency": 5,
+            "retry_delay": 30,
+            "dead_letter_queue": "my-padel-coach-jobs-dlq"
+          }
+        ]
+      },
+      "triggers": { "crons": ["*/5 * * * *"] }
+    }
+  }
+}

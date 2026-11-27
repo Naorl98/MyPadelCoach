@@ -1,0 +1,35 @@
+# Private footage, derived frames and annotations — never commit or deploy
+*.mp4
+*.mov
+*.MOV
+*.m4v
+*.avi
+*.mkv
+sample-videos/
+lab/out/
+lab/private/
+media-service/work/
+media-service/data/
+*.pt
+*.onnx
+
+# Tooling
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+__pycache__/
+.venv/
+*.pyc
+.pytest_cache/
+coverage/
+.DS_Store
+
+# Local CLI caches
+.cloudflare/
+.playwright-mcp/

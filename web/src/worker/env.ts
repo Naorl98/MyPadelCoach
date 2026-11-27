@@ -1,0 +1,28 @@
+export type JobMessage =
+  | { type: 'ingest'; jobId: string; videoId: string }
+  | { type: 'analyze'; videoId: string; rev: number; pointId: string }
+  | { type: 'report'; videoId: string; rev: number };
+
+export interface Env {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  JOBS: Queue<JobMessage>;
+  ASSETS: Fetcher;
+  ENVIRONMENT: 'local' | 'preview' | 'production';
+  /** Base URL of the media-processing service (FFmpeg + CV). */
+  MEDIA_SERVICE_URL: string;
+  /** Public base URL of this Worker, used for service callbacks and signed media URLs. */
+  PUBLIC_BASE_URL: string;
+  /** Shared HMAC secret for Worker <-> media service requests and callbacks. */
+  SERVICE_SECRET: string;
+  /** Secret for scoped, expiring media URLs. */
+  URL_SIGNING_SECRET: string;
+  /** Optional: Gemini API key (Worker secret). Enables wording polish of validated findings; text only. */
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODEL?: string;
+  /** Set to "off" to disable the Gemini polish step even when a key is configured. */
+  LLM_POLISH?: string;
+  /** Max upload size in bytes (string var). */
+  MAX_UPLOAD_BYTES?: string;
+}

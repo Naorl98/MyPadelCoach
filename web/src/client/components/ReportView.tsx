@@ -1,0 +1,261 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Finding, Role } from '../../shared/coach/types';
+import { api, PointRow, Selection, VideoDetail } from '../api';
+import { clock, fill, useT } from '../i18n';
+
+interface Segment { start: number; end: number; key: string }
+
+/** Interpolated box of a track at time t from the ~1 Hz path (null when not visible within 1.2 s). */
+function lerpBox(path: [number, number, number, number, number][], t: number): number[] | null {
+  let lo = -1;
+  for (let i = 0; i < path.length; i++) { if (path[i][0] <= t) lo = i; else break; }
+  const a = path[lo], b = path[lo + 1];
+  if (a && b && b[0] - a[0] <= 2.5) {
+    const k = (t - a[0]) / (b[0] - a[0]);
+    return [1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * k);
+  }
+  const n = a && t - a[0] <= 1.2 ? a : b && b[0] - t <= 1.2 ? b : null;
+  return n ? n.slice(1) : null;
+}
+
+export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDetail; reload: () => Promise<unknown>; onFixIdentity: () => void }) {
+  const t = useT();
+  const { video: v, report, points } = detail;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [seg, setSeg] = useState<Segment | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [overlay, setOverlay] = useState(true);
+  const [now, setNow] = useState(0);
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    api.mediaUrls(v.id, ['playback.mp4']).then((r) => setSrc(r.urls['playback.mp4'])).catch(() => setSrc(null));
+    api.selection(v.id).then(setSel).catch(() => setSel(null));
+  }, [v.id]);
+
+  // segment playback: stop at the end of the evidence interval
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    let raf = 0;
+    const loop = () => {
+      setNow(el.currentTime);
+      if (seg && !el.paused && el.currentTime >= seg.end) el.pause();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [seg, src]);
+  useEffect(() => { if (videoRef.current) videoRef.current.playbackRate = slow ? 0.5 : 1; }, [slow, src, seg]);
+
+  const play = (s: Segment) => {
+    const el = videoRef.current;
+    if (!el) return;
+    setSeg(s);
+    const go = () => { el.currentTime = s.start; el.playbackRate = slow ? 0.5 : 1; el.play().catch(() => { /* user gesture required: controls remain */ }); };
+    if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go, { once: true });
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  const roleOf = useMemo(() => {
+    const m = new Map<number, Role>();
+    if (v.identity) for (const r of ['me', 'partner', 'opp1', 'opp2'] as Role[]) for (const id of v.identity[r] ?? []) m.set(id, r);
+    return m;
+  }, [v.identity]);
+  const boxes = overlay && sel ? sel.tracks.filter((tr) => roleOf.get(tr.id) === 'me' || roleOf.get(tr.id) === 'partner').map((tr) => ({ r: roleOf.get(tr.id)!, b: lerpBox(tr.path, now) })).filter((x) => x.b) : [];
+
+  const r = report?.data;
+  const pointIdx = new Map(points.map((p) => [p.id, p.idx]));
+  const multi = points.length > 1;
+  const W = v.width ?? 16, H = v.height ?? 9;
+  const analyzing = v.status === 'analyzing' || (report && !report.current) || points.some((p) => p.status === 'pending');
+
+  return (
+    <div className="stack">
+      <div className="player">
+        <div className="frame" style={{ aspectRatio: `${W} / ${H}` }}>
+          {src && <video ref={videoRef} src={src} controls playsInline preload="metadata" onPlay={() => { /* manual play outside a segment clears the stop point */ const el = videoRef.current!; if (seg && (el.currentTime < seg.start - 0.5 || el.currentTime >= seg.end)) setSeg(null); }} />}
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="overlay">
+            {boxes.map((x, i) => (
+              <g key={i} className={`tbox r-${x.r}`}>
+                <ellipse cx={(x.b![0] + x.b![2]) / 2} cy={x.b![3]} rx={(x.b![2] - x.b![0]) * 0.6} ry={(x.b![2] - x.b![0]) * 0.18} vectorEffect="non-scaling-stroke" />
+                <text x={(x.b![0] + x.b![2]) / 2} y={Math.max(x.b![1] - H * 0.012, H * 0.04)} fontSize={H * 0.034} textAnchor="middle">{t.roles[x.r]}</text>
+              </g>
+            ))}
+          </svg>
+        </div>
+        <div className="row controls">
+          {seg && <button className="btn small primary" onClick={() => play(seg)}>{t.replay} <span dir="ltr">{clock(seg.start)}–{clock(seg.end)}</span></button>}
+          <label className={`chip ${slow ? 'on' : ''}`}><input type="checkbox" checked={slow} onChange={() => setSlow((s) => !s)} />{t.slow}</label>
+          <label className={`chip ${overlay ? 'on' : ''}`}><input type="checkbox" checked={overlay} onChange={() => setOverlay((s) => !s)} />{t.overlay}</label>
+        </div>
+        {v.duration && points.length > 0 && (
+          <div className="timeline" dir="ltr" aria-label={t.points}>
+            {points.map((p) => (
+              <button key={p.id} className={`tl s-${p.status} ${seg?.key === p.id ? 'on' : ''}`} title={fill(t.point, { n: p.idx + 1 })}
+                style={{ insetInlineStart: `${(p.start_s / v.duration!) * 100}%`, inlineSize: `${Math.max(1.5, ((p.end_s - p.start_s) / v.duration!) * 100)}%` }}
+                onClick={() => play({ start: p.start_s, end: p.end_s, key: p.id })}>{multi ? p.idx + 1 : ''}</button>
+            ))}
+            <i className="cursor" style={{ insetInlineStart: `${(now / v.duration) * 100}%` }} />
+          </div>
+        )}
+      </div>
+
+      {analyzing && <p className="notice" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
+
+      {r && (
+        <>
+          {r.summary.map((s, i) => <p key={i} className="lede">{s}</p>)}
+
+          {multi && r.priorities.length > 0 && (
+            <section className="stack">
+              <h2>{t.priorities}</h2>
+              {r.priorities.map((p) => (
+                <article key={p.type} className="card stack tight prio">
+                  <h3><span className="rank">{p.rank}</span>{p.title}</h3>
+                  <p className="muted small">{p.why}</p>
+                  <p><strong>{t.tryNext}: </strong>{p.action}</p>
+                  {p.drill && <p><strong>{t.drill}: </strong>{p.drill}</p>}
+                  <div className="chips">
+                    {p.examples.map((e, i) => <button key={i} className="btn small" onClick={() => play({ ...e, key: `prio-${p.type}-${i}` })}>▶ {fill(t.point, { n: (pointIdx.get(e.pointId) ?? 0) + 1 })} <span dir="ltr">{clock(e.start)}</span></button>)}
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
+
+          <section className="stack">
+            <h2>{t.findings}</h2>
+            {r.findings.map((f) => <FindingCard key={f.id} f={f} active={seg?.key === f.id} pointLabel={multi && f.pointId ? fill(t.point, { n: (pointIdx.get(f.pointId) ?? 0) + 1 }) : null} onPlay={(s) => play(s)} />)}
+          </section>
+
+          {multi && r.patterns.length > 0 && (
+            <section className="stack">
+              <h2>{t.patterns}</h2>
+              {r.patterns.map((p) => (
+                <article key={p.type} className={`card stack tight k-${p.kind}`}>
+                  <h3>{p.title}</h3>
+                  <p className="muted small">{fill(t.inPoints, { k: p.occurrences, n: p.eligible })}</p>
+                  <div className="chips">
+                    {p.examples.map((e, i) => <button key={i} className="btn small" onClick={() => play({ ...e, key: `pat-${p.type}-${i}` })}>▶ {t.example} <span dir="ltr">{clock(e.start)}</span></button>)}
+                    {p.contrast && <button className="btn small" onClick={() => play({ ...p.contrast!, key: `con-${p.type}` })}>▶ {p.contrast.note}</button>}
+                  </div>
+                </article>
+              ))}
+            </section>
+          )}
+
+          <section className="card stack tight">
+            <h3>{t.coverage}</h3>
+            <p className="muted small">{fill(t.coverageLine, { a: r.coverage.points.analyzed, p: r.coverage.points.partial, s: r.coverage.points.skipped, f: r.coverage.points.failed })} · <span dir="ltr">{clock(r.coverage.analyzedSeconds + r.coverage.partialSeconds)} / {clock(r.coverage.totalSeconds)}</span></p>
+            <details>
+              <summary>{t.limitations}</summary>
+              <ul className="plain">{r.limitations.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            </details>
+            {r.engine.llm && <p className="muted small">{t.aiPolished}</p>}
+          </section>
+        </>
+      )}
+
+      <section className="card stack tight">
+        <div className="row">
+          <h3 className="grow">{t.points}</h3>
+          <button className="btn small" onClick={() => setEditing((e) => !e)}>{t.editPoints}</button>
+        </div>
+        {editing
+          ? <PointsEditor videoId={v.id} duration={v.duration ?? 0} points={points} now={now} onSaved={async () => { setEditing(false); await reload(); }} />
+          : (
+            <ul className="plain pts">
+              {points.map((p) => (
+                <li key={p.id} className="row">
+                  <button className="btn small" onClick={() => play({ start: p.start_s, end: p.end_s, key: p.id })}>▶ {fill(t.point, { n: p.idx + 1 })}</button>
+                  <span className="grow muted small" dir="ltr">{clock(p.start_s)}–{clock(p.end_s)}</span>
+                  <span className={`pill s-${p.status}`} title={p.status_detail ?? ''}>{t.pointStatus[p.status]}</span>
+                  <button className="btn small" onClick={() => api.rerunPoint(v.id, p.id).then(reload)}>{t.rerun}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        {!editing && points.some((p) => p.source === 'auto') && <p className="muted small">{t.proposed}</p>}
+        {!editing && points.filter((p) => p.status_detail).map((p) => <p key={p.id} className="muted small">{fill(t.point, { n: p.idx + 1 })}: {p.status_detail}</p>)}
+      </section>
+      <button className="btn" onClick={onFixIdentity}>{t.changeIdentity}</button>
+    </div>
+  );
+}
+
+function FindingCard({ f, active, pointLabel, onPlay }: { f: Finding; active: boolean; pointLabel: string | null; onPlay: (s: Segment) => void }) {
+  const t = useT();
+  return (
+    <article className={`card stack tight finding k-${f.kind} ${active ? 'active' : ''}`}>
+      <div className="row">
+        <span className={`pill k-${f.kind}`}>{f.kind === 'positive' ? t.positive : t.adjustment}</span>
+        {pointLabel && <span className="muted small">{pointLabel}</span>}
+        <span className="grow" />
+        <span className="muted small">{t.confidence[f.confidence]}</span>
+      </div>
+      <h3>{f.title}</h3>
+      <button className="btn primary watch" onClick={() => onPlay({ ...f.evidence, key: f.id })}>▶ {t.watch} <bdi dir="ltr">{clock(f.evidence.start)}–{clock(f.evidence.end)}</bdi></button>
+      <div>
+        <strong>{t.whatWeSaw}</strong>
+        <ul className="moments">
+          {f.moments.map((m, i) => (
+            <li key={i}><button className="ts" dir="ltr" onClick={() => onPlay({ start: Math.max(0, m.t - 1), end: Math.min(f.evidence.end > m.t ? f.evidence.end : m.t + 5, m.t + 8), key: f.id })}>{clock(m.t)}</button> {m.text}</li>
+          ))}
+        </ul>
+      </div>
+      <p><strong>{t.meaning}: </strong>{f.interpretation}</p>
+      <p className="action"><strong>{t.tryNext}: </strong>{f.action}</p>
+      {f.drill && <p><strong>{t.drill}: </strong>{f.drill}</p>}
+      {(f.alternative || f.missingEvidence.length > 0) && (
+        <details>
+          <summary>{t.otherExplanation}</summary>
+          {f.alternative && <p>{f.alternative}</p>}
+          {f.missingEvidence.length > 0 && <><strong className="small">{t.missing}</strong><ul className="plain">{f.missingEvidence.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+        </details>
+      )}
+    </article>
+  );
+}
+
+function PointsEditor({ videoId, duration, points, now, onSaved }: { videoId: string; duration: number; points: PointRow[]; now: number; onSaved: () => void }) {
+  const t = useT();
+  const [rows, setRows] = useState(() => points.map((p) => ({ id: p.id as string | undefined, start: p.start_s, end: p.end_s })));
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const upd = (i: number, k: 'start' | 'end', val: number) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: Math.max(0, Math.min(duration, Math.round(val * 10) / 10)) } : x)));
+  const sorted = [...rows].sort((a, b) => a.start - b.start);
+  const valid = sorted.length > 0 && sorted.every((p, i) => p.end > p.start && (i === 0 || p.start >= sorted[i - 1].end));
+  const save = async () => {
+    if (!valid) return setErr(t.pointsInvalid);
+    setSaving(true);
+    try { await api.setPoints(videoId, sorted); onSaved(); } catch { setErr(t.errors.generic); setSaving(false); }
+  };
+  return (
+    <div className="stack tight">
+      {rows.map((p, i) => (
+        <div key={p.id ?? `n${i}`} className="row editrow">
+          <span className="small">{i + 1}</span>
+          {(['start', 'end'] as const).map((k) => (
+            <label key={k} className="small stack tight">
+              {k === 'start' ? t.pointStart : t.pointEnd}
+              <span className="row">
+                <input type="number" inputMode="decimal" step={0.1} min={0} max={duration} value={p[k]} onChange={(e) => upd(i, k, Number(e.target.value))} dir="ltr" />
+                <button className="btn small" title={t.setToCurrent} onClick={() => upd(i, k, now)}>⌖</button>
+              </span>
+            </label>
+          ))}
+          <button className="btn small danger" disabled={rows.length <= 1} onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>{t.removePoint}</button>
+        </div>
+      ))}
+      {err && <p className="notice error" role="alert">{err}</p>}
+      <div className="row">
+        <button className="btn small" onClick={() => setRows((r) => [...r, { id: undefined, start: Math.round(now * 10) / 10, end: Math.min(duration, Math.round((now + 10) * 10) / 10) }])}>{t.addPoint}</button>
+        <span className="grow" />
+        <button className="btn primary" disabled={saving} onClick={save}>{t.save}</button>
+      </div>
+    </div>
+  );
+}

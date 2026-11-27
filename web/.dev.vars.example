@@ -1,0 +1,14 @@
+# Copy to .dev.vars for local development (never commit .dev.vars). Production values are Worker secrets:
+#   npx wrangler secret put SERVICE_SECRET --env production
+#   npx wrangler secret put URL_SIGNING_SECRET --env production
+SERVICE_SECRET=dev-service-secret-change-me
+URL_SIGNING_SECRET=dev-url-signing-secret-change-me
+
+# Optional. Server-side only (Worker secret): enables Gemini wording polish of validated findings.
+# Only finding text is sent to Google - never video, frames or audio. Leave unset to use built-in text.
+#   npx wrangler secret put GEMINI_API_KEY --env production
+GEMINI_API_KEY=your-gemini-api-key-here
+# GEMINI_MODEL=gemini-3.8-flash
+# LLM_POLISH=off
+# Tried once when the primary model answers 429/503 or times out. "none" disables it.
+# GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite

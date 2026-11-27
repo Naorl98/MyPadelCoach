@@ -1,0 +1,31 @@
+{
+  "name": "my-padel-coach-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build-client.mjs && wrangler dev --ip 127.0.0.1 --port 5173",
+    "dev:client": "node scripts/build-client.mjs --watch",
+    "build": "npm run typecheck && node scripts/build-client.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "test": "tsx --test test/*.test.ts",
+    "db:migrate:local": "wrangler d1 migrations apply my-padel-coach --local",
+    "db:migrate:production": "wrangler d1 migrations apply my-padel-coach --remote --env production",
+    "deploy": "npm run build && wrangler deploy --env production"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261125.1",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.168.0"
+  },
+  "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  }
+}

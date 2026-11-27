@@ -1,0 +1,266 @@
+"""MyPadelCoach media service: authenticated HTTP wrapper around the ingest pipeline.
+
+  POST /v1/jobs              (HMAC-signed by the Worker) accept a job -> 202; 429 when at capacity
+  POST /v1/jobs/{id}/cancel  (HMAC-signed) stop a job
+  GET  /healthz
+
+A job is persisted to WORK_DIR/{job_id}/job.json before it is acknowledged. On startup, unfinished
+jobs are resumed from their last completed stage. The Worker's lease token is sent with every
+callback; a 409 answer (cancelled, deleted, or re-dispatched elsewhere) makes the job stop.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import os
+import shutil
+import threading
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from padelcv.export import export_artifacts
+from padelcv.media import MediaError
+from padelcv.pipeline import Ingest, IngestOptions
+
+SECRET = os.environ.get("SERVICE_SECRET", "")
+WORK_DIR = os.environ.get("WORK_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "jobs"))
+MAX_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS", "1"))
+MAX_SOURCE_BYTES = int(os.environ.get("MAX_SOURCE_BYTES", str(8 * 1024 ** 3)))
+
+log = logging.getLogger("media-service")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    resume_unfinished()
+    yield
+
+
+app = FastAPI(title="MyPadelCoach media service", docs_url=None, redoc_url=None, lifespan=lifespan)
+pool = ThreadPoolExecutor(max_workers=MAX_JOBS)
+lock = threading.Lock()
+active: dict[str, threading.Event] = {}  # job id -> cancel flag
+
+
+class Cancelled(Exception):
+    pass
+
+
+def sign(body: bytes, ts: int | None = None) -> str:
+    ts = ts or int(time.time())
+    mac = hmac.new(SECRET.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+    return f"t={ts},v1={mac}"
+
+
+def verify(header: str | None, body: bytes, tolerance: int = 300) -> bool:
+    if not SECRET or not header:
+        return False
+    try:
+        parts = dict(p.split("=", 1) for p in header.split(","))
+        ts = int(parts["t"])
+    except (ValueError, KeyError):
+        return False
+    if abs(time.time() - ts) > tolerance:
+        return False
+    return hmac.compare_digest(sign(body, ts), header)
+
+
+def _post(url: str, payload: dict, timeout: int = 30) -> int:
+    body = json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"content-type": "application/json", "x-mpc-signature": sign(body), "user-agent": "mpc-media/1"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def _put_file(prefix_url: str, rel: str, path: str, ctype: str) -> None:
+    base, _, query = prefix_url.partition("?")
+    url = f"{base}{rel}?{query}"
+    size = os.path.getsize(path)
+    for attempt in range(4):
+        try:
+            with open(path, "rb") as f:
+                req = urllib.request.Request(url, data=f, method="PUT",
+                                             headers={"content-type": ctype, "content-length": str(size), "user-agent": "mpc-media/1"})
+                with urllib.request.urlopen(req, timeout=600):
+                    return
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                raise Cancelled() from e
+            if e.code < 500 or attempt == 3:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 3:
+                raise
+        time.sleep(2 ** attempt)
+
+
+def _download(url: str, dst: str) -> None:
+    if os.path.exists(dst):
+        return
+    req = urllib.request.Request(url, headers={"user-agent": "mpc-media/1"})
+    tmp = dst + ".part"
+    n = 0
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        while True:
+            buf = r.read(1024 * 1024)
+            if not buf:
+                break
+            n += len(buf)
+            if n > MAX_SOURCE_BYTES:
+                raise MediaError("source file too large")
+            f.write(buf)
+    os.replace(tmp, dst)
+
+
+def run_job(spec: dict) -> None:
+    job_id, lease, cb = spec["job_id"], spec["lease"], spec["callback_url"]
+    wd = os.path.join(WORK_DIR, job_id)
+    cancel = active[job_id]
+    last = {"t": 0.0}
+
+    def progress(stage: str, frac: float, force: bool = False) -> None:
+        if cancel.is_set():
+            raise Cancelled()
+        if not force and time.time() - last["t"] < 3:
+            return
+        last["t"] = time.time()
+        try:
+            if _post(f"{cb}/progress", {"lease": lease, "stage": stage, "progress": round(frac, 4)}, timeout=15) in (404, 409, 410):
+                raise Cancelled()
+        except (urllib.error.URLError, TimeoutError):
+            pass  # a missed heartbeat is not fatal; the Worker sweeps jobs that stay silent
+
+    keep = False
+    try:
+        progress("probe", 0.0, force=True)
+        src = os.path.join(wd, "source")
+        _download(spec["source_url"], src)
+        ing = Ingest(wd, src, IngestOptions(kind=spec.get("kind", "clip")), progress)
+        ing.run()
+        files = export_artifacts(wd)
+        for i, (rel, path, ctype) in enumerate(files):
+            if cancel.is_set():
+                raise Cancelled()
+            _put_file(spec["upload_url"], rel, path, ctype)
+            if i % 10 == 0:
+                progress("assemble", 0.97 + 0.03 * i / len(files))
+        timings = {s: json.load(open(os.path.join(wd, f"{s}.done.json"))).get("_timing") for s in ("probe", "normalize", "camera", "calibrate", "track", "audio")}
+        code = _post(f"{cb}/complete", {"lease": lease, "result": {"timings": timings}}, timeout=60)
+        if code >= 500:
+            raise RuntimeError(f"complete callback failed ({code})")
+        log.info("job %s completed (callback %s)", job_id, code)
+    except Cancelled:
+        log.info("job %s cancelled or superseded", job_id)
+    except MediaError as e:
+        log.warning("job %s rejected: %s", job_id, e)
+        _safe_fail(cb, lease, str(e), retryable=False)
+    except Exception as e:  # noqa: BLE001
+        log.exception("job %s failed", job_id)
+        keep = True  # keep checkpoints: a retry resumes from the last completed stage
+        _safe_fail(cb, lease, f"{type(e).__name__}: {e}"[:300], retryable=True)
+    finally:
+        with lock:
+            active.pop(job_id, None)
+        if not keep:
+            shutil.rmtree(wd, ignore_errors=True)
+        else:
+            try:
+                os.remove(os.path.join(wd, "job.json"))  # the Worker decides whether to dispatch again
+            except OSError:
+                pass
+
+
+def _safe_fail(cb: str, lease: str, error: str, retryable: bool) -> None:
+    try:
+        _post(f"{cb}/fail", {"lease": lease, "error": error, "retryable": retryable})
+    except Exception:  # noqa: BLE001
+        log.warning("could not report failure; the Worker sweeper will recover the job")
+
+
+def submit(spec: dict) -> bool:
+    with lock:
+        if spec["job_id"] in active:
+            return True  # duplicate delivery of a job that is already running here
+        if len(active) >= MAX_JOBS:
+            return False
+        active[spec["job_id"]] = threading.Event()
+    wd = os.path.join(WORK_DIR, spec["job_id"])
+    os.makedirs(wd, exist_ok=True)
+    with open(os.path.join(wd, "job.json"), "w") as f:
+        json.dump(spec, f)
+    pool.submit(run_job, spec)
+    return True
+
+
+def resume_unfinished() -> None:
+    if not SECRET:
+        log.error("SERVICE_SECRET is not set: all requests will be rejected")
+    os.makedirs(WORK_DIR, exist_ok=True)
+    for name in os.listdir(WORK_DIR):
+        p = os.path.join(WORK_DIR, name, "job.json")
+        if os.path.exists(p):
+            try:
+                with open(p) as f:
+                    spec = json.load(f)
+                log.info("resuming job %s after restart", spec["job_id"])
+                submit(spec)
+            except Exception:  # noqa: BLE001
+                log.exception("could not resume %s", name)
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True, "active": len(active), "capacity": MAX_JOBS}
+
+
+@app.post("/v1/jobs")
+async def create_job(request: Request):
+    raw = await request.body()
+    if not verify(request.headers.get("x-mpc-signature"), raw):
+        raise HTTPException(401, "bad signature")
+    spec = json.loads(raw)
+    for k in ("job_id", "lease", "source_url", "upload_url", "callback_url"):
+        if not isinstance(spec.get(k), str) or not spec[k]:
+            raise HTTPException(400, f"missing {k}")
+    if not spec["job_id"].replace("_", "").isalnum():
+        raise HTTPException(400, "bad job id")
+    with lock:
+        cur = active.get(spec["job_id"])
+    if cur is not None:
+        # same job re-dispatched with a new lease: adopt the new lease by restarting from checkpoints
+        old = os.path.join(WORK_DIR, spec["job_id"], "job.json")
+        try:
+            same = json.load(open(old)).get("lease") == spec["lease"]
+        except OSError:
+            same = False
+        if same:
+            return JSONResponse({"accepted": True, "duplicate": True}, status_code=202)
+        return JSONResponse({"error": "previous run still stopping"}, status_code=429)
+    if not submit(spec):
+        return JSONResponse({"error": "at capacity"}, status_code=429)
+    return JSONResponse({"accepted": True}, status_code=202)
+
+
+@app.post("/v1/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str, request: Request):
+    raw = await request.body()
+    if not verify(request.headers.get("x-mpc-signature"), raw):
+        raise HTTPException(401, "bad signature")
+    with lock:
+        ev = active.get(job_id)
+    if ev:
+        ev.set()
+    return {"ok": True, "was_active": ev is not None}
