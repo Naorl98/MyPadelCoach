@@ -51,6 +51,47 @@ node scripts/e2e.mjs http://127.0.0.1:5173 x bad --resume=<token printed above>
 Local and production are configured in `web/wrangler.jsonc`. Preview is **not** configured yet
 because it needs the same paid resources as production (see blockers).
 
+## Beta deployment — state on 28 Nov 2026
+
+Live at **https://my-padel-coach.naorlad98.workers.dev** on the Workers Free plan. Set
+`CLOUDFLARE_ACCOUNT_ID` to the Free account before running wrangler (two accounts are visible to the
+login).
+
+| Piece | State |
+| --- | --- |
+| Worker + web app | deployed; `/api/health` → `{"ok":true,"env":"production","storage":false}` |
+| D1 `my-padel-coach` | created; `0001_init.sql` applied to an empty database (no earlier version had run) |
+| Queues `my-padel-coach-jobs` and `-dlq` | created and bound; not yet exercised by a job |
+| Cron sweeper | deployed (`*/5 * * * *`) |
+| Secrets | `SERVICE_SECRET`, `URL_SIGNING_SECRET`, `GEMINI_API_KEY`, `MEDIA_SERVICE_URL_OVERRIDE` |
+| `AUTO_CONFIRM_POINTS` | not set (off) |
+| **R2** | **not enabled on the account — the bucket binding is commented out in `env.production`. Uploads are refused with a clear message.** |
+| Media service | running on the development laptop behind a Cloudflare quick tunnel; reachable, rejects unsigned requests |
+
+### To turn on video analysis
+
+1. Enable R2 in the dashboard: `https://dash.cloudflare.com/<account id>/r2/overview` → the button that
+   adds R2 to the account, accepting its terms. R2 has a free allowance (10 GB, 1 M writes, 10 M reads
+   a month); it needs a payment method and charges beyond the allowance. This does not change the
+   Workers plan.
+2. `npx wrangler r2 bucket create my-padel-coach-media`
+3. Uncomment `r2_buckets` under `env.production` in `web/wrangler.jsonc`, then `npm run deploy`.
+4. Run the verification checklist below.
+
+### Media service on the laptop
+
+`media-service/scripts/start-beta.ps1` starts the service (port 8090, `media-service/.venv`) and a quick
+tunnel, then stores the tunnel's address in the Worker secret `MEDIA_SERVICE_URL_OVERRIDE`. A scheduled
+task ("MyPadelCoach media service (beta)") runs it at every logon; `-Stop` stops both.
+
+* **Analysis depends on the laptop.** If it is off, asleep or offline, uploads still succeed (once R2
+  exists) and jobs wait; the cron sweeper re-dispatches a stalled job, up to the attempt limit, after
+  which the job fails and the user can retry. A job in progress when the laptop stops resumes from its
+  last stage checkpoint when the service starts again.
+* A quick tunnel has no uptime guarantee and gets a new address on every start; the start script
+  re-publishes it, which needs wrangler to still be logged in. A fixed address needs a domain on the
+  Cloudflare account (named tunnel) or a real host.
+
 ## What runs on the current account without any billing
 
 Checked on 27 Nov 2026 against the Workers limits documentation and, read-only, against the Free

@@ -66,6 +66,7 @@ export function ensureSession() {
 }
 
 export const api = {
+  health: () => request<{ ok: boolean; env: string; storage: boolean }>('GET', '/api/health'),
   listVideos: async () => (await ensureSession(), request<{ videos: VideoListItem[] }>('GET', '/api/videos')),
   createVideo: async (b: { filename: string; size: number; contentType: string; mode: Mode; focus: string[]; level: string }) =>
     (await ensureSession(), request<{ videoId: string; partSize: number; parts: number }>('POST', '/api/videos', b)),

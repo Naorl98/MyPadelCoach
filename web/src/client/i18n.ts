@@ -48,6 +48,7 @@ const he = {
     empty: 'הקובץ ריק.',
     network: 'אין חיבור. בדקו את הרשת ונסו שוב.',
     generic: 'משהו השתבש. נסו שוב.',
+    storage: 'גרסת הבטא עדיין לא מחוברת לאחסון וידאו, ולכן אי אפשר להעלות סרטונים כרגע.',
     notFound: 'הניתוח לא נמצא (ייתכן שנמחק, או שנוצר במכשיר אחר).',
   },
   // processing
@@ -172,6 +173,7 @@ const en: typeof he = {
     empty: 'The file is empty.',
     network: 'No connection. Check your network and try again.',
     generic: 'Something went wrong. Try again.',
+    storage: 'This beta is not connected to video storage yet, so videos cannot be uploaded right now.',
     notFound: 'Analysis not found (it may have been deleted, or created on another device).',
   },
   stages: {

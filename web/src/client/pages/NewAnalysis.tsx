@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { ApiError, Mode } from '../api';
+import { useEffect, useRef, useState } from 'react';
+import { api, ApiError, Mode } from '../api';
 import { navigate } from '../App';
 import { useT } from '../i18n';
 import { pendingUploadFor, uploadVideo, validateFile } from '../uploader';
@@ -17,6 +17,8 @@ export function NewAnalysis() {
   const [progress, setProgress] = useState<{ sent: number; total: number; resumed: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const [noStorage, setNoStorage] = useState(false);
+  useEffect(() => { api.health().then((h) => setNoStorage(h.storage === false)).catch(() => undefined); }, []);
 
   const pick = (f: File | null) => {
     setProblem(null);
@@ -41,6 +43,7 @@ export function NewAnalysis() {
     } catch (e) {
       if (e instanceof DOMException) setProblem(t.uploadPaused);
       else if (e instanceof ApiError && e.status === 0) setProblem(`${t.errors.network} ${t.uploadPaused}`);
+      else if (e instanceof ApiError && e.code === 'storage_unavailable') setProblem(t.errors.storage);
       else if (e instanceof ApiError && e.code === 'unsupported_type') setProblem(t.errors.type);
       else if (e instanceof ApiError && e.code === 'file_too_large') setProblem(t.errors.size);
       else setProblem(`${t.errors.generic} ${t.uploadPaused}`);
@@ -54,6 +57,7 @@ export function NewAnalysis() {
   return (
     <div className="stack">
       <h1>{t.newAnalysis}</h1>
+      {noStorage && <p className="notice error" role="alert">{t.errors.storage}</p>}
       <label className={`drop ${file ? 'has' : ''}`}>
         <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" disabled={busy} onChange={(e) => pick(e.target.files?.[0] ?? null)} />
         <strong dir="auto">{file ? file.name : t.chooseVideo}</strong>

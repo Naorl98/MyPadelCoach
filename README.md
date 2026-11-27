@@ -4,7 +4,9 @@ Upload a padel clip or a full match, pick yourself and your partner, and get coa
 every finding links to the moment in the video that supports it. Hebrew, right-to-left, built for
 iPhone Safari; English strings are complete (`?lang=en`).
 
-**Status: the flow works end to end locally. Not deployed, and not ready to coach unattended.** On the one
+**Status: beta web app live at https://my-padel-coach.naorlad98.workers.dev, but video upload and analysis are
+not live yet (R2 storage is not enabled on the account; see `docs/deploy.md`). The flow works end to end locally.
+Not ready to coach unattended.** On the one
 wide sample clip, the first version coached a player who was collecting a ball between points. Tactical
 findings are now issued only for points a person has confirmed as play. See `docs/results.md`.
 

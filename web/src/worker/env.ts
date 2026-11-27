@@ -11,6 +11,7 @@ export interface Env {
   ENVIRONMENT: 'local' | 'preview' | 'production';
   /** Base URL of the media-processing service (FFmpeg + CV). */
   MEDIA_SERVICE_URL: string;
+  MEDIA_SERVICE_URL_OVERRIDE?: string;
   /** Public base URL of this Worker, used for service callbacks and signed media URLs. */
   PUBLIC_BASE_URL: string;
   /** Shared HMAC secret for Worker <-> media service requests and callbacks. */

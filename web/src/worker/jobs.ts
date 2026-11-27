@@ -73,7 +73,7 @@ export async function dispatchIngest(env: Env, jobId: string): Promise<'ack' | '
     callback_url: `${base}/internal/jobs/${job.id}`,
   });
   try {
-    const res = await fetch(`${env.MEDIA_SERVICE_URL.replace(/\/$/, '')}/v1/jobs`, {
+    const res = await fetch(`${mediaServiceUrl(env)}/v1/jobs`, {
       method: 'POST', body,
       headers: { 'content-type': 'application/json', 'x-mpc-signature': await signBody(env.SERVICE_SECRET, body) },
     });
@@ -240,6 +240,12 @@ export function optionsFor(video: VideoRow, locale: 'he' | 'en' = 'he'): Analysi
   let focus: AnalysisOptions['focus'] = [];
   try { focus = JSON.parse(video.focus); } catch { /* default */ }
   return { mode: video.mode, level: video.level, focus, locale };
+}
+
+/** The beta media service sits behind a tunnel whose address changes on restart; the start script stores the
+ *  current address as the secret MEDIA_SERVICE_URL_OVERRIDE, which wins over the configured variable. */
+export function mediaServiceUrl(env: Pick<Env, 'MEDIA_SERVICE_URL' | 'MEDIA_SERVICE_URL_OVERRIDE'>): string {
+  return (env.MEDIA_SERVICE_URL_OVERRIDE || env.MEDIA_SERVICE_URL).replace(/\/$/, '');
 }
 
 /** A point counts as play when a person set or confirmed it; the visual check counts only if the operator opted in. */

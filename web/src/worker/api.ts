@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { assertSameOrigin, getSession } from './auth';
 import type { Env } from './env';
-import { createIngestJob, enqueueAnalysis, handleJobCallback, isDeleted, JobRow, keys, VideoRow } from './jobs';
+import { createIngestJob, enqueueAnalysis, handleJobCallback, isDeleted, JobRow, keys, VideoRow, mediaServiceUrl } from './jobs';
 import { HttpError, json, logSafe, newId, now, readJson, signBody, signPath, verifyBody, verifyPath } from './lib';
 
 const PART_SIZE = 16 * 1024 * 1024; // 16 MiB parts: under the Worker request-body limit, resumable per part
@@ -33,7 +33,8 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   const p = url.pathname.replace(/\/+$/, '');
   const m = req.method;
 
-  if (p === '/api/health') return json({ ok: true, env: env.ENVIRONMENT });
+  // storage=false: the R2 bucket is not bound (R2 not enabled on the account yet), so uploads are refused
+  if (p === '/api/health') return json({ ok: true, env: env.ENVIRONMENT, storage: !!env.MEDIA });
 
   const session = await getSession(req, env, p === '/api/session');
   const withCookie = (r: Response) => {
@@ -60,6 +61,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
     if (!ALLOWED_TYPES.includes(b.contentType.toLowerCase()) && !['mp4', 'mov', 'm4v'].includes(ext)) throw new HttpError(415, 'unsupported_type', 'MP4 or MOV only');
     const id = newId('v_');
     const kind = b.mode === 'match' || b.mode === 'points' ? 'match' : 'clip';
+    if (!env.MEDIA) throw new HttpError(503, 'storage_unavailable');
     const mpu = await env.MEDIA.createMultipartUpload(keys.source(id), { httpMetadata: { contentType: b.contentType || 'video/mp4' } });
     const t = now();
     await env.DB.prepare(`INSERT INTO videos (id, user_id, title, filename, size_bytes, content_type, kind, mode, focus, level, status, source_key, upload_id, part_size, created_at, updated_at)
@@ -278,7 +280,7 @@ function bumpRevStmts(env: Env, videoId: string, o: { identity?: string; resetAl
 async function notifyServiceCancel(env: Env, jobId: string) {
   try {
     const body = JSON.stringify({ job_id: jobId });
-    await fetch(`${env.MEDIA_SERVICE_URL.replace(/\/$/, '')}/v1/jobs/${jobId}/cancel`, {
+    await fetch(`${mediaServiceUrl(env)}/v1/jobs/${jobId}/cancel`, {
       method: 'POST', body, headers: { 'content-type': 'application/json', 'x-mpc-signature': await signBody(env.SERVICE_SECRET, body) },
     });
   } catch {
