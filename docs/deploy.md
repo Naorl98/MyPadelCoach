@@ -51,46 +51,64 @@ node scripts/e2e.mjs http://127.0.0.1:5173 x bad --resume=<token printed above>
 Local and production are configured in `web/wrangler.jsonc`. Preview is **not** configured yet
 because it needs the same paid resources as production (see blockers).
 
-## Beta deployment — state on 28 Nov 2026
+## Beta deployment — state on 29 Nov 2026
 
 Live at **https://my-padel-coach.naorlad98.workers.dev** on the Workers Free plan. Set
 `CLOUDFLARE_ACCOUNT_ID` to the Free account before running wrangler (two accounts are visible to the
-login).
+login, and only one of them holds this project).
 
 | Piece | State |
 | --- | --- |
-| Worker + web app | deployed; `/api/health` → `{"ok":true,"env":"production","storage":false}` |
+| Worker + web app | deployed; `/api/health` → `{"ok":true,"env":"production","storage":true}` |
 | D1 `my-padel-coach` | created; `0001_init.sql` applied to an empty database (no earlier version had run) |
-| Queues `my-padel-coach-jobs` and `-dlq` | created and bound; not yet exercised by a job |
-| Cron sweeper | deployed (`*/5 * * * *`) |
+| R2 `my-padel-coach-media` | created and bound as `MEDIA` (R2 enabled on the account on 29 Nov) |
+| Queues `my-padel-coach-jobs` and `-dlq` | created and bound; carried the test jobs |
+| Cron sweeper | deployed (`*/5 * * * *`); recovered a job whose queue retries had run out |
 | Secrets | `SERVICE_SECRET`, `URL_SIGNING_SECRET`, `GEMINI_API_KEY`, `MEDIA_SERVICE_URL_OVERRIDE` |
 | `AUTO_CONFIRM_POINTS` | not set (off) |
-| **R2** | **not enabled on the account — the bucket binding is commented out in `env.production`. Uploads are refused with a clear message.** |
 | Media service | running on the development laptop behind a Cloudflare quick tunnel; reachable, rejects unsigned requests |
 
-### To turn on video analysis
+R2 has a free allowance (10 GB, 1 M writes, 10 M reads a month) and charges beyond it. Enabling it did
+not change the Workers plan.
 
-1. Enable R2 in the dashboard: `https://dash.cloudflare.com/<account id>/r2/overview` → the button that
-   adds R2 to the account, accepting its terms. R2 has a free allowance (10 GB, 1 M writes, 10 M reads
-   a month); it needs a payment method and charges beyond the allowance. This does not change the
-   Workers plan.
-2. `npx wrangler r2 bucket create my-padel-coach-media`
-3. Uncomment `r2_buckets` under `env.production` in `web/wrangler.jsonc`, then `npm run deploy`.
-4. Run the verification checklist below.
+### Verified on the live site (29 Nov)
+
+Test videos: a synthetic test pattern (no people) and a 10-second cut of a CC BY 3.0 padel news clip
+from Wikimedia Commons ("Padel Nations Cup moet harten veroveren op Plein '44", RN7). Neither is
+committed. No private footage was uploaded.
+
+| Check | Result |
+| --- | --- |
+| Multipart upload to R2 | pass |
+| Processing continues after the uploading client exits | pass (three jobs finished with no client connected) |
+| Busy media service: job waits, cron sweeper re-dispatches it | pass |
+| Player selection | pass (5 people tracked in the padel clip, 2 chosen) |
+| First report waits for point confirmation | pass (`needsConfirmation`, point `unconfirmed`, no findings) |
+| Saving corrected boundaries recomputes the report | pass (new revision, point source `user`) |
+| Signed playback with range requests; unsigned request refused | pass (206 / 403) |
+| Video with no players | pass after a fix: the picker now explains it and offers "upload another video" |
+| Delete | pass (row gone, stored file gone) |
+| **Coaching findings on a real rally** | **not verified live.** The padel clip is a hand-held news shot: the court could not be calibrated, so the confirmed point was skipped with a limitation and produced no findings. This needs an approved clip filmed from behind the court with a full rally. |
+
+Speed on the laptop: about 6 minutes for a 12-second clip, one job at a time.
+
+`node scripts/e2e.mjs BASE VIDEO open --detach` uploads and exits; `--resume=…` reconnects;
+`--confirm=START-END` saves confirmed boundaries and waits for the recomputed report.
 
 ### Media service on the laptop
 
 `media-service/scripts/start-beta.ps1` starts the service (port 8090, `media-service/.venv`) and a quick
 tunnel, then stores the tunnel's address in the Worker secret `MEDIA_SERVICE_URL_OVERRIDE`. A scheduled
-task ("MyPadelCoach media service (beta)") runs it at every logon; `-Stop` stops both.
+task ("MyPadelCoach media service (beta)") runs it at logon and every 10 minutes as a watchdog; `-Stop`
+stops both.
 
-* **Analysis depends on the laptop.** If it is off, asleep or offline, uploads still succeed (once R2
-  exists) and jobs wait; the cron sweeper re-dispatches a stalled job, up to the attempt limit, after
-  which the job fails and the user can retry. A job in progress when the laptop stops resumes from its
-  last stage checkpoint when the service starts again.
-* A quick tunnel has no uptime guarantee and gets a new address on every start; the start script
-  re-publishes it, which needs wrangler to still be logged in. A fixed address needs a domain on the
-  Cloudflare account (named tunnel) or a real host.
+* **Analysis depends on the laptop.** If it is off, asleep or offline, uploads still succeed and jobs
+  wait; the cron sweeper re-dispatches a waiting or stalled job, up to the attempt limit, after which
+  the job fails and the user can retry.
+* A quick tunnel has no uptime guarantee and gets a new address on every start. Its address was found
+  dead once while the process was still running; the script now checks the address from outside and
+  restarts the tunnel. Re-publishing the address needs wrangler to still be logged in. A fixed address
+  needs a domain on the Cloudflare account (named tunnel) or a real host.
 
 ## What runs on the current account without any billing
 
@@ -103,12 +121,12 @@ Nothing was created, enabled or deployed.
 | Worker + static web app | Deployable (100,000 requests/day, static assets free) | — |
 | D1 database | Available (the account already has D1 databases) | — |
 | Cron sweeper (every 5 min) | Available (5 cron triggers per account) | — |
-| Queues + dead-letter queue | The API answers and the docs describe a free tier (24 h retention) | Not exercised; the free daily quota was not confirmed |
-| R2 video storage | **Not available**: the API returns "Please enable R2 through the Cloudflare Dashboard" (10042) | Decision 1 |
-| Python media service | **Nowhere to run on Cloudflare**: Containers need Workers Paid | Decisions 2 and 3 |
+| Queues + dead-letter queue | In use by the beta | The free daily quota was not confirmed |
+| R2 video storage | Enabled on 29 Nov; bucket bound (decision 1 taken) | — |
+| Python media service | **Nowhere to run on Cloudflare**: Containers need Workers Paid. The beta runs it on a laptop through a tunnel | Decisions 2 and 3 |
 
-Because the Worker binds an R2 bucket, `wrangler deploy` fails until R2 exists. So today the web app
-could be served, but no upload could be stored and no video analysed.
+This section was written before the beta; decision 1 has since been taken and the media service runs
+on a laptop (see the beta section above). Decisions 2 and 3 remain open.
 
 Three separate decisions:
 

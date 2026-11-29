@@ -1,6 +1,6 @@
 // End-to-end check against a running deployment (local or remote): upload a real video in parts,
 // wait for processing, select players, wait for the report. Usage:
-//   node scripts/e2e.mjs BASE_URL VIDEO_PATH [mode] [--me=ID --partner=ID,ID] [--detach] [--resume=VIDEO_ID:COOKIE]
+//   node scripts/e2e.mjs BASE_URL VIDEO_PATH [mode] [--me=ID --partner=ID,ID] [--detach] [--resume=VIDEO_ID:COOKIE] [--confirm=START-END,...]
 // --detach exits right after the upload completes and prints a --resume token, to prove that
 // processing continues with no client connected.
 import { openSync, readSync, statSync, closeSync } from 'node:fs';
@@ -67,6 +67,7 @@ for (;;) {
     if (!me.length) {
       // default: the two longest on-court tracks on the near side
       const near = sel.tracks.filter((t) => t.side === 'near' && t.on_court_frac >= 0.5).sort((a, b) => b.n - a.n);
+      if (!sel.tracks.length) { log('no people were tracked in this video: nothing to select, stopping here'); console.log(`videoId=${videoId}`); break; }
       me = near[0] ? [near[0].id] : [sel.tracks[0].id];
       partner = near[1] ? [near[1].id] : [];
     }
@@ -86,6 +87,17 @@ for (;;) {
     log('playback range request ->', head.status, head.headers.get('content-range'));
     const unsigned = await fetch(`${base}/media/${videoId}/playback.mp4`);
     log('playback without signature ->', unsigned.status);
+    // --confirm=START-END[,START-END]: do what the point editor does (set boundaries + confirm) and wait for the recomputed report
+    if (flags.confirm && !flags._confirmed) {
+      log('needsConfirmation =', r.needsConfirmation, '| findings before confirmation:', r.findings.length);
+      const points = flags.confirm.split(',').map((x) => { const [a, b] = x.split('-').map(Number); return { start: a, end: b, confirmed: true }; });
+      const res = await call('PUT', `/api/videos/${videoId}/points`, { points });
+      log('confirmed points', JSON.stringify(points.map((p) => [p.start, p.end])), 'changed', res.changed.length);
+      flags._confirmed = String(d.report.rev);
+      continue;
+    }
+    if (flags._confirmed && d.report.rev <= Number(flags._confirmed)) { await sleep(2000); continue; }
+    if (flags._confirmed) log('report recomputed after confirmation: rev', d.report.rev, '| needsConfirmation =', r.needsConfirmation, '| sources', d.points.map((p) => p.source).join(','));
     console.log(`videoId=${videoId}`);
     break;
   }

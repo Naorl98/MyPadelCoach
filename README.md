@@ -4,9 +4,10 @@ Upload a padel clip or a full match, pick yourself and your partner, and get coa
 every finding links to the moment in the video that supports it. Hebrew, right-to-left, built for
 iPhone Safari; English strings are complete (`?lang=en`).
 
-**Status: beta web app live at https://my-padel-coach.naorlad98.workers.dev, but video upload and analysis are
-not live yet (R2 storage is not enabled on the account; see `docs/deploy.md`). The flow works end to end locally.
-Not ready to coach unattended.** On the one
+**Status: beta live at https://my-padel-coach.naorlad98.workers.dev. Upload, processing, player selection,
+point confirmation and report recomputation were verified on the live site with non-private test clips
+(see `docs/deploy.md`). Coaching findings on a real rally have not been verified live, video analysis runs
+only while the development laptop is on, and it is not ready to coach unattended.** On the one
 wide sample clip, the first version coached a player who was collecting a ball between points. Tactical
 findings are now issued only for points a person has confirmed as play. See `docs/results.md`.
 
@@ -78,10 +79,11 @@ Known wrong or unproven:
 
 Not verified — blocked:
 
-* **Live Cloudflare deployment.** The account is on the Free plan with R2 not enabled; R2 and
-  Workers Paid must be turned on in the dashboard (a billing decision). No Worker URL exists yet.
-* **Deployed media service.** Needs a container host; Docker is not running on the development
-  machine, so the image itself has not been built.
+* **Coaching findings on the live site.** The beta is deployed on Workers Free with R2 and the live flow
+  was verified (`docs/deploy.md`), but no approved real-rally clip has been run through it.
+* **Deployed media service.** The beta runs it on the development laptop through a tunnel. A real
+  deployment needs a container host; Docker is not running on the development machine, so the image
+  itself has not been built.
 * **Cron recovery** and **real iPhone Safari** behaviour (only a 390 px desktop browser was used).
 * **Full match on real footage** — no full-match sample was available; match logic is tested on
   synthetic multi-point data, and compute time for 90 minutes is modelled, not measured.

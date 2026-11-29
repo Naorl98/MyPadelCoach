@@ -48,10 +48,7 @@
       "d1_databases": [
         { "binding": "DB", "database_name": "my-padel-coach", "database_id": "f0d4744d-a356-4e79-9d66-bffb3c4b697d", "migrations_dir": "migrations" }
       ],
-      // R2 is not enabled on the account yet, so production runs WITHOUT video storage: /api/health reports
-      // storage=false and uploads are refused. After enabling R2: `npx wrangler r2 bucket create my-padel-coach-media`,
-      // uncomment the next line and redeploy.
-      // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-padel-coach-media" }],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "my-padel-coach-media" }],
       "queues": {
         "producers": [{ "binding": "JOBS", "queue": "my-padel-coach-jobs" }],
         "consumers": [

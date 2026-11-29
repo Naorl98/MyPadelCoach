@@ -18,7 +18,8 @@ New-Item -ItemType Directory -Force $logs | Out-Null
 $port = 8090
 $taskName = 'MyPadelCoach media service (beta)'
 
-function Write-Log($m) { "$(Get-Date -Format s) $m" | Tee-Object -FilePath (Join-Path $logs 'start-beta.log') -Append }
+function Write-Log($m) { $line = "$(Get-Date -Format s) $m"; Add-Content -Path (Join-Path $logs 'start-beta.log') -Value $line -Encoding utf8; $line }
+function Test-Url($u) { foreach ($i in 1..3) { try { if ((Invoke-WebRequest "$u/healthz" -UseBasicParsing -TimeoutSec 8).StatusCode -eq 200) { return $true } } catch { Start-Sleep -Seconds 2 } }; $false }
 function Test-Health { try { (Invoke-WebRequest "http://127.0.0.1:$port/healthz" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $false } }
 function Get-Owned($pattern) { Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -like $pattern } }
 
@@ -31,7 +32,8 @@ if ($Stop) {
 
 if ($Register) {
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`""
-  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  # at logon, and every 10 minutes as a watchdog (the script does nothing when everything is healthy)
+  $trigger = @((New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME), (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)))
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
   Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
   Write-Log "registered scheduled task '$taskName' (runs at logon)"
@@ -69,8 +71,15 @@ $tlog = Join-Path $logs 'tunnel.log'
 $url = $null
 if (Get-Owned "*cloudflared*127.0.0.1:$port*") {
   $url = (Select-String -Path $tlog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -Last 1).Matches.Value
-  Write-Log 'tunnel already running'
-} else {
+  if ($url -and (Test-Url $url)) { Write-Log 'tunnel already running' }
+  else {
+    # a quick tunnel can die silently (sleep, network change) while its process lives on
+    Get-Owned "*cloudflared*127.0.0.1:$port*" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false }
+    Write-Log 'tunnel process was running but its address was dead; restarting it'
+    $url = $null
+  }
+}
+if (-not $url) {
   Remove-Item $tlog -ErrorAction SilentlyContinue
   Start-Process -FilePath $cloudflared -ArgumentList 'tunnel', '--no-autoupdate', '--url', "http://127.0.0.1:$port", '--logfile', $tlog -WindowStyle Hidden
   foreach ($i in 1..60) {
@@ -86,7 +95,7 @@ if (Get-Owned "*cloudflared*127.0.0.1:$port*") {
 $last = Join-Path $logs 'tunnel-url.txt'
 if ((Test-Path $last) -and ((Get-Content $last -Raw).Trim() -eq $url)) { Write-Log 'Worker already has this address'; return }
 $reachable = $false
-foreach ($i in 1..20) { try { if ((Invoke-WebRequest "$url/healthz" -UseBasicParsing -TimeoutSec 8).StatusCode -eq 200) { $reachable = $true; break } } catch { Start-Sleep -Seconds 3 } }
+foreach ($i in 1..40) { try { if ((Invoke-WebRequest "$url/healthz" -UseBasicParsing -TimeoutSec 8).StatusCode -eq 200) { $reachable = $true; break } } catch { Start-Sleep -Seconds 3 } }
 if (-not $reachable) { throw "tunnel address not reachable from outside: $url" }
 if ($cfg['CLOUDFLARE_ACCOUNT_ID']) { $env:CLOUDFLARE_ACCOUNT_ID = $cfg['CLOUDFLARE_ACCOUNT_ID'] }
 Push-Location (Join-Path $repo 'web')

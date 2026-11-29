@@ -1,3 +1,4 @@
+import { navigate } from '../App';
 import { useEffect, useMemo, useState } from 'react';
 import type { Identity, Role } from '../../shared/coach/types';
 import { api, Selection, SelectionTrack } from '../api';
@@ -66,6 +67,19 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
   const tracks = useMemo(() => (sel?.tracks ?? []).filter((x) => x.end - x.start >= 2).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel]);
   if (!sel) return err ? <p className="notice error">{err}</p> : <p className="muted">{t.loading}</p>;
   const kf = sel.keyframes[frame];
+  // nothing to choose from: say why and what to do, instead of an empty picker
+  if (!tracks.length) return (
+    <div className="card stack" role="alert">
+      <h2>{t.noPlayersTitle}</h2>
+      {sel.keyframes[0] && <div className="frame" style={{ aspectRatio: `${sel.video.width} / ${sel.video.height}` }}><img src={urls[sel.keyframes[0].file]} alt="" /></div>}
+      <p>{t.noPlayersBody}</p>
+      <p className="muted small">{t.noPlayersTips}</p>
+      <div className="row">
+        <button className="btn" onClick={() => navigate('/new')}>{t.noPlayersCta}</button>
+        {onCancel && <button className="btn ghost" onClick={onCancel}>{t.cancel}</button>}
+      </div>
+    </div>
+  );
   const hasMe = Object.values(assign).includes('me');
   const hasPartner = Object.values(assign).includes('partner');
 
