@@ -223,3 +223,57 @@ test('wide clip, real tracking data (local only): gate holds and the confirmed e
   assert.deepEqual(types(ex), []);
   assert.equal(ex.status, 'partial');
 });
+
+// ---- switching the selected player ---------------------------------------------------------------
+
+test('switching user and partner: pair findings keep their type and time, and the text names the right player', () => {
+  const input = makeInput(['staggered']);
+  const asMe = analyzePoint(input, IDENTITY, spec(0), opts('match'), 'v');
+  const swapped = { ...IDENTITY, me: IDENTITY.partner, partner: IDENTITY.me };
+  const asPartner = analyzePoint(input, swapped, spec(0), opts('match'), 'v');
+  const pair = (a: typeof asMe) => a.findings.filter((f) => f.roles.includes('partner')).map((f) => `${f.type}@${f.start}-${f.end}`).sort();
+  assert.ok(pair(asMe).length > 0);
+  assert.deepEqual(pair(asPartner), pair(asMe), 'the same pair events are found whoever is selected');
+  const a = asMe.findings.find((f) => f.type === 'staggered_advance')!, b = asPartner.findings.find((f) => f.type === 'staggered_advance')!;
+  assert.notEqual(a.title, b.title, 'the title says who advanced: you, or your partner');
+  assert.match(a.title, /^You /);
+  assert.match(b.title, /partner/i);
+  assert.notEqual(a.moments[0].text, b.moments[0].text);
+  // observations about a single player follow the selection
+  const who = (x: typeof asMe) => x.observations.filter((o) => o.type === 'advance').map((o) => `${o.roles[0]}@${o.start}`).sort();
+  assert.deepEqual(who(asPartner), who(asMe).map((s) => (s.startsWith('me@') ? s.replace('me@', 'partner@') : s.replace('partner@', 'me@'))).sort());
+});
+
+test('switching to the other pair analyses that pair, not the previous one', () => {
+  const input = makeInput(['staggered']);
+  const other = { me: IDENTITY.opp1, partner: IDENTITY.opp2, opp1: IDENTITY.me, opp2: IDENTITY.partner };
+  const mine = analyzePoint(input, IDENTITY, spec(0), opts('match'), 'v');
+  const theirs = analyzePoint(input, other, spec(0), opts('match'), 'v');
+  assert.notEqual(theirs.side, mine.side);
+  assert.ok(!theirs.findings.some((f) => f.type === 'staggered_advance'), 'the solo advance belongs to the first pair');
+});
+
+test('empty report: when the court was not calibrated the summary gives that reason, not "nothing met the threshold"', () => {
+  const input = makeInput(['staggered'], { calibrated: false });
+  for (const locale of ['he', 'en'] as const) {
+    const a = analyzePoint(input, IDENTITY, spec(0), opts('open', locale), 'v');
+    assert.equal(a.status, 'skipped');
+    const r = buildReport({ videoId: 'v', rev: 1, input, opts: opts('open', locale), points: [{ spec: spec(0), analysis: a }] });
+    assert.equal(r.findings.length, 0);
+    const text = r.summary.join(' ');
+    assert.match(text, locale === 'he' ? /לכייל את המגרש/ : /could not be calibrated/);
+    assert.doesNotMatch(text, /evidence threshold|סף הראיות/);
+    assert.match(r.headline, locale === 'he' ? /לא נותחו/ : /not analyzed/);
+  }
+});
+
+test('empty report: a measured point without findings says so, with the limiting reason, and no "0 findings" headline', () => {
+  const input = makeInput(['static_back'], { dropPartner: true });
+  const a = analyzePoint(input, IDENTITY, spec(0), opts('open', 'he'), 'v');
+  const r = buildReport({ videoId: 'v', rev: 1, input, opts: opts('open', 'he'), points: [{ spec: spec(0), analysis: a }] });
+  if (r.findings.length === 0) {
+    assert.match(r.summary.join(' '), /סף הראיות/);
+    assert.doesNotMatch(r.headline, /0/);
+    if (a.statusReason) assert.ok(r.summary.includes(a.statusReason));
+  }
+});

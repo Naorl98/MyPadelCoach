@@ -84,7 +84,7 @@ export function VideoPage({ id }: { id: string }) {
       </div>
     );
   } else if (v.status === 'needs_identity' || fixing) {
-    body = <IdentityPicker videoId={id} initial={v.identity} onDone={async () => { setFixing(false); await load(); }} onCancel={fixing ? () => setFixing(false) : undefined} />;
+    body = <IdentityPicker videoId={id} initial={v.identity} onDone={async () => { await load(); setFixing(false); }} onCancel={fixing ? () => setFixing(false) : undefined} />;
   } else {
     body = <ReportView detail={d} reload={load} onFixIdentity={() => setFixing(true)} />;
   }

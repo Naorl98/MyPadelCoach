@@ -86,10 +86,19 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
   const tap = (id: number) => {
     setAssign((a) => {
       const cur = a[id];
-      const next: Assign = { ...a };
-      if (cur === 'me' || cur === 'partner') { delete next[id]; return next; }
-      next[id] = !Object.values(a).includes('me') ? 'me' : 'partner';
-      return next[id] === 'me' ? autoOpponents(sel.tracks, next) : next;
+      let next: Assign = { ...a };
+      // un-choosing "me" clears every fragment of that player, so the next tap really chooses a new "me"
+      if (cur === 'me') { for (const k of Object.keys(next)) if (next[Number(k)] === 'me') delete next[Number(k)]; return next; }
+      const hasMeNow = Object.values(a).includes('me');
+      if (cur === 'partner' && hasMeNow) { delete next[id]; return next; }
+      if (hasMeNow) { next[id] = 'partner'; return next; }
+      // "I am the one marked as partner": that player (all fragments) becomes "me"; opponents stay as they are
+      if (cur === 'partner') { for (const k of Object.keys(next)) if (next[Number(k)] === 'partner') next[Number(k)] = 'me'; return next; }
+      // choosing someone who had another role (an opponent, the partner) as "me" switches the player:
+      // the roles chosen around the previous player no longer hold
+      if (cur && cur !== 'none') next = {};
+      next[id] = 'me';
+      return autoOpponents(sel.tracks, next);
     });
   };
   const setRole = (id: number, r: Role | 'none') => setAssign((a) => ({ ...a, [id]: r }));
@@ -108,7 +117,10 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
       <div className="card stack">
         <h2>{t.identityTitle}</h2>
         <p className="muted">{t.identityHint}</p>
-        <p className="prompt">{!hasMe ? t.pickMe : !hasPartner ? t.pickPartner : '✓'}</p>
+        <div className="row">
+          <p className="prompt grow">{!hasMe ? t.pickMe : !hasPartner ? t.pickPartner : '✓'}</p>
+          {Object.values(assign).some((r) => r !== 'none') && <button className="btn small" onClick={() => setAssign({})}>{t.resetIdentity}</button>}
+        </div>
         <div className="frame" style={{ aspectRatio: `${W} / ${H}` }}>
           {kf && <img src={urls[kf.file]} alt="" draggable={false} />}
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">

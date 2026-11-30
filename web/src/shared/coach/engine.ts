@@ -356,12 +356,27 @@ export function buildReport(args: {
   if (opts.mode === 'good') summary.push(L.modeGood);
   const unconfirmed = analyses.filter((a) => a.status === 'unconfirmed').length;
   const judged = analyses.length - unconfirmed;
-  if (unconfirmed) summary.push(t(opts.locale, L.confirmPoints, { n: unconfirmed }));
-  if (!findings.length && judged > 0) summary.push(L.noFindings);
+  if (unconfirmed) summary.push(unconfirmed === 1 ? L.confirmPointsOne : t(opts.locale, L.confirmPoints, { n: unconfirmed }));
+  // An empty report must say why it is empty. "Nothing met the evidence threshold" is true only when
+  // positions were actually measured; when no confirmed point could be measured, give that reason instead.
+  const measured = analyses.filter((a) => a.status === 'analyzed' || a.status === 'partial').length;
+  const calibrated = input.calibrations.some((c) => c.calibration?.valid);
+  const reasons = [...new Set(analyses.filter((a) => a.status !== 'unconfirmed').map((a) => a.statusReason).filter(Boolean) as string[])];
+  if (!findings.length && judged > 0) {
+    if (!measured) summary.push(L.notMeasured, ...(calibrated ? reasons : [L.limitations.noCalibration]));
+    else {
+      summary.push(L.noFindings);
+      if (reasons.length) summary.push(L.noFindingsWhy, ...reasons);
+    }
+  }
+  const headline = unconfirmed && !judged ? L.headlineConfirm
+    : judged > 0 && !measured ? L.headlineNotMeasured
+    : findings.length === 0 ? L.headlineNone
+    : findings.length === 1 ? L.headlineOne : t(opts.locale, L.headlineReady, { n: findings.length });
 
   return {
     videoId, rev, mode: opts.mode, level: opts.level, locale: opts.locale, generatedAt: Date.now(),
-    headline: unconfirmed && !judged ? L.headlineConfirm : t(opts.locale, L.headlineReady, { n: findings.length }),
+    headline,
     summary, findings,
     points: args.points.map((p) => ({
       pointId: p.spec.id, idx: p.spec.idx, start: p.spec.start, end: p.spec.end,

@@ -66,7 +66,9 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
   }, [v.identity]);
   const boxes = overlay && sel ? sel.tracks.filter((tr) => roleOf.get(tr.id) === 'me' || roleOf.get(tr.id) === 'partner').map((tr) => ({ r: roleOf.get(tr.id)!, b: lerpBox(tr.path, now) })).filter((x) => x.b) : [];
 
-  const r = report?.data;
+  // A report from an earlier revision describes other players or other boundaries (the selected player was
+  // switched, or the points were edited): it is hidden until the recomputed one arrives, never shown as current.
+  const r = report?.current ? report.data : undefined;
   const pointIdx = new Map(points.map((p) => [p.id, p.idx]));
   const multi = points.length > 1;
   const W = v.width ?? 16, H = v.height ?? 9;
@@ -103,7 +105,7 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
         )}
       </div>
 
-      {analyzing && <p className="notice" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
+      {analyzing && <p className="notice" role="status" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
 
       {!analyzing && points.some((p) => p.status === 'unconfirmed') && (
         <section className="card stack tight notice" role="status">
@@ -134,10 +136,10 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
             </section>
           )}
 
-          <section className="stack">
+          {r.findings.length > 0 && <section className="stack">
             <h2>{t.findings}</h2>
             {r.findings.map((f) => <FindingCard key={f.id} f={f} active={seg?.key === f.id} pointLabel={multi && f.pointId ? fill(t.point, { n: (pointIdx.get(f.pointId) ?? 0) + 1 }) : null} onPlay={(s) => play(s)} />)}
-          </section>
+          </section>}
 
           {multi && r.patterns.length > 0 && (
             <section className="stack">
@@ -173,7 +175,7 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
           <button className="btn small" onClick={() => setEditing((e) => !e)}>{t.editPoints}</button>
         </div>
         {editing
-          ? <PointsEditor videoId={v.id} duration={v.duration ?? 0} points={points} now={now} onSaved={async () => { setEditing(false); await reload(); }} />
+          ? <PointsEditor videoId={v.id} duration={v.duration ?? 0} points={points} now={now} onSaved={async () => { await reload(); setEditing(false); }} />
           : (
             <ul className="plain pts">
               {points.map((p) => (

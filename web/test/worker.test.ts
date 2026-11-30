@@ -262,10 +262,26 @@ test('corrections: editing a point re-runs only that point; changing identity in
   const d2 = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev === x.video.analysisRev && x.report.rev > d1.report.rev, 'report after identity change');
   assert.deepEqual(d2.video.identity.me, [2]);
   assert.notDeepEqual(d2.report.data.findings.map((f: any) => f.title + f.interpretation), d1.report.data.findings.map((f: any) => f.title + f.interpretation));
+  const bounds = (x: any) => x.points.map((p: any) => [p.id, p.start_s, p.end_s, p.source]);
+  assert.deepEqual(bounds(d2), bounds(d1), 'confirmed boundaries survive switching the player');
+
+  // the four selections in turn (each player of each pair): always a fresh report for that selection
+  let last = d2;
+  for (const idn of [{ me: [3], partner: [4], opp1: [1], opp2: [2] }, { me: [4], partner: [3], opp1: [1], opp2: [2] }, { me: [1], partner: [2], opp1: [3], opp2: [4] }]) {
+    await c.ok('POST', `/api/videos/${id}/identity`, idn);
+    const now = await c.detail(id);
+    assert.ok(!now.report?.current || now.report.rev === now.video.analysisRev, 'the report of the previous selection is not current');
+    const next = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > last.report.rev, 'report after switching player');
+    assert.deepEqual(next.video.identity, idn);
+    assert.equal(next.report.rev, next.video.analysisRev);
+    assert.deepEqual(bounds(next), bounds(d1));
+    assert.ok(next.points.every((p: any) => p.rev === next.video.analysisRev && p.status !== 'pending'));
+    last = next;
+  }
 
   // rerun one point
   await c.ok('POST', `/api/videos/${id}/points/${p1.id}/rerun`);
-  const d3 = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > d2.report.rev, 'report after rerun');
+  const d3 = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > last.report.rev, 'report after rerun');
   assert.equal(d3.points.length, 3);
 });
 
