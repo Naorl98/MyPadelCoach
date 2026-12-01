@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, VideoDetail } from '../api';
 import { navigate } from '../App';
+import { CourtMarker } from '../components/CourtMarker';
 import { IdentityPicker } from '../components/IdentityPicker';
 import { ReportView } from '../components/ReportView';
 import { fill, useT } from '../i18n';
@@ -10,6 +11,7 @@ export function VideoPage({ id }: { id: string }) {
   const [d, setD] = useState<VideoDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [fixing, setFixing] = useState(false);
+  const [marking, setMarking] = useState(false);
   const timer = useRef<number>(0);
 
   const load = useCallback(async () => {
@@ -85,8 +87,11 @@ export function VideoPage({ id }: { id: string }) {
     );
   } else if (v.status === 'needs_identity' || fixing) {
     body = <IdentityPicker videoId={id} initial={v.identity} onDone={async () => { await load(); setFixing(false); }} onCancel={fixing ? () => setFixing(false) : undefined} />;
+  } else if (marking) {
+    // the detail is reloaded before the marker closes, so the report shown next already belongs to the new revision
+    body = <CourtMarker videoId={id} onDone={async () => { await load(); setMarking(false); }} onCancel={() => setMarking(false)} />;
   } else {
-    body = <ReportView detail={d} reload={load} onFixIdentity={() => setFixing(true)} />;
+    body = <ReportView detail={d} reload={load} onFixIdentity={() => setFixing(true)} onMarkCourt={() => setMarking(true)} />;
   }
   return (
     <div className="stack">

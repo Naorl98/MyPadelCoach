@@ -1,7 +1,8 @@
 import type { Identity, Report } from '../shared/coach/types';
+import type { CalibrationCheck, MarkedPoint } from '../shared/court';
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message?: string) {
+  constructor(public status: number, public code: string, message?: string, public data?: unknown) {
     super(message || code);
   }
 }
@@ -19,7 +20,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, 'network');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, (data as any).error ?? 'error', (data as any).message);
+  if (!res.ok) throw new ApiError(res.status, (data as any).error ?? 'error', (data as any).message, data);
   return data as T;
 }
 
@@ -58,6 +59,13 @@ export interface Selection {
   court: { start: number; end: number; lines: number[][][] }[];
 }
 
+/** Camera segments with how each is calibrated, and the manual markings saved so far. */
+export interface CalibrationState {
+  width: number; height: number;
+  segments: { start: number; end: number; static: boolean; source: 'auto' | 'manual' | null }[];
+  manual: { start: number; end: number; t: number; points: MarkedPoint[]; check: CalibrationCheck; support: [number, number] }[];
+}
+
 let sessionReady: Promise<unknown> | null = null;
 /** Make sure the device session cookie exists before the first authenticated call. */
 export function ensureSession() {
@@ -78,6 +86,9 @@ export const api = {
   setIdentity: (id: string, identity: Identity) => request<{ ok: true }>('POST', `/api/videos/${id}/identity`, identity),
   setPoints: (id: string, points: { id?: string; start: number; end: number; confirmed?: boolean }[]) => request<{ ok: true; changed: string[] }>('PUT', `/api/videos/${id}/points`, { points }),
   rerunPoint: (id: string, pointId: string) => request<{ ok: true }>('POST', `/api/videos/${id}/points/${pointId}/rerun`),
+  calibration: (id: string) => request<CalibrationState>('GET', `/api/videos/${id}/calibration`),
+  saveCalibration: (id: string, t: number, points: MarkedPoint[]) => request<CalibrationState>('POST', `/api/videos/${id}/calibration`, { t, points }),
+  clearCalibration: (id: string) => request<CalibrationState>('DELETE', `/api/videos/${id}/calibration`),
   retry: (id: string) => request<{ ok: true }>('POST', `/api/videos/${id}/retry`),
   cancel: (id: string) => request<{ ok: true; cancelled: boolean }>('POST', `/api/videos/${id}/cancel`),
   remove: (id: string) => request<{ ok: true }>('DELETE', `/api/videos/${id}`),

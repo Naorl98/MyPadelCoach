@@ -110,6 +110,13 @@ stops both.
   restarts the tunnel. Re-publishing the address needs wrangler to still be logged in. A fixed address
   needs a domain on the Cloudflare account (named tunnel) or a real host.
 
+### Manual court calibration (1 Dec 2026)
+
+Migration `0002_manual_calibration.sql` is applied to the production D1
+(`npx wrangler d1 migrations apply my-padel-coach --remote --env production`). The flow was verified on
+the live site in a 390 px browser: calibration-failure card → "סימון המגרש" → 9 landmarks marked →
+projected lines shown → saved → report recomputed. Results are in `docs/results.md`.
+
 ## What runs on the current account without any billing
 
 Checked on 27 Nov 2026 against the Workers limits documentation and, read-only, against the Free

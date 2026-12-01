@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Finding, Role } from '../../shared/coach/types';
-import { api, PointRow, Selection, VideoDetail } from '../api';
+import { api, CalibrationState, PointRow, Selection, VideoDetail } from '../api';
 import { clock, fill, useT } from '../i18n';
 
 interface Segment { start: number; end: number; key: string }
@@ -18,7 +18,7 @@ function lerpBox(path: [number, number, number, number, number][], t: number): n
   return n ? n.slice(1) : null;
 }
 
-export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDetail; reload: () => Promise<unknown>; onFixIdentity: () => void }) {
+export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { detail: VideoDetail; reload: () => Promise<unknown>; onFixIdentity: () => void; onMarkCourt: () => void }) {
   const t = useT();
   const { video: v, report, points } = detail;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -29,11 +29,16 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
   const [overlay, setOverlay] = useState(true);
   const [now, setNow] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [cal, setCal] = useState<CalibrationState | null>(null);
 
   useEffect(() => {
     api.mediaUrls(v.id, ['playback.mp4']).then((r) => setSrc(r.urls['playback.mp4'])).catch(() => setSrc(null));
-    api.selection(v.id).then(setSel).catch(() => setSel(null));
   }, [v.id]);
+  // the court state and the overlay data depend on the saved calibration: reload them with every revision
+  useEffect(() => {
+    api.selection(v.id).then(setSel).catch(() => setSel(null));
+    api.calibration(v.id).then(setCal).catch(() => setCal(null));
+  }, [v.id, v.analysisRev]);
 
   // segment playback: stop at the end of the evidence interval
   useEffect(() => {
@@ -115,6 +120,22 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
         </section>
       )}
 
+      {cal && (() => {
+        const steady = cal.segments.filter((s) => s.static);
+        const open = steady.some((s) => !s.source);
+        const anyCal = cal.segments.some((s) => s.source);
+        if (!steady.length) return anyCal ? null : <section className="card stack tight notice" role="status"><h3>{t.court.failedTitle}</h3><p>{t.court.moving}</p></section>;
+        if (open) return (
+          <section className="card stack tight notice" role="status">
+            <h3>{t.court.failedTitle}</h3>
+            <p>{t.court.failedBody}</p>
+            {cal.segments.some((s) => !s.static) && <p className="small">{t.court.movingPartial}</p>}
+            <button className="btn primary" onClick={onMarkCourt}>{t.court.cta}</button>
+          </section>
+        );
+        return null;
+      })()}
+
       {r && (
         <>
           {r.summary.map((s, i) => <p key={i} className="lede">{s}</p>)}
@@ -192,6 +213,7 @@ export function ReportView({ detail, reload, onFixIdentity }: { detail: VideoDet
         {!editing && points.filter((p) => p.status_detail).map((p) => <p key={p.id} className="muted small">{fill(t.point, { n: p.idx + 1 })}: {p.status_detail}</p>)}
       </section>
       <button className="btn" onClick={onFixIdentity}>{t.changeIdentity}</button>
+      {cal?.manual.length ? <div className="row"><span className="muted small grow">{t.court.manualNote}</span><button className="btn small" onClick={onMarkCourt}>{t.court.edit}</button></div> : null}
     </div>
   );
 }

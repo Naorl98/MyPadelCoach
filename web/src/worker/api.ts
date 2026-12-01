@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { assertSameOrigin, getSession } from './auth';
 import type { Env } from './env';
-import { createIngestJob, enqueueAnalysis, handleJobCallback, isDeleted, JobRow, keys, VideoRow, mediaServiceUrl } from './jobs';
+import { bottomEdgeY, manualCalibrations, sameSpan, segmentStates, withManualSummary } from './calibration';
+import { createIngestJob, enqueueAnalysis, handleJobCallback, InputHeader, isDeleted, JobRow, keys, VideoRow, mediaServiceUrl } from './jobs';
+import { LANDMARKS, ManualCalibration, solveCalibration } from '../shared/court';
 import { HttpError, json, logSafe, newId, now, readJson, signBody, signPath, verifyBody, verifyPath } from './lib';
 
 const PART_SIZE = 16 * 1024 * 1024; // 16 MiB parts: under the Worker request-body limit, resumable per part
@@ -26,6 +28,11 @@ const IdentityBody = z.object({
 
 const PointsBody = z.object({
   points: z.array(z.object({ id: z.string().optional(), start: z.number().nonnegative(), end: z.number().positive(), confirmed: z.boolean().optional() })).min(1).max(500),
+});
+
+const CalibrationBody = z.object({
+  t: z.number().nonnegative(),
+  points: z.array(z.object({ id: z.string().max(16), x: z.number().finite(), y: z.number().finite() })).min(4).max(LANDMARKS.length),
 });
 
 export async function routeApi(req: Request, env: Env, url: URL): Promise<Response> {
@@ -132,7 +139,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   if (sub === '/selection' && m === 'GET') {
     const obj = await env.MEDIA.get(keys.out(videoId, 'summary.json'));
     if (!obj) throw new HttpError(409, 'not_ready');
-    return json(await obj.json());
+    return json(withManualSummary((await obj.json()) as Parameters<typeof withManualSummary>[0], manualCalibrations(video)));
   }
   if (sub === '/media-urls' && m === 'GET') {
     // scoped, expiring URLs for playback and images (1 h); bound to this video's paths
@@ -143,6 +150,54 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
       out[n] = await signPath(env.URL_SIGNING_SECRET, 'GET', `/media/${videoId}/${n}`, 3600);
     }
     return json({ urls: out, expiresIn: 3600 });
+  }
+
+  // ---- manual court calibration -------------------------------------------------------------
+  if (sub === '/calibration') {
+    const h = await env.MEDIA.get(keys.out(videoId, 'input.json'));
+    if (!h) throw new HttpError(409, 'not_ready');
+    const header = (await h.json()) as InputHeader;
+    const manual = manualCalibrations(video);
+    const state = (list: ManualCalibration[]) => ({
+      width: header.video.width, height: header.video.height,
+      segments: segmentStates(header, list),
+      manual: list.map((c) => ({ start: c.start, end: c.end, t: c.t, points: c.points, check: c.check, support: c.support })),
+    });
+    if (m === 'GET') return json(state(manual));
+    if (m === 'DELETE') {
+      if (!manual.length) return json(state(manual));
+      await bumpRev(env, videoId, { calibration: null, resetAllPoints: true });
+      if (video.identity_json) await enqueueAnalysis(env, videoId, null);
+      return json(state([]));
+    }
+    if (m === 'POST') {
+      const body = CalibrationBody.safeParse(await readJson(req));
+      if (!body.success) throw new HttpError(400, 'invalid_calibration');
+      // One marked frame describes the court only while the picture does not move: the calibration is bound
+      // to the static camera segment that contains the frame, and refused where the camera or crop moves.
+      const seg = header.camera_segments.find((s) => body.data.t >= s.start - 0.26 && body.data.t <= s.end + 0.26);
+      if (!seg || !seg.static) return json({ error: 'calibration_rejected', problem: 'camera_moving', landmark: null }, 422);
+      const { width: w, height: hgt } = header.video;
+      const solved = solveCalibration(w, hgt, body.data.points);
+      if (!solved.ok || !solved.model || !solved.check || !solved.support) {
+        return json({ error: 'calibration_rejected', problem: solved.problem, landmark: solved.landmark, check: solved.check }, 422);
+      }
+      const bottom = bottomEdgeY(w, hgt, solved.model.k1, solved.model.H);
+      const cal: ManualCalibration = {
+        start: seg.start, end: seg.end, t: body.data.t, w, h: hgt, k1: solved.model.k1, H: solved.model.H,
+        points: body.data.points.map((q) => ({ id: q.id, x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 })),
+        check: solved.check,
+        support: [solved.support[0], bottom === null ? solved.support[1] : Math.max(solved.support[0], Math.min(solved.support[1], bottom))],
+        savedAt: now(),
+      };
+      const list = [...manual.filter((c) => !sameSpan(c, seg)), cal];
+      // players and confirmed boundaries are kept; every point is recomputed under a new revision, so a
+      // report built with the previous calibration (or none) can no longer be shown as current
+      await bumpRev(env, videoId, { calibration: JSON.stringify(list), resetAllPoints: true });
+      if (video.identity_json) await enqueueAnalysis(env, videoId, null);
+      logSafe('calibration.saved', { videoId, points: cal.points.length, maxHoldOutM: cal.check.maxHoldOutM });
+      return json(state(list));
+    }
   }
 
   // ---- corrections ----------------------------------------------------------------------------
@@ -257,15 +312,16 @@ async function latestJob(env: Env, videoId: string) {
 }
 
 /** Every correction bumps analysis_rev so in-flight results for the old state are discarded. */
-async function bumpRev(env: Env, videoId: string, o: { identity?: string; resetAllPoints?: boolean; carryOverExcept?: string[] }) {
+async function bumpRev(env: Env, videoId: string, o: { identity?: string; calibration?: string | null; resetAllPoints?: boolean; carryOverExcept?: string[] }) {
   await env.DB.batch(bumpRevStmts(env, videoId, o));
 }
 
 /** Statements for a rev bump, so callers can run it in the same transaction as their point changes. */
-function bumpRevStmts(env: Env, videoId: string, o: { identity?: string; resetAllPoints?: boolean; carryOverExcept?: string[] }): D1PreparedStatement[] {
+function bumpRevStmts(env: Env, videoId: string, o: { identity?: string; calibration?: string | null; resetAllPoints?: boolean; carryOverExcept?: string[] }): D1PreparedStatement[] {
   const t = now();
   const stmts: D1PreparedStatement[] = [];
-  if (o.identity) stmts.push(env.DB.prepare(`UPDATE videos SET identity_json = ?, analysis_rev = analysis_rev + 1, status = 'analyzing', updated_at = ? WHERE id = ?`).bind(o.identity, t, videoId));
+  if (o.calibration !== undefined) stmts.push(env.DB.prepare(`UPDATE videos SET calibration_json = ?, analysis_rev = analysis_rev + 1, status = CASE WHEN identity_json IS NULL THEN status ELSE 'analyzing' END, updated_at = ? WHERE id = ?`).bind(o.calibration, t, videoId));
+  else if (o.identity) stmts.push(env.DB.prepare(`UPDATE videos SET identity_json = ?, analysis_rev = analysis_rev + 1, status = 'analyzing', updated_at = ? WHERE id = ?`).bind(o.identity, t, videoId));
   else stmts.push(env.DB.prepare(`UPDATE videos SET analysis_rev = analysis_rev + 1, status = CASE WHEN identity_json IS NULL THEN status ELSE 'analyzing' END, updated_at = ? WHERE id = ?`).bind(t, videoId));
   if (o.resetAllPoints) stmts.push(env.DB.prepare(`UPDATE points SET status = 'pending', result_json = NULL, updated_at = ? WHERE video_id = ?`).bind(t, videoId));
   if (o.carryOverExcept) {

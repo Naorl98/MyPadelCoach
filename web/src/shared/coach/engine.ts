@@ -111,6 +111,15 @@ function staggeredFindings(ctx: Ctx): Finding[] {
     const adv = ctx.observations.filter((o) => o.type === 'advance' && o.roles[0] === fwd && o.start <= g.start + 1.0 && o.end >= g.start - 4).at(-1);
     const backAdvDuring = ctx.observations.find((o) => o.type === 'advance' && o.roles[0] === back && o.start >= g.start - 0.5 && o.start <= g.end);
     const fwdRetreat = ctx.observations.find((o) => o.type === 'retreat' && o.roles[0] === fwd && o.start >= g.start && o.start <= g.end + 1);
+    if (!adv) {
+      // Nobody was measured going up, so "went to the net alone" would be a claim the video does not support.
+      // The back player moved away: that is a retreat, reported as one (see retreatFindings), not as an advance.
+      const backRetreat = ctx.observations.find((o) => o.type === 'retreat' && o.roles[0] === back && o.start <= g.start + 1 && o.end >= g.start - 1);
+      if (backRetreat) continue;
+      // The pair stood like this when the point began: serve and return formations (server back with the partner
+      // at the net, receiver back with the partner forward) are chosen on purpose and are not a positioning slip.
+      if (g.start - ctx.start <= 1.0) continue;
+    }
     const moments: Finding['moments'] = [];
     if (adv) moments.push({ phase: 'before', t: adv.start, observationId: adv.id, text: t(opts.locale, fwd === 'me' ? L.staggered.momentAdvanceMe : L.staggered.momentAdvancePartner, { from: adv.values.from_m as number, to: dist(adv.values.to_m as number) }) });
     moments.push({ phase: 'during', t: g.start, observationId: g.id, text: t(opts.locale, L.staggered.momentGap, { gap: g.values.max_gap_m as number, dur: g.values.duration_s as number }) });
@@ -123,7 +132,7 @@ function staggeredFindings(ctx: Ctx): Finding[] {
     const s0 = adv ? Math.min(adv.start, g.start) : g.start;
     out.push({
       ...base(ctx, 'staggered_advance', 'adjustment', ['me', 'partner'], s0, g.end, obs),
-      title: fwd === 'me' ? L.staggered.titleMe : L.staggered.titlePartner,
+      title: !adv ? L.staggered.titleStanding : fwd === 'me' ? L.staggered.titleMe : L.staggered.titlePartner,
       moments,
       interpretation: L.staggered.interpretation + (lb ? ` ${lb}` : ''),
       alternative: L.staggered.alternative,
@@ -198,6 +207,7 @@ function retreatFindings(ctx: Ctx): Finding[] {
       moments: [
         { phase: 'during', t: r.start, observationId: r.id, text: t(opts.locale, L.retreatAlone.moment, { who: who === 'me' ? L.you : L.partner, from: r.values.from_m as number, to: dist(r.values.to_m as number), dur: r.values.duration_s as number }) },
         { phase: 'after', t: gapAfter.start, observationId: gapAfter.id, text: t(opts.locale, L.staggered.momentGap, { gap: gapAfter.values.max_gap_m as number, dur: gapAfter.values.duration_s as number }) },
+        { phase: 'after', t: gapAfter.start, observationId: gapAfter.id, text: t(opts.locale, L.retreatAlone.momentOther, { who: other === 'me' ? L.you : L.partner, d: dist(gapAfter.values.forward_min_d_m as number).replace('~', '') }) },
       ],
       interpretation: L.retreatAlone.interpretation,
       alternative: L.retreatAlone.alternative,
@@ -342,7 +352,9 @@ export function buildReport(args: {
   const sec = (s: PointAnalysis['status']) => analyses.filter((a) => a.status === s).reduce((x, a) => x + (a.end - a.start), 0);
   const limitations: string[] = [L.limitations.ball, L.limitations.technique];
   const visMax = input.calibrations.find((c) => c.calibration?.valid)?.calibration?.visible_y_range?.[1];
-  if (visMax !== undefined && visMax < 19.5) limitations.push(L.limitations.nearBack);
+  if (visMax !== undefined && visMax < 19.5) limitations.push(t(opts.locale, L.limitations.nearBack, { m: round(20 - visMax, 1) }));
+  const manual = input.calibrations.find((c) => c.calibration?.valid && c.calibration.method === 'manual')?.calibration;
+  if (manual?.check) limitations.push(t(opts.locale, L.limitations.manualCalibration, { n: manual.check.n, m: manual.check.maxHoldOutM.toFixed(1) }));
   const staticFrac = Number(input.quality.static_camera_frac ?? 1);
   if (staticFrac < 0.95) limitations.push(t(opts.locale, L.limitations.crop, { pct: Math.round((1 - staticFrac) * 100) }));
   if (!input.calibrations.some((c) => c.calibration?.valid)) limitations.push(L.limitations.noCalibration);

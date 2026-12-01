@@ -25,7 +25,8 @@ export function resetIds(seed = 0) { counter = seed; }
 export function observe(series: SeriesByRole, hz: number, pointKey: string): Observation[] {
   const out: Observation[] = [];
   const me = series.me, pa = series.partner;
-  const minRun = (s: number) => Math.max(1, Math.round(s * hz));
+  // a run that lasts s seconds spans s*hz + 1 samples (both ends count), so a 1.4 s run never passes a 1.5 s minimum
+  const minRun = (s: number) => Math.max(2, Math.round(s * hz) + 1);
   const mk = (type: Observation['type'], s: Sample[], a: number, b: number, roles: Role[], values: Observation['values']): Observation => ({
     id: `${pointKey}:${oid(type)}`, type, start: s[a].t, end: s[b].t, roles, values, source: 'court_tracks',
   });
@@ -127,17 +128,22 @@ export function movements(s: Sample[], hz: number): { dir: 'advance' | 'retreat'
       if (Math.abs(dd) >= T.moveM) { found = { dir: dd < 0 ? 'advance' : 'retreat', a: i, b: j }; break; }
     }
     if (!found) { i++; continue; }
-    // extend while the movement continues in the same direction
-    let b = found.b;
+    // extend only while the player is still making ground in that direction: standing still at the end of a
+    // movement is not part of it (a player who stops and stays must not stretch "moved back in N s")
+    const sign = found.dir === 'advance' ? -1 : 1;
+    let b = found.b, idle = 0;
     for (let j = b + 1; j < s.length; j++) {
       if (s[j].d === null) break;
-      const step = s[j].d! - s[b].d!;
-      if ((found.dir === 'advance' && step <= 0.05) || (found.dir === 'retreat' && step >= -0.05)) b = j;
-      else if (Math.abs(s[j].d! - s[b].d!) > 0.4) break;
+      const gain = sign * (s[j].d! - s[b].d!);
+      if (gain >= 0.1) { b = j; idle = 0; }
+      else if (gain < -0.4 || ++idle > hz * 0.5) break;
     }
-    // move the start forward to where motion actually begins (last sample within 0.3 m of the start value)
-    let a = found.a;
-    for (let k = a; k < b; k++) if (Math.abs(s[k].d! - s[found.a].d!) <= 0.3 && s[k].d !== null) a = k; else break;
+    // the movement starts when the player last left the far end of it: the last sample within 0.3 m of the
+    // extreme on the starting side (hovering in place before setting off is not part of the movement either)
+    let ext = found.a;
+    for (let k = found.a; k <= found.b; k++) if (s[k].d !== null && sign * (s[k].d! - s[ext].d!) < 0) ext = k;
+    let a = ext;
+    for (let k = ext; k < found.b; k++) { if (s[k].d === null) continue; if (Math.abs(s[k].d! - s[ext].d!) <= 0.3) a = k; else break; }
     out.push({ dir: found.dir, a, b });
     i = b + 1;
   }

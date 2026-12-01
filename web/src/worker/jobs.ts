@@ -3,6 +3,8 @@ import type { AnalysisInput, AnalysisOptions, Identity, PlayEvidence, PointAnaly
 import type { Env, JobMessage } from './env';
 import { HttpError, logSafe, newId, now, signBody, signPath } from './lib';
 import { polishReport } from './llm';
+import { manualCalibrations, projectRows, withManualHeader } from './calibration';
+import type { ManualCalibration } from '../shared/court';
 
 export const keys = {
   prefix: (videoId: string) => `videos/${videoId}/`,
@@ -15,7 +17,7 @@ export interface VideoRow {
   kind: 'clip' | 'match'; mode: AnalysisOptions['mode']; focus: string; level: 'beginner' | 'advanced';
   status: string; status_detail: string | null; source_key: string; upload_id: string | null; part_size: number;
   playback_key: string | null; input_key: string | null; duration: number | null; width: number | null; height: number | null;
-  probe_json: string | null; quality_json: string | null; identity_json: string | null; analysis_rev: number;
+  probe_json: string | null; quality_json: string | null; identity_json: string | null; calibration_json?: string | null; analysis_rev: number;
   created_at: number; updated_at: number;
 }
 
@@ -196,7 +198,7 @@ export async function sweepStaleJobs(env: Env) {
 // ------------------------------------------------------------------------------------------------
 // Analysis (coaching engine) — runs in the Worker, per point, guarded by analysis_rev
 
-interface InputHeader extends Omit<AnalysisInput, 'tracks'> {
+export interface InputHeader extends Omit<AnalysisInput, 'tracks'> {
   tracks: Omit<TrackIn, 'frames'>[];
   chunk_seconds: number;
   chunks: number;
@@ -205,10 +207,10 @@ interface InputHeader extends Omit<AnalysisInput, 'tracks'> {
 }
 
 /** Load the analysis input restricted to [start, end] (only the overlapping time chunks are read). */
-export async function loadInput(env: Env, videoId: string, start: number, end: number): Promise<AnalysisInput> {
+export async function loadInput(env: Env, videoId: string, start: number, end: number, manual: ManualCalibration[] = []): Promise<AnalysisInput> {
   const h = await env.MEDIA.get(keys.out(videoId, 'input.json'));
   if (!h) throw new Error('analysis input missing');
-  const header = (await h.json()) as InputHeader;
+  const header = withManualHeader((await h.json()) as InputHeader, manual);
   const cs = header.chunk_seconds;
   const first = Math.max(0, Math.floor((start - 1) / cs)), last = Math.min(header.chunks - 1, Math.floor((end + 1) / cs));
   const frames = new Map<number, TrackRow[]>();
@@ -221,7 +223,8 @@ export async function loadInput(env: Env, videoId: string, start: number, end: n
       if (keep.length) frames.set(Number(id), [...(frames.get(Number(id)) ?? []), ...keep]);
     }
   }
-  return { ...header, tracks: header.tracks.map((tr) => ({ ...tr, frames: frames.get(tr.id) ?? [] })) };
+  // a manual court calibration is applied here, to the rows of this window only: the stored tracking is reused
+  return { ...header, tracks: header.tracks.map((tr) => ({ ...tr, frames: projectRows(manual, frames.get(tr.id) ?? []) })) };
 }
 
 export async function enqueueAnalysis(env: Env, videoId: string, pointIds: string[] | null) {
@@ -265,7 +268,7 @@ export async function runPointAnalysis(env: Env, msg: { videoId: string; rev: nu
   if (!point) return;
   const spec = specOf(env, point);
   try {
-    const input = await loadInput(env, msg.videoId, spec.start, spec.end);
+    const input = await loadInput(env, msg.videoId, spec.start, spec.end, manualCalibrations(video));
     const identity = JSON.parse(video.identity_json) as Identity;
     const analysis = analyzePoint(input, identity, spec, optionsFor(video), video.id);
     const res = await env.DB.prepare(`UPDATE points SET status = ?, status_detail = ?, result_json = ?, rev = ?, updated_at = ?
@@ -289,7 +292,7 @@ export async function buildVideoReport(env: Env, videoId: string, rev: number): 
   if (pts.some((p) => p.rev !== rev || p.status === 'pending')) return; // other points still running
   const h = await env.MEDIA.get(keys.out(videoId, 'input.json'));
   if (!h) return;
-  const header = (await h.json()) as InputHeader;
+  const header = withManualHeader((await h.json()) as InputHeader, manualCalibrations(video));
   const input: AnalysisInput = { ...header, tracks: [] };
   const base = buildReport({
     videoId, rev, input, opts: optionsFor(video),

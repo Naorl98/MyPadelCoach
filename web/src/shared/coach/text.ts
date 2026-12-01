@@ -21,6 +21,7 @@ const he = {
   staggered: {
     titleMe: 'התקדמת לרשת לבד',
     titlePartner: 'השותף/ה עלה/תה לרשת ואת/ה נשארת מאחור',
+    titleStanding: 'אחד מכם ברשת והשני מאחור',
     momentAdvanceMe: 'התקדמת מכ-{from} מ\' ל-{to} מ\' מהרשת',
     momentAdvancePartner: 'השותף/ה התקדם/ה מכ-{from} מ\' ל-{to} מ\' מהרשת',
     momentGap: 'פער עומק של עד כ-{gap} מ\' ביניכם למשך כ-{dur} שניות',
@@ -103,7 +104,8 @@ const he = {
   limitations: {
     ball: 'מעקב כדור לא אומת על הצילום הזה; מסקנות שדורשות מיקום כדור, סוג מכה או תוצאה לא נוצרות.',
     technique: 'טכניקה (אחיזה, נקודת מגע, עבודת רגליים בזמן המכה) דורשת צילום קרוב וחד יותר — לא נותחה.',
-    nearBack: 'החלק האחורי של המגרש הקרוב למצלמה (~2.3 מ\' ליד הזכוכית) לא נראה בפריים; מיקום שם אינו נמדד.',
+    nearBack: 'החלק האחורי של המגרש הקרוב למצלמה (~{m} מ\' ליד הזכוכית) לא נראה בפריים; מיקום שם אינו נמדד.',
+    manualCalibration: 'המגרש סומן ידנית על פריים אחד ({n} נקודות; בבדיקה של כל נקודה מול האחרות הסטייה הגדולה ביותר הייתה {m} מ\'). המרחקים בדוח נשענים על הסימון הזה.',
     crop: 'המצלמה/החיתוך זז ב-{pct}% מהזמן; מדידות מגרש מושבתות בקטעים אלה.',
     noCalibration: 'לא ניתן היה לכייל את המגרש בצילום הזה, ולכן אין מדידות מיקום במטרים. צילום רחב ממצלמה קבועה מאחורי המגרש נותן את התוצאה הטובה ביותר.',
     noSubjectPositions: 'בנקודה הזו אין מיקום מגרש מדוד עבורך, ולכן היא לא נותחה.',
@@ -122,6 +124,7 @@ const en: typeof he = {
   staggered: {
     titleMe: 'You went to the net alone',
     titlePartner: 'Your partner went to the net while you stayed back',
+    titleStanding: 'One of you at the net, the other at the back',
     momentAdvanceMe: 'You advanced from ~{from} m to {to} m from the net',
     momentAdvancePartner: 'Your partner advanced from ~{from} m to {to} m from the net',
     momentGap: 'Up to ~{gap} m depth gap between you for ~{dur} s',
@@ -204,7 +207,8 @@ const en: typeof he = {
   limitations: {
     ball: 'Ball tracking was not validated on this footage; conclusions that need ball position, shot type or outcome are not generated.',
     technique: 'Technique (grip, contact point, footwork at contact) needs closer, sharper footage — not analyzed.',
-    nearBack: 'The back of the court nearest the camera (~2.3 m by the glass) is outside the frame; positions there are not measured.',
+    nearBack: 'The back of the court nearest the camera (~{m} m by the glass) is outside the frame; positions there are not measured.',
+    manualCalibration: 'The court was marked manually on one frame ({n} points; checking each point against the others, the largest deviation was {m} m). Distances in this report rest on that marking.',
     crop: 'The camera/crop moved {pct}% of the time; court measurements are disabled in those spans.',
     noCalibration: 'The court could not be calibrated on this footage, so there are no position measurements in metres. A wide shot from a fixed camera behind the court works best.',
     noSubjectPositions: 'There are no measured court positions for you in this point, so it was not analyzed.',

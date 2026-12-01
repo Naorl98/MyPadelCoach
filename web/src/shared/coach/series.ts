@@ -38,7 +38,9 @@ export function buildSeries(input: AnalysisInput, ids: number[], start: number, 
     let bd = 0.75 * srcStep + 1e-6;
     for (let k = Math.max(0, j - 3); k < Math.min(rows.length, j + 4); k++) {
       const dt = Math.abs(rows[k][0] - t);
-      if (dt <= bd) { bd = dt; best = rows[k]; }
+      // two fragments of the same person can overlap for a moment (one of them is then usually a shadow or a
+      // half-hidden box): at the same instant the more confident detection wins
+      if (dt < bd - 1e-6 || (dt <= bd + 1e-6 && (!best || rows[k][5] > best[5]))) { bd = Math.min(bd, dt); best = rows[k]; }
     }
     if (!best) { samples.push({ t, x: null, y: null, d: null, lat: null, seen: false, cut: false }); continue; }
     const valid = (best[8] & 4) !== 0 && best[6] !== null && best[7] !== null;

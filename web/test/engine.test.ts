@@ -5,6 +5,9 @@ import { validateFinding } from '../src/shared/coach/schema';
 import type { AnalysisOptions, Finding, PointSpec } from '../src/shared/coach/types';
 import { existsSync, readFileSync } from 'node:fs';
 import { GAP, IDENTITY, makeInput, makeWideClipLike, POINT_LEN, Scenario, WIDE } from './fixture';
+import { LANDMARKS, solveCalibration } from '../src/shared/court';
+import { projectRows, withManualHeader } from '../src/worker/calibration';
+import { S } from '../src/shared/coach/text';
 
 const opts = (mode: AnalysisOptions['mode'], locale: 'he' | 'en' = 'en'): AnalysisOptions => ({ mode, level: 'beginner', focus: [], locale });
 const spec = (i: number): PointSpec => ({ id: `p${i}`, idx: i, start: i * (POINT_LEN + GAP) + 0.5, end: i * (POINT_LEN + GAP) + POINT_LEN, confirmed: true });
@@ -276,4 +279,69 @@ test('empty report: a measured point without findings says so, with the limiting
     assert.doesNotMatch(r.headline, /0/);
     if (a.statusReason) assert.ok(r.summary.includes(a.statusReason));
   }
+});
+
+test('manual court marking: stored tracks are re-measured, both views of the pair agree, and the report says how the court was mapped', () => {
+  // the fixture picture shows court point (X, Y) at pixel (100 + 70 X, 60 + 22 Y); the media service found no court
+  const raw = makeInput(['staggered'], { calibrated: false });
+  const marks = ['fs_l', 'fs_c', 'fs_r', 'net_c', 'ns_l', 'ns_c', 'ns_r'].map((id) => { const l = LANDMARKS.find((x) => x.id === id)!; return { id, x: 100 + 70 * l.x, y: 60 + 22 * l.y }; });
+  const s = solveCalibration(raw.video.width, raw.video.height, marks);
+  assert.equal(s.ok, true);
+  const manual = [{ start: 0, end: raw.video.duration, t: 4, w: raw.video.width, h: raw.video.height, k1: s.model!.k1, H: s.model!.H, points: marks, check: s.check!, support: s.support!, savedAt: 0 }];
+  const header = withManualHeader(raw, manual);
+  const input = { ...header, tracks: raw.tracks.map((tr) => ({ ...tr, frames: projectRows(manual, tr.frames) })) };
+  assert.equal(raw.tracks[0].frames[0][6], null, 'the stored rows are left as they were');
+  const before = analyzePoint(raw, IDENTITY, spec(0), opts('open', 'he'), 'v');
+  assert.equal(before.status, 'skipped');
+  const mine = analyzePoint(input, IDENTITY, spec(0), opts('open', 'he'), 'v');
+  const theirs = analyzePoint(input, { ...IDENTITY, me: IDENTITY.partner, partner: IDENTITY.me }, spec(0), opts('open', 'he'), 'v');
+  assert.equal(mine.status, 'analyzed');
+  const stag = (a: typeof mine) => a.findings.filter((f) => f.type === 'staggered_advance').map((f) => [f.start, f.end]);
+  assert.equal(stag(mine).length, 1);
+  assert.deepEqual(stag(theirs), stag(mine), 'the shared observation has the same time from either player');
+  const report = buildReport({ videoId: 'v', rev: 2, input: { ...header, tracks: [] }, opts: opts('open', 'he'), points: [{ spec: spec(0), analysis: mine, failed: false }] });
+  assert.ok(report.limitations.some((l) => l.includes('סומן ידנית') && l.includes('7 נקודות')), report.limitations.join(' | '));
+  assert.ok(!report.limitations.includes(S('he').limitations.noCalibration));
+});
+
+// --- rules tightened after reviewing the red-court clip against its footage ---
+function shaped(y: Record<number, (u: number) => number>) {
+  const input = makeInput(['static_back']);
+  for (const tr of input.tracks) if (y[tr.id]) for (const r of tr.frames) r[7] = y[tr.id](r[0]);
+  return input;
+}
+const ramp = (from: number, to: number, t0: number, t1: number) => (u: number) => (u <= t0 ? from : u >= t1 ? to : from + ((to - from) * (u - t0)) / (t1 - t0));
+
+test('start formation: a pair that stands one-up one-back from the first second (serve, return) is not told someone "went to the net alone"', () => {
+  const a = analyzePoint(shaped({ 1: () => 17, 2: () => 12.5 }), IDENTITY, spec(0), opts('open'), 'v_test');
+  assert.ok(a.observations.some((o) => o.type === 'depth_gap'), 'the gap itself is still observed');
+  assert.deepEqual(a.findings.filter((f) => f.type === 'staggered_advance'), []);
+});
+
+test('retreat: the movement ends when the player stops, the finding is a retreat (not an advance), and it says where the partner stayed', () => {
+  const input = shaped({ 1: ramp(13, 17, 3, 5), 2: () => 12 });
+  const a = analyzePoint(input, IDENTITY, spec(0), opts('open'), 'v_test');
+  const r = a.observations.find((o) => o.type === 'retreat' && o.roles[0] === 'me');
+  assert.ok(r, 'retreat observed');
+  assert.ok(r.start >= 2.5 && r.end <= 6, `retreat [${r.start}, ${r.end}] must not include the seconds spent standing afterwards`);
+  assert.ok((r.values.duration_s as number) <= 3);
+  const types = a.findings.map((f) => f.type);
+  assert.ok(types.includes('retreat_alone'), String(types));
+  assert.ok(!types.includes('staggered_advance'), 'nobody advanced');
+  assert.match(a.findings.find((f) => f.type === 'retreat_alone')!.moments.map((m) => m.text).join(' '), /your partner stayed at ~2 m/);
+});
+
+test('overlapping fragments of one player: the more confident detection is used, so a shadow box does not create a movement', () => {
+  const input = shaped({ 1: () => 16, 2: () => 16 });
+  const ghost = input.tracks[0].frames.filter((r) => r[0] >= 4 && r[0] <= 6).map((r) => { const g = [...r] as typeof r; g[5] = 0.3; g[7] = 11; return g; });
+  input.tracks.push({ ...input.tracks[0], id: 5, start: 4, end: 6, n: ghost.length, frames: ghost });
+  const a = analyzePoint(input, { ...IDENTITY, me: [1, 5] }, spec(0), opts('open'), 'v_test');
+  assert.deepEqual(a.observations.filter((o) => (o.type === 'advance' || o.type === 'retreat') && o.roles[0] === 'me'), []);
+});
+
+test('minimum durations are real durations: both at the net for 1.4 s does not pass the 1.5 s minimum', () => {
+  const input = shaped({ 1: () => 12, 2: () => 12.5 });
+  const short: PointSpec = { id: 'p0', idx: 0, start: 0, end: 1.4, confirmed: true };
+  assert.deepEqual(analyzePoint(input, IDENTITY, short, opts('open'), 'v_test').findings, []);
+  assert.ok(analyzePoint(input, IDENTITY, { ...short, end: 3 }, opts('open'), 'v_test').findings.some((f) => f.type === 'net_pair'));
 });

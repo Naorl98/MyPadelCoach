@@ -146,3 +146,31 @@ ul.pts { padding: 0; list-style: none; color: inherit; }
   .choices { grid-template-columns: 1fr 1fr; }
   .player .frame { max-block-size: 50vh; }
 }
+
+/* manual court calibration */
+.frame svg.marker { touch-action: none; }
+.frame svg.marker.placing { cursor: crosshair; }
+.proj { fill: none; stroke: #ffd60a; stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.proj.ok { stroke: #3ddc84; stroke-dasharray: none; }
+.lm circle { fill: #fff; stroke: #111; stroke-width: 2; }
+.lm .hit { fill: transparent; stroke: none; cursor: pointer; }
+.lm text { fill: #fff; font-weight: 700; paint-order: stroke; stroke: rgba(0, 0, 0, 0.8); stroke-width: 3px; pointer-events: none; }
+.lm.on circle:not(.hit) { fill: var(--ball); }
+.lm.bad circle:not(.hit) { fill: #ff6b57; }
+.courtrow { align-items: flex-start; gap: 14px; }
+.diagram { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 0 0 46%; max-inline-size: 190px; direction: ltr; }
+.diagram svg { inline-size: 100%; display: block; }
+.diagram .floor { fill: #c9463d; }
+.diagram line { stroke: #fff; stroke-width: 0.22; }
+.diagram line.net { stroke: #222; stroke-width: 0.3; stroke-dasharray: 0.5 0.3; }
+.dl { cursor: pointer; outline: none; }
+.dl .hit { fill: transparent; }
+.dl circle:not(.hit) { fill: #fff; stroke: #222; stroke-width: 0.14; }
+.dl text { fill: #222; font-weight: 700; pointer-events: none; }
+.dl.done circle:not(.hit) { fill: #3ddc84; }
+.dl.on circle:not(.hit) { fill: var(--ball); stroke-width: 0.3; }
+.dl:focus-visible circle:not(.hit) { stroke: var(--court); stroke-width: 0.35; }
+.loupe { inline-size: 100%; max-inline-size: 180px; aspect-ratio: 1; border-radius: 12px; background: #000; direction: ltr; }
+.loupe .cross { stroke: #fff; stroke-width: 1.5; fill: none; }
+.nudge { display: flex; gap: 6px; }
+.nudge .btn { min-inline-size: 40px; }

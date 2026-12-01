@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { unstable_dev, Unstable_DevWorker } from 'wrangler';
+import { LANDMARKS } from '../src/shared/court';
+import type { AnalysisInput } from '../src/shared/coach/types';
 import { makeArtifacts, makeInput } from './fixture';
 
 const SERVICE_SECRET = 'test-service-secret';
@@ -21,7 +23,7 @@ interface JobSpec { job_id: string; lease: string; video_id: string; kind: strin
 let worker: Unstable_DevWorker;
 let service: Server;
 let persist: string;
-const svc = { mode: 'auto' as 'auto' | 'hold', jobs: [] as JobSpec[], badSignatures: 0, sourceHashes: new Map<string, string>(), scenarios: ['staggered', 'together', 'staggered'] as const };
+const svc = { mode: 'auto' as 'auto' | 'hold', jobs: [] as JobSpec[], badSignatures: 0, sourceHashes: new Map<string, string>(), scenarios: ['staggered', 'together', 'staggered'] as const, input: null as (() => AnalysisInput) | null };
 
 const sign = (body: string, ts = Math.floor(Date.now() / 1000)) => `t=${ts},v1=${createHmac('sha256', SERVICE_SECRET).update(`${ts}.${body}`).digest('hex')}`;
 const readBody = (req: IncomingMessage) => new Promise<string>((res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => res(b)); });
@@ -41,7 +43,7 @@ async function deliver(spec: JobSpec) {
   assert.equal(src.status, 200, 'service can download the source with its signed URL');
   svc.sourceHashes.set(spec.video_id, createHash('sha256').update(Buffer.from(await src.arrayBuffer())).digest('hex'));
   assert.equal((await callback(spec, 'progress', { stage: 'track', progress: 0.5 })).status, 200);
-  for (const [rel, content] of Object.entries(makeArtifacts(makeInput([...svc.scenarios])))) assert.equal((await putArtifact(spec, rel, content)).status, 200, rel);
+  for (const [rel, content] of Object.entries(makeArtifacts(svc.input?.() ?? makeInput([...svc.scenarios])))) assert.equal((await putArtifact(spec, rel, content)).status, 200, rel);
   return callback(spec, 'complete', { result: { timings: {} } });
 }
 
@@ -355,6 +357,81 @@ test('deletion: data is gone and nothing in flight can bring it back', async () 
   assert.equal((await putArtifact(running, 'playback.mp4', 'late')).status, 409);
   assert.equal((await c.ok('GET', '/api/videos')).videos.length, 0);
   svc.mode = 'auto';
+});
+
+test('manual court calibration: marking the court turns an unmeasured video into a measured report', async () => {
+  // the media service could not calibrate this video; the camera is steady for the first 20 s and moves afterwards
+  svc.mode = 'auto';
+  svc.input = () => {
+    const input = makeInput(['staggered', 'together', 'staggered'], { calibrated: false });
+    input.camera_segments = [{ start: 0, end: 20, static: true }, { start: 20, end: input.video.duration, static: false }];
+    input.calibrations = [{ start: 0, end: 20, calibration: null, error: 'service lines not found' }, { start: 20, end: input.video.duration, calibration: null, error: 'camera moving: no stable view to calibrate' }];
+    input.quality = { static_camera_frac: 0.42, calibrated_frac: 0 };
+    return input;
+  };
+  const c = await Client.create();
+  const { id, d } = await c.toReport();
+  svc.input = null;
+  assert.equal(d.report.data.findings.length, 0, 'no positions, so no findings');
+  assert.ok(d.points.every((p: any) => p.status === 'skipped'));
+  const bounds = (x: any) => x.points.map((p: any) => [p.id, p.start_s, p.end_s, p.source]);
+
+  const state = await c.ok('GET', `/api/videos/${id}/calibration`);
+  assert.deepEqual(state.segments.map((s: any) => [s.static, s.source]), [[true, null], [false, null]]);
+  assert.deepEqual(state.manual, []);
+
+  // the fixture's picture shows court point (X, Y) at pixel (100 + 70 X, 60 + 22 Y)
+  const at = (ids: string[]) => ids.map((lid) => { const l = LANDMARKS.find((x) => x.id === lid)!; return { id: lid, x: 100 + 70 * l.x, y: 60 + 22 * l.y }; });
+  const post = (t: number, points: object[]) => c.req('POST', `/api/videos/${id}/calibration`, { t, points });
+  const rejected = async (t: number, points: object[], problem: string) => {
+    const r = await post(t, points);
+    assert.equal(r.status, 422, `${problem}: ${JSON.stringify(r.data)}`);
+    assert.equal(r.data.problem, problem);
+  };
+  const good = at(['fs_l', 'fs_c', 'fs_r', 'net_c', 'ns_l', 'ns_c', 'ns_r']);
+  await rejected(4, at(['fs_l', 'fs_r', 'ns_l', 'ns_r']), 'too_few');
+  await rejected(4, good.map((p) => ({ ...p, id: p.id.endsWith('_l') ? p.id.replace('_l', '_r') : p.id.endsWith('_r') ? p.id.replace('_r', '_l') : p.id })), 'mirrored');
+  await rejected(4, good.map((p) => (p.id === 'ns_r' ? { ...p, x: p.x - 120, y: p.y - 60 } : p)), 'misaligned');
+  await rejected(30, good, 'camera_moving'); // one marked frame is never applied where the picture moves
+  const untouched = await c.detail(id);
+  assert.equal(untouched.video.analysisRev, d.video.analysisRev, 'rejected markings change nothing');
+  const other = await Client.create();
+  assert.equal((await other.req('POST', `/api/videos/${id}/calibration`, { t: 4, points: good })).status, 404, 'another user cannot calibrate this video');
+
+  const saved = await c.ok('POST', `/api/videos/${id}/calibration`, { t: 4, points: good });
+  assert.deepEqual(saved.segments.map((s: any) => s.source), ['manual', null]);
+  assert.equal(saved.manual[0].check.holdOut.length, 7);
+  const mid = await c.detail(id);
+  assert.ok(mid.video.analysisRev > d.video.analysisRev);
+  assert.ok(!mid.report?.current || mid.report.rev === mid.video.analysisRev, 'the report made without a calibration is no longer current');
+  const d1 = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev === x.video.analysisRev && x.report.rev > d.report.rev, 'report after court marking');
+  assert.deepEqual(d1.video.identity, d.video.identity, 'selected players are kept');
+  assert.deepEqual(bounds(d1), bounds(d), 'confirmed boundaries are kept');
+  const [p0, p1, p2] = d1.points;
+  assert.equal(p0.status, 'analyzed');
+  assert.ok(d1.report.data.findings.some((f: any) => f.type === 'staggered_advance' && f.pointId === p0.id), 'the existing tracking is measured with the marked court');
+  assert.equal(p2.status, 'skipped', 'the point filmed while the camera moves stays unmeasured');
+  assert.ok(d1.report.data.findings.every((f: any) => f.end <= 20.5), 'no finding comes from the moving part');
+  assert.ok(d1.report.data.limitations.some((l: string) => l.includes('7')), 'the report says the court was marked manually');
+  void p1;
+  const sel = await c.ok('GET', `/api/videos/${id}/selection`);
+  assert.equal(sel.court.length, 1);
+  assert.deepEqual([sel.court[0].start, sel.court[0].end], [0, 20]);
+  assert.deepEqual(sel.tracks.map((t: any) => t.side), ['near', 'near', 'far', 'far']);
+
+  // switching the player after marking: still measured, still the same boundaries
+  await c.ok('POST', `/api/videos/${id}/identity`, { me: [2], partner: [1], opp1: [3], opp2: [4] });
+  const d2 = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > d1.report.rev, 'report for the partner');
+  assert.equal(d2.points[0].status, 'analyzed');
+  assert.deepEqual(bounds(d2), bounds(d));
+  assert.equal((await c.ok('GET', `/api/videos/${id}/calibration`)).manual.length, 1, 'the marking survives a player switch');
+
+  // deleting the marking goes back to the honest "not measured" report, under a new revision
+  const cleared = await c.ok('DELETE', `/api/videos/${id}/calibration`);
+  assert.deepEqual(cleared.manual, []);
+  const d3 = await c.waitFor(id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > d2.report.rev, 'report after deleting the marking');
+  assert.equal(d3.report.data.findings.length, 0);
+  assert.ok(d3.points.every((p: any) => p.status === 'skipped'));
 });
 
 test('validation: bad uploads are rejected up front', async () => {

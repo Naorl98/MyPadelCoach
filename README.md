@@ -65,12 +65,19 @@ Verified locally:
 
 * Both sample clips through the complete flow (upload → processing → player selection → report →
   click-to-play), with the client disconnected during processing.
-* 30 web tests (engine timing/schema/gating and the active-play gate, including a scripted re-creation of
+* 47 web tests (court-marking geometry and its hold-out check; engine timing/schema/gating and the active-play gate, including a scripted re-creation of
   the wide clip's sequence; Gemini guard rails; Worker integration: upload-to-report with the confirmation
   step, permissions, duplicates, correction invalidation, cancel/retry, deletion) and 16 media-service
   tests (timing, VFR, rotation, auth, export, startup recovery, play evidence).
 
 Known wrong or unproven:
+
+* **Still no correct, actionable finding on a real rally.** With manual court calibration the red-court
+  clip is now measured for all four players, but it holds about 6.5 s of live play and its correct
+  report is empty (`docs/results.md`, "Red-court clip").
+* **A confirmed play window that includes dead time produces false findings.** The proposed first window
+  of the red-court clip (0–9.5 s) contained 8 s of walking after the point; confirmed unchanged it
+  yielded "retreated from the net alone". The engine cannot tell play from a walk without the ball.
 
 * **No clip with a real rally has been analysed.** The wide clip's only play is a serve and a short
   exchange with one near player out of frame; its correct report is empty.

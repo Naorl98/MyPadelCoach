@@ -7,6 +7,75 @@ All numbers below were measured on the development laptop (CPU only) on 2026-11-
 > below for the record, marked as superseded) was wrong, and the three findings built on it were
 > never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
 
+## Red-court clip with manual court calibration (1 Dec 2026)
+
+`pushit_clip_clip_8184336_original.mp4` (31.4 s, fixed high camera, private, git-ignored). Automatic
+calibration fails on it (red floor, shadows), so before this change nothing was measured. Run on the
+live beta through the Hebrew UI; no video, frame or audio was sent to Gemini.
+
+**Calibration.** Frame 0:14, 9 landmarks: both far corners, the three far service-line intersections,
+the centre line under the net, the three near service-line intersections. The near corners are below
+the frame and were not marked. Leave-one-out check: worst landmark 0.65 m (accepted limit 0.6 m, or
+marking precision in the image up to 1.0 m). While marking, the UI refused 5 points on the far side
+only (too narrow) and 6 and 8 points (a landmark disagreed with the rest). The projected lines were
+compared with the painted lines on a full-resolution frame: they coincide at the far end and the net;
+the near service line is off by a few pixels at the left wall. The last ~1.9 m by the near glass is
+outside the frame and is reported as not measured.
+
+**Players** (letters as in the picker): A and B near side (A left), C and D far side (C in white).
+Positions were compared with the footage at 0.5 s steps in both windows; side, depth and left/right
+agree with what is visible for all four.
+
+**What the footage shows.** 0.0–1.4 s: the end of a rally, C and D both forward, the ball passes A
+and B. 1.4–19 s: no play (C walks to the back glass with his back to the net, D picks up a ball at
+9 s, B walks to the net). 19.2–24.3 s: A serves at about 20.5 s, comes forward to ~5 m, plays a ball
+at 22.2 s, goes back for a lob; the ball is past A at about 24.5 s. About 6.5 s of live play in all.
+
+**The proposed first window was wrong.** It was 0–9.5 s and had been confirmed unchanged. With it,
+the C/D report said "retreated from the net alone" (C, 1.6–3.1 s) with a 7.3 s depth gap. The movement
+is real and correctly measured, but it is a walk after the point, so the advice was unsupported. The
+window was corrected to 0–1.4 s. The engine cannot detect this without the ball; the confirmation step
+is the only guard.
+
+**Engine corrections made from this review** (all make findings harder to produce, none easier):
+a movement ends when the player stops (was: lasted while they stood still, "moved back in 7.3 s" for a
+1.5 s run); a one-up-one-back gap that exists from the first second of a point (serve and return
+formations) is not reported as "went to the net alone"; a gap caused by the back player's retreat is
+reported once, as a retreat; when two fragments of one player overlap, the more confident detection is
+used; minimum durations count real seconds (a 1.4 s run passed a 1.5 s minimum).
+
+| Viewpoint | Windows analysed | Findings | Checked against footage |
+|---|---|---|---|
+| A with B | 0–1.4, 19.2–24.3 | none | A's serve-and-approach (8.3 → 5.2 m, 20.0–21.2 s) and retreat (5.4 → 8.2 m, 21.7–23.5 s) are measured correctly; B stays 3–6 m, so no gap ≥ 3 m lasts 1 s. Empty is correct. |
+| B with A | same | none | Same observations with roles swapped (A's movements listed as the partner's). Consistent. |
+| C with D | same | none | Second window: C at ~3 m, D at ~6.5 m from the first second (D receives the serve) — return formation, not reported. Empty is correct. |
+| D with C | same | none | Same gap with roles swapped. Consistent. |
+
+Every recompute (calibration save, boundary correction, eight player switches) moved the video to
+"analyzing" and then showed a report at the new revision; no report of another player or an earlier
+calibration was displayed at any point.
+
+**Positive acceptance check: not passed.** The flow from calibration failure to a recalculated report
+works, but this clip cannot support a coaching finding: its live play is 1.4 s plus one 5 s serve
+point, and the only positional pattern in it that exceeds the thresholds is a return formation. No
+other clip with a clear rally is available (the other samples are the ball-collection clip and
+moving-crop exports). A static wide clip with one or more rallies of 10 s or longer is still needed.
+
+### Regression on the other two clips (live beta, same build)
+
+* **Wide ball-collection clip** (`8088277_original`): calibrates automatically (no marking offered). The
+  audio proposal 0.5–24.4 s stays unconfirmed and yields no tactical findings; the report asks to confirm
+  when the point was played. With the real exchange confirmed (19.4–23 s) the report is empty and says
+  why: both partners were measured together only 27% of the time.
+* **Moving-crop export** (`8088277_ai`): the report says the camera/crop moves 40% of the time and that
+  positions are not measured there. Court marking is offered only for the still segments (the marker
+  states "00:03–00:16"), and the server refuses a marking placed at 1 s or 20 s (`camera_moving`). The
+  still segments show one corner of the court, with fewer than the 5 landmarks a marking needs.
+
+During this run the laptop slept and the quick tunnel died (jobs showed "media service responded 530").
+The watchdog restarted the tunnel and re-published its address on its next run, and the queued jobs
+completed without intervention.
+
 ## Wide original — corrected timeline
 
 Re-annotated from frames sampled at 2–5 per second, after the Gemini video experiment

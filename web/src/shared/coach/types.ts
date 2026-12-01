@@ -30,7 +30,7 @@ export interface AnalysisInput {
   video: { duration: number; width: number; height: number; fps: number };
   sampling_hz: number;
   camera_segments: { start: number; end: number; static: boolean }[];
-  calibrations: { start: number; end: number; calibration: { valid: boolean; visible_y_range: [number, number]; method: string; line_support: number; reproj_err_px: number } | null; error: string | null }[];
+  calibrations: { start: number; end: number; calibration: { valid: boolean; visible_y_range: [number, number]; method: string; line_support: number; reproj_err_px: number; check?: { n: number; maxHoldOutM: number } } | null; error: string | null }[];
   tracks: TrackIn[];
   audio: { has_audio: boolean; onsets: { t: number; strength: number }[] };
   points: { start: number; end: number; impacts: number; confidence: string; source: string }[];

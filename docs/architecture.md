@@ -114,6 +114,32 @@ The Worker is the only component that calls Gemini (`web/src/worker/llm.ts`), an
   failure, so the retry can resume from the last completed stage).
 * No automatic expiry is implemented yet (limitation: add an R2 lifecycle rule or a cron purge).
 
+## Manual court calibration (fallback)
+
+When automatic calibration fails on a static camera segment, the report shows "סימון המגרש". The user
+picks a frame and marks floor landmarks they can actually see (any of 13: the four corners and every
+service-line / net-line intersection); nothing off-screen has to be guessed. Everything runs in the
+browser and the Worker (`web/src/shared/court.ts`, `web/src/worker/calibration.ts`); no footage leaves
+the app and Gemini is not involved.
+
+* **Fit**: floor homography (normalised DLT) from the labelled correspondences, plus one radial
+  distortion term when at least 7 landmarks are marked. Minimum 5 landmarks.
+* **Rejected**: duplicates, points outside the frame, collinear or too-narrow selections, mirrored
+  order, points behind the camera.
+* **Accuracy check**: leave-one-out. Each landmark is predicted from a fit that did not use it; the
+  marking is accepted only if every landmark lands within 0.6 m (or within marking precision in the
+  image and never more than 1.0 m). The residual of the fitted points is shown but is never the proof.
+  With too few points to hold any out, the marking is refused as unverifiable.
+* **Preview**: the projected court lines are drawn over the frame before saving.
+* **Scope**: a marking belongs to the static camera segment that contains the marked frame. It is
+  refused on a moving segment (moving crop / camera), and never applied outside its segment.
+  Positions are trusted only within the marked landmarks' depth range plus 3.5 m.
+* **Recompute**: saved in `videos.calibration_json` (migration `0002`). Stored tracks in R2 are not
+  modified; rows are re-projected when a point is analysed. Saving bumps the analysis revision, keeps
+  the selected players and the confirmed point boundaries, and re-runs the report. A report is shown
+  only if its revision equals the video's current revision, so a report for another player or an
+  earlier calibration cannot be displayed.
+
 ## Active-play gate
 
 Audio proposes candidate intervals; it does not establish that a point was played. Each point has a
