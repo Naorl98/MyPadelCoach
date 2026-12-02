@@ -30,6 +30,8 @@ export interface Env {
   /** Optional mail provider for e-mail verification and password recovery (Resend). Without both, recovery is unavailable. */
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
+  /** "on": members may delete their own account. Off in production until the deletion policy is approved. */
+  ACCOUNT_DELETION?: string;
   /** Max upload size in bytes (string var). */
   MAX_UPLOAD_BYTES?: string;
 }

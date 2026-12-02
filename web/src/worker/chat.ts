@@ -7,6 +7,7 @@ import type { Session } from './auth';
 import type { Env } from './env';
 import { HttpError, json, logSafe, newId, now, readJson, signPath } from './lib';
 import { israelToUtc } from '../shared/time';
+import { canSeeSql, dropFollowsBetween } from './social';
 
 const PAGE = 30;
 const MAX_GROUP = 30;
@@ -57,7 +58,8 @@ async function throttleMessages(env: Env, uid: string) {
 /** What may be sent in a direct conversation right now. */
 async function assertCanSendDirect(env: Env, convId: string, uid: string) {
   const peer = await peerOf(env, convId, uid);
-  if (!peer || (await blockedEither(env, uid, peer.id))) throw new HttpError(403, 'cannot_message');
+  // a deleted account keeps its old messages in the conversation but cannot be written to
+  if (!peer || !peer.username || (await blockedEither(env, uid, peer.id))) throw new HttpError(403, 'cannot_message');
   if (peer.state === 'declined') throw new HttpError(403, 'cannot_message');
   if (peer.state === 'requested') {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND user_id = ?').bind(convId, uid).first<{ n: number }>();
@@ -81,16 +83,19 @@ async function gameViews(env: Env, uid: string, where: string, ...binds: unknown
   });
 }
 
+/** Only somebody who may see a post can share it; a post they cannot see does not exist for them. */
+const canShare = async (env: Env, postId: string, uid: string) =>
+  !!(await env.DB.prepare(`SELECT 1 FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?2 AND p.status = 'published' AND ${canSeeSql('?1')}`).bind(uid, postId).first());
+
 /** Feed posts shared into a conversation, as this viewer is allowed to see them now. */
 async function sharedPosts(env: Env, uid: string, ids: string[]) {
   const out: Record<string, unknown> = {};
   if (!ids.length) return out;
   const rows = (await env.DB.prepare(`SELECT p.id, p.caption, p.duration, IFNULL(u.display_name, u.username) AS name FROM posts p JOIN users u ON u.id = p.user_id
-      WHERE p.id IN (${ids.map(() => '?').join(',')}) AND p.status = 'published'
-      AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ?${ids.length + 1} AND b.blocked_id = p.user_id) OR (b.blocker_id = p.user_id AND b.blocked_id = ?${ids.length + 1}))`)
+      WHERE p.id IN (${ids.map(() => '?').join(',')}) AND p.status = 'published' AND ${canSeeSql(`?${ids.length + 1}`)}`)
     .bind(...ids, uid).all<any>()).results ?? [];
-  for (const r of rows) out[r.id] = { id: r.id, caption: r.caption, duration: r.duration, author: r.name, posterUrl: await signPath(env.URL_SIGNING_SECRET, 'GET', `/pm/${r.id}/poster.jpg`, 3600) };
-  return out; // a post that is unpublished, deleted or blocked is simply absent: the client shows "not available"
+  for (const r of rows) out[r.id] = { id: r.id, caption: r.caption, duration: r.duration, author: r.name, posterUrl: await signPath(env.URL_SIGNING_SECRET, 'GET', `/pm/${r.id}/${uid}/poster.jpg`, 3600) };
+  return out; // a post that is unpublished, deleted, blocked or behind a private profile is simply absent: the client shows "not available", with no caption, author or picture
 }
 
 async function freeGamePlaces(env: Env, convId: string, userId: string) {
@@ -191,7 +196,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
       await assertCanSendDirect(env, conv.id, uid);
       await throttleMessages(env, uid);
       if (b.data.postId) {
-        if (!(await env.DB.prepare(`SELECT 1 FROM posts WHERE id = ? AND status = 'published'`).bind(b.data.postId).first())) throw new HttpError(404, 'post_not_found');
+        if (!(await canShare(env, b.data.postId, uid))) throw new HttpError(404, 'post_not_found');
         await insertMessage(env, conv.id, uid, 'post', b.data.body ?? '', b.data.postId);
       } else await insertMessage(env, conv.id, uid, 'text', b.data.body!);
     }
@@ -225,6 +230,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     const key = [uid, target.id].sort().join(':');
     await env.DB.batch([
       env.DB.prepare('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(uid, target.id, t),
+      dropFollowsBetween(env, uid, target.id), // neither keeps following the other; unblocking does not bring it back
       // a pending request from them is declined, and what they already sent stops counting as unread
       env.DB.prepare(`UPDATE conversation_members SET state = CASE WHEN state = 'requested' THEN 'declined' ELSE state END,
           last_read_id = (SELECT IFNULL(MAX(id), 0) FROM messages WHERE conversation_id = conversation_members.conversation_id), updated_at = ?
@@ -388,9 +394,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     let id: number;
     if (b.data.postId) {
       // sharing needs the right to see the post; every reader's own right is checked again when they load it
-      const ok = await env.DB.prepare(`SELECT 1 FROM posts p WHERE p.id = ?1 AND p.status = 'published'
-          AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = ?2 AND b.blocked_id = p.user_id) OR (b.blocker_id = p.user_id AND b.blocked_id = ?2))`).bind(b.data.postId, uid).first();
-      if (!ok) throw new HttpError(404, 'post_not_found');
+      if (!(await canShare(env, b.data.postId, uid))) throw new HttpError(404, 'post_not_found');
       id = await insertMessage(env, convId, uid, 'post', b.data.body ?? '', b.data.postId);
     } else id = await insertMessage(env, convId, uid, 'text', b.data.body!);
     return json({ id, at: t }, 201);

@@ -8,8 +8,10 @@ import { ChatHome, Conversation, NewChat, SharePick } from './pages/Chat';
 import { Compose } from './pages/Compose';
 import { Feed } from './pages/Feed';
 import { PostPage } from './pages/PostPage';
-import { Profile, UserPage } from './pages/Profile';
-import { applyLocale, detectLocale, DICTS, I18n } from './i18n';
+import { Profile, UserList, UserPage } from './pages/Profile';
+import { AccountPage, BlockedPage, DeleteAccount, Goodbye, LegalPage, RequestsPage, SessionsPage, Settings, SupportPage } from './pages/Settings';
+import type { LegalDoc } from './api';
+import { applyLocale, detectLocale, DICTS, I18n, Locale } from './i18n';
 import { Nav, Tab, TABS } from './components/Nav';
 import { Coach } from './pages/Coach';
 import { NewAnalysis } from './pages/NewAnalysis';
@@ -31,15 +33,21 @@ function useRoute() {
 function tabOf(route: string): Tab | null {
   const seg = route.split('/')[1] ?? '';
   if (seg === '' || seg === 'new' || seg === 'v' || seg === 'level' || seg === 'join') return 'coach';
-  if (seg === 'profile' || seg === 'account' || seg === 'u') return 'profile';
+  if (seg === 'profile' || seg === 'account' || seg === 'u' || seg === 'settings') return 'profile';
   if (seg === 'feed' || seg === 'p' || seg === 'post') return 'feed';
   if (seg === 'chat') return 'chat';
   return null;
 }
 
 export function App() {
-  const locale = useMemo(detectLocale, []);
+  const initialLocale = useMemo(detectLocale, []);
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
   useEffect(() => applyLocale(locale), [locale]);
+  // the language selector in the settings switches the interface at once
+  useEffect(() => { const f = (e: Event) => setLocaleState((e as CustomEvent<Locale>).detail); addEventListener('mpc-locale', f); return () => removeEventListener('mpc-locale', f); }, []);
+  // the account was deleted: one last screen, then the entry screen
+  const [goodbye, setGoodbye] = useState(false);
+  useEffect(() => { const f = () => setGoodbye(true); addEventListener('mpc-account-deleted', f); return () => removeEventListener('mpc-account-deleted', f); }, []);
   const route = useRoute();
   const t = DICTS[locale];
   const tab = tabOf(route);
@@ -77,11 +85,23 @@ export function App() {
   const composeFrom = /^\/post\/new\/(v_[a-z0-9]+)(?:\/([\d.]+)-([\d.]+))?$/.exec(route);
   const postId = one(/^\/p\/(p_[a-z0-9]+)$/);
   const resetTok = one(/^\/account\/reset\/([\w-]+)$/), joinTok = one(/^\/join\/([\w-]+)$/), uname = one(/^\/u\/([^/]+)$/);
+  const ulist = /^\/u\/([^/]+)\/(followers|following)$/.exec(route);
+  const legalDoc = one(/^\/settings\/legal\/(terms|privacy|community|accessibility)$/) as LegalDoc | undefined;
   const top = route === '/' || (TABS.length > 1 && ['/profile', '/feed', '/chat'].includes(route));
   let page;
   if (vm) page = <VideoPage key={vm[1]} id={vm[1]} />;
   else if (route === '/new') page = <NewAnalysis />;
   else if (route === '/profile') page = <Profile />;
+  else if (route === '/profile/edit') page = <Profile edit />;
+  else if (route === '/settings') page = <Settings />;
+  else if (route === '/settings/account') page = <AccountPage />;
+  else if (route === '/settings/requests') page = <RequestsPage />;
+  else if (route === '/settings/blocked') page = <BlockedPage />;
+  else if (route === '/settings/sessions') page = <SessionsPage />;
+  else if (route === '/settings/delete') page = <DeleteAccount />;
+  else if (route === '/settings/support') page = <SupportPage />;
+  else if (legalDoc) page = <LegalPage key={legalDoc} doc={legalDoc} />;
+  else if (ulist) page = <UserList key={route} username={decodeURIComponent(ulist[1])} kind={ulist[2] as 'followers' | 'following'} />;
   else if (route === '/level') page = <LevelPage />;
   else if (route === '/feed') page = <Feed />;
   else if (route === '/post/new') page = <Compose />;
@@ -95,10 +115,17 @@ export function App() {
   else if (route === '/account/recover') page = <Recover />;
   else if (resetTok) page = <ResetPassword token={resetTok} />;
   else if (joinTok) page = <Join token={joinTok} />;
-  else if (uname) page = <UserPage username={decodeURIComponent(uname)} />;
+  else if (uname) page = <UserPage key={uname} username={decodeURIComponent(uname)} />;
   else page = <Coach />;
   // Signed out, or the address is not verified yet: only the entry, sign-in, registration and code screens exist.
   // The address bar keeps the page that was asked for (for example a private invitation), so it opens after sign-in.
+  if (goodbye) {
+    return (
+      <I18n.Provider value={{ t, locale }}>
+        <Goodbye onDone={() => { navigate('/'); setGoodbye(false); reload(); }} />
+      </I18n.Provider>
+    );
+  }
   if (!me) {
     const signedOutPage = route === '/account/recover' ? <Recover /> : resetTok ? <ResetPassword token={resetTok} /> : null;
     const onAuth = (w: Who) => { setWho(w); if (w.state === 'verified' && !joinTok) navigate('/'); };

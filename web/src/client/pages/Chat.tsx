@@ -8,6 +8,12 @@ import { IL_TZ, utcToIsrael } from '../../shared/time';
 import { AuthCard } from './Profile';
 
 const go = (hash: string) => { location.hash = hash; };
+type X = ReturnType<typeof useX>;
+/** A member's name; the account behind it may have been deleted. */
+const nameOf = (x: X, u: { name: string | null } | null | undefined) => u?.name ?? x.social.deletedUser;
+/** A conversation's title: a direct chat with a deleted account has no name to show. */
+const titleOf = (x: X, c: { kind: 'direct' | 'group'; title: string; peer: { name: string | null } | null }) =>
+  (c.kind === 'direct' && (c.peer?.name === null || !c.title) ? x.social.deletedUser : c.title);
 const names = (text: string) => text.split(/[\s,;]+/).map((s) => s.replace(/^@/, '').trim()).filter(Boolean);
 
 /** Run `fn` now and every `ms` while the page is visible; nothing is requested while it is hidden. */
@@ -44,9 +50,9 @@ function ConvRow({ c }: { c: ConvItem }) {
   return (
     <li>
       <a className="convrow" href={`#/chat/${c.id}`}>
-        <span className={`avatar sm ${c.kind === 'group' ? 'grp' : ''}`} aria-hidden>{(c.title || '?').slice(0, 1)}</span>
+        <span className={`avatar sm ${c.kind === 'group' ? 'grp' : ''}`} aria-hidden>{(titleOf(x, c) || '?').slice(0, 1)}</span>
         <span className="grow">
-          <b dir="auto">{c.title}</b>
+          <b dir="auto">{titleOf(x, c)}</b>
           <span className="muted small clip1" dir="auto">{lastLine(x, c)}</span>
         </span>
         {c.unread > 0 && <span className="count" aria-label={fill(x.unread, { n: c.unread })}>{c.unread > 99 ? '99+' : c.unread}</span>}
@@ -151,8 +157,8 @@ export function SharePick({ postId }: { postId: string }) {
       <ul className="convlist">
         {list?.map((c) => (
           <li key={c.id}><button className="convrow" onClick={() => send(c.id)}>
-            <span className={`avatar sm ${c.kind === 'group' ? 'grp' : ''}`} aria-hidden>{(c.title || '?').slice(0, 1)}</span>
-            <span className="grow"><b dir="auto">{c.title}</b></span><span className="btn small">{x.chat.send}</span>
+            <span className={`avatar sm ${c.kind === 'group' ? 'grp' : ''}`} aria-hidden>{(titleOf(x, c) || '?').slice(0, 1)}</span>
+            <span className="grow"><b dir="auto">{titleOf(x, c)}</b></span><span className="btn small">{x.chat.send}</span>
           </button></li>
         ))}
       </ul>
@@ -221,8 +227,8 @@ function GameCard({ game, onChange }: { game: Game; onChange: (g: Game) => void 
       <p className="gwhen">{when} <small className="muted">{x.game.israelTime}</small></p>
       <p dir="auto"><b>{game.court.name}</b>{game.court.city ? `, ${game.court.city}` : ''}</p>
       {game.note && <p dir="auto">{game.note}</p>}
-      <p className="muted small">{fill(x.game.coming, { n: game.players.length, cap: game.capacity })}: <span dir="auto">{game.players.map((p) => p.name).join(', ')}</span></p>
-      <p className="muted small">{fill(x.game.organizer, { name: game.organizer.name })}</p>
+      <p className="muted small">{fill(x.game.coming, { n: game.players.length, cap: game.capacity })}: <span dir="auto">{game.players.map((p) => nameOf(x, p)).join(', ')}</span></p>
+      <p className="muted small">{fill(x.game.organizer, { name: nameOf(x, game.organizer) })}</p>
       {err && <p className="notice error" role="alert">{err}</p>}
       {!cancelled && !past && (
         <div className="row">
@@ -245,13 +251,15 @@ function InfoPanel({ info, reload, onLeft }: { info: ConvInfo; reload: () => voi
   const [note, setNote] = useState('');
   const run = async (f: () => Promise<unknown>, done?: string) => { setNote(''); try { await f(); if (done) setNote(done); reload(); } catch (e) { setNote(errText(e, x.chat.errors, t.errors)); } };
   const owner = info.role === 'owner';
+  const peerName = info.peer?.username ?? null;
   return (
     <section className="card stack" aria-label={x.chat.info}>
-      {info.kind === 'direct' && info.peer && (
+      {info.kind === 'direct' && info.peer && !peerName && <p className="muted">{x.social.deletedUser}</p>}
+      {info.kind === 'direct' && info.peer && peerName && (
         <>
-          <div className="row"><a className="btn small" href={`#/u/${info.peer.username}`}>{x.chat.profile}</a>
-            <button className="btn small" onClick={() => run(() => api.block(info.peer!.username, !info.peer!.blocked))}>{info.peer.blocked ? x.chat.unblock : x.chat.block}</button>
-            <button className="btn small danger" onClick={() => run(() => api.report('user', info.peer!.username, 'abuse'), x.chat.reported)}>{x.chat.reportUser}</button></div>
+          <div className="row"><a className="btn small" href={`#/u/${encodeURIComponent(peerName)}`}>{x.chat.profile}</a>
+            <button className="btn small" onClick={() => run(() => api.block(peerName, !info.peer!.blocked))}>{info.peer.blocked ? x.chat.unblock : x.chat.block}</button>
+            <button className="btn small danger" onClick={() => run(() => api.report('user', peerName, 'abuse'), x.chat.reported)}>{x.chat.reportUser}</button></div>
           <p className="muted small">{x.chat.blockNote}</p>
         </>
       )}
@@ -259,13 +267,13 @@ function InfoPanel({ info, reload, onLeft }: { info: ConvInfo; reload: () => voi
         <>
           <b>{x.chat.members}</b>
           <ul className="clist">
-            {info.members.map((u) => (
-              <li key={u.username} className="row between">
-                <a href={`#/u/${u.username}`} dir="auto">{u.name}</a>
+            {info.members.map((u, i) => (
+              <li key={u.username ?? `deleted-${i}`} className="row between">
+                {u.username ? <a href={`#/u/${encodeURIComponent(u.username)}`} dir="auto">{nameOf(x, u)}</a> : <span className="muted">{x.social.deletedUser}</span>}
                 <span className="row">
                   {u.role === 'owner' && <span className="pill">{x.chat.owner}</span>}
                   {u.state === 'invited' && <span className="pill warn">{x.chat.invitedTag}</span>}
-                  {owner && !u.me && <button className="btn small danger" onClick={() => run(() => api.chatRemove(info.id, u.username))}>{x.chat.remove}</button>}
+                  {owner && !u.me && u.username && <button className="btn small danger" onClick={() => run(() => api.chatRemove(info.id, u.username!))}>{x.chat.remove}</button>}
                 </span>
               </li>
             ))}
@@ -356,8 +364,8 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
   return (
     <div className="chat">
       <header className="chathead">
-        <span className={`avatar sm ${info.kind === 'group' ? 'grp' : ''}`} aria-hidden>{(info.title || '?').slice(0, 1)}</span>
-        <div className="grow"><h1 dir="auto">{info.title}</h1>{info.kind === 'group' && <p className="muted small">{fill(x.chat.membersN, { n: info.membersCount })}</p>}</div>
+        <span className={`avatar sm ${info.kind === 'group' ? 'grp' : ''}`} aria-hidden>{(titleOf(x, info) || '?').slice(0, 1)}</span>
+        <div className="grow"><h1 dir="auto">{titleOf(x, info)}</h1>{info.kind === 'group' && <p className="muted small">{fill(x.chat.membersN, { n: info.membersCount })}</p>}</div>
         {active && <button className="btn small" aria-expanded={panel === 'info'} onClick={() => setPanel(panel === 'info' ? 'none' : 'info')}>{x.chat.info}</button>}
       </header>
       {skipped.current && <p className="notice">{fill(x.chat.skipped, { names: skipped.current })}</p>}
@@ -369,16 +377,16 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
       {more && <button className="link center" onClick={older}>{x.chat.older}</button>}
       <ol className="msgs" aria-live="polite">
         {msgs.map((m) => {
-          if (m.kind === 'system') return <li key={m.id} className="sys">{fill(x.chat.system[m.body] ?? '', { name: m.author.name })}</li>;
+          if (m.kind === 'system') return <li key={m.id} className="sys">{fill(x.chat.system[m.body] ?? '', { name: nameOf(x, m.author) })}</li>;
           const game = m.kind === 'game' && m.gameId ? games[m.gameId] : null;
           return (
             <li key={m.id} className={`msg ${m.mine ? 'mine' : ''} ${m.kind !== 'text' ? 'wide' : ''}`}>
-              {!m.mine && info.kind === 'group' && <span className="who" dir="auto">{m.author.name}</span>}
+              {!m.mine && info.kind === 'group' && <span className="who" dir="auto">{nameOf(x, m.author)}</span>}
               {m.hidden ? <p className="muted">{x.chat.hidden}</p> : (
                 <>
                   {m.kind === 'post' && (m.post?.unavailable || !m.post
                     ? <p className="muted">{x.chat.postGone}</p>
-                    : <a className="sharedpost" href={`#/p/${m.post.id}`}>{m.post.posterUrl && <img src={m.post.posterUrl} alt="" loading="lazy" />}<span><b>{x.chat.openPost}</b><small className="muted" dir="auto">{fill(x.chat.by, { name: m.post.author ?? '' })}{m.post.caption ? `: ${m.post.caption}` : ''}</small></span></a>)}
+                    : <a className="sharedpost" href={`#/p/${m.post.id}`}>{m.post.posterUrl && <img src={m.post.posterUrl} alt="" loading="lazy" />}<span><b>{x.chat.openPost}</b><small className="muted" dir="auto">{fill(x.chat.by, { name: m.post.author || x.social.deletedUser })}{m.post.caption ? `: ${m.post.caption}` : ''}</small></span></a>)}
                   {game && <GameCard game={game} onChange={(g) => merge([g])} />}
                   {m.body && <p dir="auto">{m.body}</p>}
                 </>
@@ -391,9 +399,9 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
       </ol>
       <div ref={endRef} />
       {info.state === 'requested' && (
-        <div className="card stack"><p>{fill(x.chat.requestBanner, { name: info.title })}</p>
+        <div className="card stack"><p>{fill(x.chat.requestBanner, { name: titleOf(x, info) })}</p>
           <div className="row"><button className="btn primary" onClick={() => answer(true)}>{x.chat.accept}</button><button className="btn" onClick={() => answer(false)}>{x.chat.decline}</button>
-            {info.peer && <button className="btn danger" onClick={() => api.block(info.peer!.username, true).then(() => { onSeen(); go('/chat'); })}>{x.chat.block}</button>}</div></div>
+            {info.peer?.username && <button className="btn danger" onClick={() => api.block(info.peer!.username!, true).then(() => { onSeen(); go('/chat'); })}>{x.chat.block}</button>}</div></div>
       )}
       {active && peerState === 'requested' && <p className="muted small center">{x.chat.pending}</p>}
       {panel === 'game' && <GameForm onCancel={() => setPanel('none')} onSubmit={async (g) => { merge([(await api.gameCreate(id, g)).game]); setPanel('none'); await poll(); }} />}

@@ -4,6 +4,7 @@ import { clock, fill, useT } from '../i18n';
 import { errText, useMe } from '../me';
 import { useX } from '../strings';
 import { AuthCard } from './Profile';
+import { Avatar } from '../components/Avatar';
 
 export function LikeButton({ post, onChange }: { post: Post; onChange: (p: Post) => void }) {
   const x = useX();
@@ -47,7 +48,7 @@ export function PostCard({ post, onChange }: { post: Post; onChange: (p: Post) =
     <article className="post">
       <header className="row">
         <a className="row grow who" href={`#/u/${encodeURIComponent(post.author.username)}`}>
-          <span className="avatar sm" aria-hidden>{post.author.name.slice(0, 1)}</span>
+          <Avatar sm name={post.author.name} url={post.author.avatarUrl} />
           <span className="grow"><b dir="auto">{post.author.name}</b>{post.court && <small className="muted" dir="auto">{post.court.name}</small>}</span>
         </a>
         {post.mine && post.status !== 'published' && <span className={`pill st-${post.status === 'failed' ? 'failed' : post.status === 'draft' ? 'confirm' : 'processing'}`}>{x.feed.status[post.status]}</span>}

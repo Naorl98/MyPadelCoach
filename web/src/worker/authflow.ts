@@ -180,7 +180,7 @@ export async function routeAuth(req: Request, env: Env, p: string, m: string, s:
     // Same answer whether or not the address already has an account; its owner is told by mail instead.
     await issueCode(env, userId, d.email, !(await emailTaken(env, d.email, userId)));
     const res = json(await status(env, { userId, account: true, verified: false, tokenHash: '' }), 201);
-    res.headers.append('set-cookie', await startAccountSession(env, userId));
+    res.headers.append('set-cookie', await startAccountSession(env, userId, req));
     logSafe('account.registration_started', { userId });
     return res;
   }
@@ -220,7 +220,7 @@ export async function routeAuth(req: Request, env: Env, p: string, m: string, s:
       if (!c || c.expires_at <= now()) await issueCode(env, u.id, ident, !(await emailTaken(env, ident, u.id))).catch(() => undefined);
     }
     const res = json({ ...(await status(env, next)), claimed });
-    res.headers.append('set-cookie', await startAccountSession(env, u.id));
+    res.headers.append('set-cookie', await startAccountSession(env, u.id, req));
     return res;
   }
 

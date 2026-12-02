@@ -5,6 +5,7 @@ import type { Env } from './env';
 import { HttpError, json, newId, now, readJson } from './lib';
 import { mailConfigured } from './mail';
 import { estimateLevel, validAnswers } from '../shared/level';
+import { avatarUrl, deletionEnabled, relationship, socialCounts } from './social';
 
 export const VISIBLE_FIELDS = ['city', 'age', 'gender', 'hand', 'style', 'level', 'courts', 'videoCount'] as const;
 const DEFAULT_VISIBILITY: Record<(typeof VISIBLE_FIELDS)[number], boolean> = { city: true, age: false, gender: false, hand: false, style: true, level: true, courts: true, videoCount: false };
@@ -24,7 +25,7 @@ const Profile = z.object({
 interface UserRow {
   id: string; username: string | null; password_hash: string | null; email: string | null; email_verified_at: number | null;
   display_name: string | null; city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null;
-  visibility_json: string | null; registered_at: number | null;
+  visibility_json: string | null; registered_at: number | null; is_private: number; avatar_rev: number | null; deleted_at: number | null;
 }
 const visibilityOf = (u: UserRow) => ({ ...DEFAULT_VISIBILITY, ...(u.visibility_json ? JSON.parse(u.visibility_json) : {}) }) as typeof DEFAULT_VISIBILITY;
 
@@ -48,6 +49,7 @@ export async function me(env: Env, s: Session) {
     pendingEmail: (await env.DB.prepare('SELECT email FROM email_codes WHERE user_id = ? AND expires_at > ?').bind(u.id, now()).first<{ email: string }>())?.email ?? null,
     city: u.city, age: u.age, gender: u.gender, hand: u.hand, style: u.style, visibility: visibilityOf(u),
     level: await latestLevel(env, u.id), courts: await courtsOf(env, u.id), videoCount: await videoCount(env, u.id),
+    isPrivate: !!u.is_private, avatarUrl: avatarUrl(u.username, u.avatar_rev), social: await socialCounts(env, u.id), deletionEnabled: deletionEnabled(env),
   };
 }
 
@@ -74,12 +76,21 @@ export async function routeAccount(req: Request, env: Env, p: string, m: string,
   const um = /^\/api\/users\/([^/]{3,24})$/.exec(p);
   if (um && m === 'GET') {
     const u = await env.DB.prepare('SELECT * FROM users WHERE username_lc = ?').bind(decodeURIComponent(um[1]).toLowerCase()).first<UserRow>();
-    if (!u) throw new HttpError(404, 'not_found');
+    // somebody who blocked the viewer does not exist for them
+    const rel = u && !u.deleted_at ? await relationship(env, s.userId, u) : null;
+    if (!u || !rel) throw new HttpError(404, 'not_found');
+    const c = await socialCounts(env, u.id);
+    const head = {
+      username: u.username, displayName: u.display_name ?? u.username, avatarUrl: avatarUrl(u.username, u.avatar_rev), isPrivate: !!u.is_private,
+      ...rel, counts: { followers: c.followers, following: c.following, posts: c.posts },
+    };
+    // a private profile shows a stranger its name, picture and counts, and nothing else
+    if (!rel.canSeePosts && !rel.isMe) return json({ ...head, restricted: true, city: null, age: null, gender: null, hand: null, style: null, level: null, courts: null, videoCount: null });
     // the community profile: only what the member chose to show; never e-mail, analyses or account details
     const vis = visibilityOf(u);
     const lvl = vis.level ? await latestLevel(env, u.id) : null;
     return json({
-      username: u.username, displayName: u.display_name ?? u.username, isMe: u.id === s.userId,
+      ...head, restricted: false,
       city: vis.city ? u.city : null, age: vis.age ? u.age : null, gender: vis.gender ? u.gender : null, hand: vis.hand ? u.hand : null, style: vis.style ? u.style : null,
       level: lvl ? { level: lvl.level, source: lvl.source } : null,
       courts: vis.courts ? await courtsOf(env, u.id) : null,

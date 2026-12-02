@@ -5,6 +5,7 @@ import { errText, useMe } from '../me';
 import { useX } from '../strings';
 import { ClipPlayer, LikeButton } from './Feed';
 import { AuthCard } from './Profile';
+import { Avatar } from '../components/Avatar';
 
 function ReportBox({ type, id, onDone }: { type: 'post' | 'comment'; id: string; onDone: () => void }) {
   const x = useX();
@@ -60,7 +61,7 @@ function Comments({ post, video, onCount }: { post: Post; video: React.RefObject
   const item = (c: Comment, child: boolean) => (
     <li key={c.id} className={child ? 'reply' : ''}>
       <div className="row">
-        <span className="avatar sm" aria-hidden>{c.author.name.slice(0, 1)}</span>
+        <Avatar sm name={c.author.name} url={c.author.avatarUrl} />
         <a className="grow who" href={`#/u/${encodeURIComponent(c.author.username)}`}><b dir="auto">{c.author.name}</b></a>
         {c.kind === 'feedback' && c.atS !== null && !c.deleted && (
           <button className="ts" dir="ltr" onClick={() => seek(c.atS!)} aria-label={fill(x.post.seek, { t: clock(c.atS) })}>{clock(c.atS)}</button>
@@ -144,7 +145,7 @@ export function PostPage({ id }: { id: string }) {
   const header = (
     <header className="row">
       <a className="row grow who" href={`#/u/${encodeURIComponent(post.author.username)}`}>
-        <span className="avatar sm" aria-hidden>{post.author.name.slice(0, 1)}</span>
+        <Avatar sm name={post.author.name} url={post.author.avatarUrl} />
         <span className="grow"><b dir="auto">{post.author.name}</b>{post.court && <small className="muted" dir="auto">{post.court.name}</small>}</span>
       </a>
       {post.mine && <span className={`pill st-${post.status === 'published' ? 'complete' : post.status === 'failed' ? 'failed' : post.status === 'processing' ? 'processing' : 'confirm'}`}>{x.feed.status[post.status]}</span>}

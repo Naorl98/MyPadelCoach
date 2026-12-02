@@ -5,6 +5,25 @@ import { errorResponse, logSafe } from './lib';
 import { dispatchClip, routePostMedia, sweepPosts } from './feed';
 import { sweepPendingRegistrations } from './authflow';
 
+/**
+ * The address people paste into other apps: /p/<post> or /u/<username>. A link preview is fetched by a
+ * crawler that is not a member, and every post and profile is for signed-in members only, so the page
+ * is the same generic RallyAlley card for all of them. It never reads the database: no caption, author,
+ * poster or profile detail can leak through it, and it does not reveal whether the post exists.
+ */
+function sharePreview(env: Env, url: URL): Response {
+  const m = /^\/(p\/p_[a-z0-9]{6,40}|u\/[A-Za-z0-9_.-]{3,24})\/?$/.exec(url.pathname);
+  const dest = m ? `/#/${m[1]}` : '/';
+  const base = env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RallyAlley</title><meta name="robots" content="noindex">
+<meta property="og:site_name" content="RallyAlley"><meta property="og:type" content="website"><meta property="og:title" content="RallyAlley">
+<meta property="og:description" content="מעלים נקודה. מקבלים עוד זווית. נכנסים לחשבון כדי לצפות."><meta property="og:image" content="${base}/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0;url=${dest}"></head><body><a href="${dest}">RallyAlley</a><script>location.replace(${JSON.stringify(dest)})</script></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+}
+
 const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
@@ -21,6 +40,7 @@ export default {
       else if (url.pathname.startsWith('/media/')) res = await routeMedia(req, env, url);
       else if (url.pathname.startsWith('/pm/')) res = await routePostMedia(req, env, url);
       else if (url.pathname.startsWith('/internal/')) res = await routeInternal(req, env, url);
+      else if (url.pathname.startsWith('/p/') || url.pathname.startsWith('/u/')) res = sharePreview(env, url);
       else res = await env.ASSETS.fetch(req);
     } catch (e) {
       res = errorResponse(e);

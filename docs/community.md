@@ -252,3 +252,45 @@ chatting at once. Before that point, move message delivery to a WebSocket held b
 
 Not built: push notifications when the app is closed (needs Web Push and a service worker), images in
 chat, message editing and deletion by the author, and read receipts.
+
+## Followers, private profiles and who may see a post (branch `feat/rallyalley-social`)
+
+Not deployed. Migration `0007_social.sql` is additive: every existing profile stays public.
+
+- **One rule** (`canSeeSql` in `web/src/worker/social.ts`): a member sees another member's posts if
+  nobody blocked anybody and, when the author's profile is private, the viewer follows with an
+  approved request. The author always sees their own. "Public" means visible to signed-in members;
+  nothing is visible signed out.
+- **Where the rule is asked**: the feed and the per-member feed, the direct post address
+  (`/api/posts/:id`, also for likes, comments and flags), the followers and following lists, the
+  preview of a post shared into a chat (per reader, each time messages are loaded), sharing a post
+  into a chat, and the media route.
+- **Media links** are `/pm/<post>/<viewer id>/clip.mp4|poster.jpg`, signed for an hour. The signature
+  only proves the link was issued to that viewer. On every request, including range requests, the
+  Worker checks again that the post is published, that the viewer still has a live session, and that
+  the rule above still holds for them. Removing a follower, blocking, switching to private, signing
+  out everywhere, unpublishing and deleting the account therefore stop links that were already issued.
+  The check does not require the cookie on the media request itself, so a link forwarded to somebody
+  else works for up to an hour **while the member it was issued to still has access**. The author's
+  own preview link (`/pm/<post>/a/...`) is unchanged.
+- **Follows** (`follows`, state `pending` or `active`): following a public profile is immediate, a
+  private one creates a request. The owner accepts or declines; the requester can withdraw. Asking
+  again never turns a pending request into an approved one. Removing a follower deletes the row
+  without telling them. Making a profile public approves whoever is waiting. Blocking deletes the
+  follows in both directions and unblocking does not restore them. 200 new follows a day per member.
+- **Private profile seen by a stranger**: display name, handle, picture, the three counts and
+  `restricted: true`; every detail field is null. A member who blocked the viewer answers 404.
+- **Separate permissions**: following opens posts only. Private analyses, their media and doubles
+  shares still go through `video_shares` and the owner check; a test asserts a follower gets 404.
+- **Avatars**: `PUT /api/profile/avatar`, at most 600 KB; the type is taken from the bytes (JPEG, PNG,
+  WebP), not from the header. Served to signed-in members only, never across a block.
+- **Link previews**: `/p/<post>` and `/u/<username>` answer with one generic RallyAlley card and a
+  redirect into the app. The route never reads the database, so it cannot leak a caption, an author,
+  a poster or whether the post exists.
+- **Connected devices**: `GET /api/sessions` (row ids, never token hashes), end one or all others.
+- **Account deletion** (`deleteAccount`): only where `ACCOUNT_DELETION` is `"on"` (local and tests;
+  not set in production). Needs the password again and the member's own username typed out; 5 wrong
+  passwords in 15 minutes lock the attempt. Order: sessions and published state first, then posts,
+  analyses (with partners' copies) and the avatar from R2, then the rows. The `users` row stays with
+  every identifying column emptied and `deleted_at` set, so messages keep an author that names nobody.
+  Policy questions for the owner are in `docs/legal/README.md`.

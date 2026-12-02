@@ -9,10 +9,13 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/media/*", "/internal/*", "/pm/*"]
+    "run_worker_first": ["/api/*", "/media/*", "/internal/*", "/pm/*", "/p/*", "/u/*"]
   },
   "vars": {
     "ENVIRONMENT": "local",
+    // Account deletion works only where this is "on". It is left out of the production block on purpose:
+    // the deletion policy waits for the owner's review (docs/legal/README.md).
+    "ACCOUNT_DELETION": "on",
     "MEDIA_SERVICE_URL": "http://127.0.0.1:8090",
     "PUBLIC_BASE_URL": "http://127.0.0.1:5173",
     "MAX_UPLOAD_BYTES": "8589934592"

@@ -1,6 +1,6 @@
 // Bundle the SPA with esbuild into dist/client (served by the Worker's static assets binding).
 import { build, context } from 'esbuild';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const watch = process.argv.includes('--watch');
@@ -8,6 +8,14 @@ const out = 'dist/client';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/assets`, { recursive: true });
 if (existsSync('public')) cpSync('public', out, { recursive: true }); // self-hosted fonts
+
+// Legal drafts are kept as Markdown in docs/legal and served as static files under /legal/.
+const legalSrc = '../docs/legal';
+if (existsSync(legalSrc)) {
+  const docs = readdirSync(legalSrc).filter((f) => f.toLowerCase().endsWith('.md') && f.toLowerCase() !== 'readme.md');
+  if (docs.length) mkdirSync(`${out}/legal`, { recursive: true });
+  for (const f of docs) copyFileSync(`${legalSrc}/${f}`, `${out}/legal/${f}`);
+}
 
 const opts = {
   entryPoints: { app: 'src/client/main.tsx' },

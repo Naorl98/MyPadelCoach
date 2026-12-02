@@ -432,6 +432,16 @@ export function applyLocale(l: Locale) {
   document.documentElement.dir = DIR[l];
 }
 
+/** Switch the interface language now: remembered on this device, and the app re-renders (App listens for the event). */
+export function setLocale(l: Locale) {
+  try { localStorage.setItem('mpc.lang', l); } catch { /* ignore */ }
+  // a ?lang= preview parameter would win again on the next load
+  const u = new URL(location.href);
+  if (u.searchParams.has('lang')) { u.searchParams.delete('lang'); history.replaceState(null, '', u.toString()); }
+  applyLocale(l);
+  dispatchEvent(new CustomEvent('mpc-locale', { detail: l }));
+}
+
 export const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 
 export function clock(t: number): string {

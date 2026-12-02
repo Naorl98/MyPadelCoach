@@ -7,14 +7,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: raw ? { 'content-type': raw.type || 'image/jpeg' } : body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch {
     throw new ApiError(0, 'network');
@@ -78,29 +78,43 @@ export interface Me {
   id: string; registered: boolean; username: string | null; displayName: string | null; email: string | null; emailVerified: boolean; mailAvailable: boolean; pendingEmail: string | null;
   city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null; visibility: Record<string, boolean>;
   level: Level | null; courts: Court[]; videoCount: number;
+  isPrivate: boolean; avatarUrl: string | null; social: { followers: number; following: number; requests: number; posts: number }; deletionEnabled: boolean;
 }
 /** Who is looking at the app: nobody signed in, an account that still has to verify its address, or a member. */
 export type Who =
   | { state: 'none'; deviceAnalyses: number; mailAvailable: boolean }
   | { state: 'unverified'; email: string | null; displayName: string | null; mailAvailable: boolean; codeSent: boolean; resendIn: number }
   | ({ state: 'verified' } & Me);
+export type FollowState = 'none' | 'pending' | 'active';
 export interface PublicProfile {
-  username: string; displayName: string; isMe: boolean; city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null;
+  username: string; displayName: string; avatarUrl: string | null; isPrivate: boolean; isMe: boolean;
+  following: FollowState; followsMe: boolean; blockedByMe: boolean; canSeePosts: boolean;
+  counts: { followers: number; following: number; posts: number };
+  /** a private profile seen by someone who is not an approved follower: every detail field below is null */
+  restricted: boolean;
+  city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null;
   level: { level: number; source: string } | null; courts: Court[] | null; videoCount: number | null;
 }
 export interface PostFinding { type: string; title: string; interpretation: string; action: string; confidence: string; start: number; end: number }
 export interface Post {
   id: string; mine: boolean; status: 'uploading' | 'processing' | 'draft' | 'published' | 'unpublished' | 'failed'; statusDetail: string | null;
-  author: { username: string; name: string }; caption: string; court: Court | null; duration: number | null; width: number | null; height: number | null;
+  author: { username: string; name: string; avatarUrl: string | null }; caption: string; court: Court | null; duration: number | null; width: number | null; height: number | null;
   findings: PostFinding[]; likes: number; liked: boolean; comments: number; createdAt: number; publishedAt: number | null; clipUrl: string | null; posterUrl: string | null;
 }
-export interface Comment { id: string; parentId: string | null; kind: 'comment' | 'feedback'; atS: number | null; body: string; deleted: boolean; createdAt: number; mine: boolean; author: { username: string; name: string } }
+export interface Comment { id: string; parentId: string | null; kind: 'comment' | 'feedback'; atS: number | null; body: string; deleted: boolean; createdAt: number; mine: boolean; author: { username: string; name: string; avatarUrl: string | null } }
 export interface ShareItem { id: string; created_at: number; expires_at: number; accepted_at: number | null; partner: string | null }
 
-export interface ChatUser { username: string; name: string }
+/** `username` and `name` are null when the account was deleted. */
+export interface ChatUser { username: string | null; name: string | null }
+export interface Person { username: string; name: string; avatarUrl: string | null }
+export interface ListedUser extends Person { isMe: boolean; following: FollowState }
+export interface FollowRequest extends Person { at: number }
+export interface SessionItem { id: number; current: boolean; label: string | null; createdAt: number; lastSeenAt: number }
+export type ReportReason = 'privacy' | 'abuse' | 'spam' | 'other';
+export type LegalDoc = 'terms' | 'privacy' | 'community' | 'accessibility';
 export interface ConvItem { id: string; kind: 'direct' | 'group'; title: string; peer: ChatUser | null; state: 'active' | 'requested' | 'invited'; role: string; unread: number; inviter: string | null; members: number | null; last: { kind: string; body: string; mine: boolean } | null; at: number }
 export interface ConvInfo { id: string; kind: 'direct' | 'group'; title: string; state: 'active' | 'requested' | 'invited'; role: 'owner' | 'member'; inviter: string | null; peer: (ChatUser & { state: string; blocked: boolean }) | null; members: (ChatUser & { role: string; state: string; me: boolean })[]; membersCount: number }
-export interface SharedPost { id?: string; caption?: string; duration?: number | null; author?: string; posterUrl?: string; unavailable?: boolean }
+export interface SharedPost { id?: string; caption?: string; duration?: number | null; author?: string | null; posterUrl?: string; unavailable?: boolean }
 export interface Msg { id: number; kind: 'text' | 'post' | 'game' | 'system'; body: string; hidden: boolean; at: number; mine: boolean; author: ChatUser; post?: SharedPost; gameId?: string }
 export interface Game { id: string; court: { id: string; name: string; city: string | null }; startsAt: number; capacity: number; note: string; status: 'open' | 'cancelled'; organizer: ChatUser; isOrganizer: boolean; players: ChatUser[]; joined: boolean; left: number; updatedAt: number }
 export interface MsgPage { messages: Msg[]; games: Game[]; more: boolean; state: string; peerState: string | null; now: number }
@@ -121,7 +135,29 @@ export const api = {
   chatInvite: (id: string, usernames: string[]) => request<{ skipped: string[] }>('POST', `/api/chat/${id}/members`, { usernames }),
   chatRemove: (id: string, username: string) => request<{ ok: true }>('DELETE', `/api/chat/${id}/members/${encodeURIComponent(username)}`),
   block: (username: string, on: boolean) => (on ? request<{ ok: true }>('POST', '/api/blocks', { username }) : request<{ ok: true }>('DELETE', `/api/blocks/${encodeURIComponent(username)}`)),
-  report: (targetType: 'message' | 'user', targetId: string, reason: string) => request<{ ok: true }>('POST', '/api/reports', { targetType, targetId, reason }),
+  report: (targetType: 'message' | 'user', targetId: string, reason: ReportReason, note?: string) => request<{ ok: true }>('POST', '/api/reports', { targetType, targetId, reason, note: note || undefined }),
+  blocks: () => request<{ blocked: { username: string; name: string }[] }>('GET', '/api/blocks'),
+  follow: (username: string, on: boolean) => request<{ following: FollowState }>(on ? 'PUT' : 'DELETE', `/api/users/${encodeURIComponent(username)}/follow`),
+  userList: (username: string, kind: 'followers' | 'following') => request<{ users: ListedUser[] }>('GET', `/api/users/${encodeURIComponent(username)}/${kind}`),
+  followRequests: () => request<{ requests: FollowRequest[] }>('GET', '/api/follows/requests'),
+  answerFollowRequest: (username: string, accept: boolean) => request<{ ok: true }>('POST', `/api/follows/requests/${encodeURIComponent(username)}/${accept ? 'accept' : 'decline'}`),
+  removeFollower: (username: string) => request<{ ok: true }>('DELETE', `/api/followers/${encodeURIComponent(username)}`),
+  setPrivacy: (isPrivate: boolean) => request<{ isPrivate: boolean }>('PUT', '/api/privacy', { isPrivate }),
+  /** `image` is already resized on the device (see avatar.ts). */
+  uploadAvatar: (image: Blob) => request<{ avatarUrl: string }>('PUT', '/api/profile/avatar', undefined, image),
+  removeAvatar: () => request<{ avatarUrl: null }>('DELETE', '/api/profile/avatar'),
+  sessions: () => request<{ sessions: SessionItem[] }>('GET', '/api/sessions'),
+  endSession: (id: number | 'others') => request<{ ok: true }>('DELETE', `/api/sessions/${id}`),
+  deletionInfo: () => request<{ enabled: boolean; posts: number; videos: number }>('GET', '/api/account/deletion'),
+  deleteAccount: (password: string, confirmUsername: string) => request<{ deleted: true }>('POST', '/api/account/delete', { password, confirmUsername }),
+  /** A legal draft as Markdown text, or null when the file is not published (the Worker answers unknown paths with the app page). */
+  legal: async (doc: LegalDoc): Promise<string | null> => {
+    let res: Response;
+    try { res = await fetch(`/legal/${doc}.md`, { credentials: 'same-origin' }); } catch { throw new ApiError(0, 'network'); }
+    if (!res.ok) return null;
+    const text = await res.text();
+    return /^\s*<(!doctype|html)/i.test(text) || !text.trim() ? null : text;
+  },
   gameCreate: (conv: string, g: GameIn) => request<{ game: Game }>('POST', `/api/chat/${conv}/games`, g),
   gameEdit: (id: string, g: GameIn) => request<{ game: Game }>('PATCH', `/api/games/${id}`, g),
   gameAct: (id: string, act: 'join' | 'leave' | 'cancel') => request<{ game: Game }>('POST', `/api/games/${id}/${act}`),

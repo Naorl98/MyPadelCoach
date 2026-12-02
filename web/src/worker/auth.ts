@@ -55,10 +55,10 @@ export async function getSession(req: Request, env: Env): Promise<Session | null
 }
 
 /** New account session; returns the Set-Cookie value. */
-export async function startAccountSession(env: Env, userId: string): Promise<string> {
+export async function startAccountSession(env: Env, userId: string, req?: Request): Promise<string> {
   const token = randomToken();
   const t = now();
-  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)').bind(await sha256(token), userId, t, t, t + ACCOUNT_SESSION_MS).run();
+  await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at, label) VALUES (?, ?, ?, ?, ?, ?)').bind(await sha256(token), userId, t, t, t + ACCOUNT_SESSION_MS, req?.headers.get('user-agent')?.slice(0, 160) ?? null).run();
   return cookieFor(env, token);
 }
 

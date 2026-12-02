@@ -936,7 +936,7 @@ const getBytes = async (path: string, headers: Record<string, string> = {}) => {
 
 test('feed: a post serves only its own trimmed clip, and only while it is published', async () => {
   svc.mode = 'auto'; svc.clipMode = 'auto';
-  const { c: author, username: authorName } = await account('Maya', 'מאיה');
+  const { c: author, username: authorName, me: authorMe } = await account('Maya', 'מאיה');
   const { c: viewer } = await account('Viewer');
   const { c: third } = await account('Third');
   const anon = new Client();
@@ -997,7 +997,7 @@ test('feed: a post serves only its own trimmed clip, and only while it is publis
   assert.equal(seen.author.name, 'מאיה');
   assert.equal(seen.court.name, 'Padel Time');
   assert.equal(seen.mine, false);
-  assert.ok(!('origin' in seen && seen.origin) && !JSON.stringify(seen).includes(v.id) && !JSON.stringify(seen).includes('u_'), 'no source, analysis or user ids for other members');
+  assert.ok(!('origin' in seen && seen.origin) && !JSON.stringify(seen).includes(v.id) && !JSON.stringify(seen).includes(authorMe.id), "no source, analysis or author id for other members (a media link names only the viewer it was issued to)");
   const pub = await getBytes(seen.clipUrl, { range: 'bytes=0-3' });
   assert.equal(pub.status, 206);
   assert.equal(pub.text, 'CLIP');
@@ -1306,4 +1306,292 @@ test('chat: groups, invitations, membership, shared posts and game capacity', as
   await a.ok('POST', `/api/chat/${t}/leave`);
   assert.equal((await a.req('GET', `/api/chat/${t}/messages`)).status, 404);
   assert.equal((await b.ok('GET', `/api/chat/${t}`)).role, 'owner');
+});
+
+// ---- followers, private profiles, blocking, avatars, devices, account deletion ---------------------------
+// Three separate accounts in each test. Media is fetched without a cookie on purpose: the link itself must stop working.
+
+async function publishUpload(c: Client, caption: string) {
+  svc.clipMode = 'auto';
+  const file = randomBytes(6000);
+  const up = await c.ok('POST', '/api/posts', { origin: 'upload', filename: 'r.mp4', size: file.length, contentType: 'video/mp4', start: 0, end: 5, caption });
+  await c.ok('PUT', `/api/posts/${up.id}/parts/1`, undefined, file);
+  await c.ok('POST', `/api/posts/${up.id}/complete`);
+  await waitPost(c, up.id, (p) => p.status === 'draft', 'draft');
+  await c.ok('POST', `/api/posts/${up.id}/publish`, { confirmRights: true });
+  return up.id as string;
+}
+const inFeed = async (c: Client, id: string, user?: string) => (await c.ok('GET', `/api/feed${user ? `?user=${user}` : ''}`)).posts.some((p: any) => p.id === id);
+const links = async (c: Client, id: string) => { const p = (await c.ok('GET', `/api/posts/${id}`)).post; return { clip: p.clipUrl as string, poster: p.posterUrl as string }; };
+const dead = async (l: { clip: string; poster: string }, why: string) => {
+  assert.equal((await getBytes(l.clip)).status, 404, `clip: ${why}`);
+  assert.equal((await getBytes(l.clip, { range: 'bytes=0-3' })).status, 404, `clip range request: ${why}`);
+  assert.equal((await getBytes(l.poster)).status, 404, `poster: ${why}`);
+};
+const alive = async (l: { clip: string; poster: string }, why: string) => {
+  assert.equal((await getBytes(l.clip, { range: 'bytes=0-3' })).status, 206, `clip: ${why}`);
+  assert.equal((await getBytes(l.poster)).status, 200, `poster: ${why}`);
+};
+const direct = async (from: Client, to: string, body: string) => (await from.ok('POST', '/api/chat/direct', { username: to, body })).id as string;
+
+test('social: a private profile opens to approved followers only, and removing a follower kills links already issued', async () => {
+  const { c: owner, username: ownerName } = await account('Priv', 'יואב');
+  const { c: fan, username: fanName } = await account('Fan', 'נועה');
+  const { c: other, username: otherName } = await account('Other', 'דנה');
+  const post = await publishUpload(owner, 'בנדחה מהזכוכית');
+  const analysis = await owner.upload();
+
+  // public: every signed-in member sees it, and following needs no approval
+  assert.ok((await inFeed(fan, post)) && (await inFeed(other, post)));
+  assert.equal((await fan.ok('PUT', `/api/users/${ownerName}/follow`)).following, 'active');
+  assert.equal((await owner.req('PUT', `/api/users/${ownerName}/follow`)).data.error, 'cannot_follow_self');
+  const fanLinks = await links(fan, post), otherLinks = await links(other, post);
+  await alive(fanLinks, 'a follower of a public profile'); await alive(otherLinks, 'any member, public profile');
+  assert.notEqual(fanLinks.clip.split('?')[0], otherLinks.clip.split('?')[0], 'each viewer gets a link of their own');
+
+  // the profile becomes private: the follower keeps access, the stranger loses it everywhere at once
+  assert.equal((await owner.ok('PUT', '/api/privacy', { isPrivate: true })).isPrivate, true);
+  assert.equal((await owner.ok('GET', '/api/me')).isPrivate, true);
+  await alive(fanLinks, 'approved follower of a private profile');
+  assert.ok(await inFeed(fan, post));
+  await dead(otherLinks, 'a link issued while public, opened by a stranger after the profile became private');
+  assert.equal(await inFeed(other, post), false);
+  assert.equal(await inFeed(other, post, ownerName), false, 'not through the profile feed either');
+  assert.equal((await other.req('GET', `/api/posts/${post}`)).status, 404, 'the direct post address');
+  assert.equal((await other.req('GET', `/api/posts/${post}/comments`)).status, 404);
+  assert.equal((await other.req('PUT', `/api/posts/${post}/like`)).status, 404);
+  assert.equal((await other.req('POST', `/api/posts/${post}/comments`, { kind: 'comment', body: 'x', atS: null, parentId: null })).status, 404);
+  const restricted = await other.ok('GET', `/api/users/${ownerName}`);
+  assert.deepEqual([restricted.restricted, restricted.canSeePosts, restricted.isPrivate, restricted.following], [true, false, true, 'none']);
+  assert.deepEqual([restricted.city, restricted.age, restricted.level, restricted.courts, restricted.videoCount], [null, null, null, null, null], 'a restricted profile carries no details');
+  assert.equal(restricted.displayName, 'יואב');
+  assert.equal((await other.req('GET', `/api/users/${ownerName}/followers`)).data.error, 'private_profile');
+  assert.equal((await fan.ok('GET', `/api/users/${ownerName}/followers`)).users.map((u: any) => u.username).join(), fanName);
+
+  // a request waits; asking again does not approve it; the owner sees it and approves
+  assert.equal((await other.ok('PUT', `/api/users/${ownerName}/follow`)).following, 'pending');
+  assert.equal((await other.ok('PUT', `/api/users/${ownerName}/follow`)).following, 'pending');
+  assert.equal((await other.req('GET', `/api/posts/${post}`)).status, 404, 'a pending request opens nothing');
+  await dead(otherLinks, 'pending request');
+  assert.equal((await owner.ok('GET', '/api/me')).social.requests, 1);
+  assert.deepEqual((await owner.ok('GET', '/api/follows/requests')).requests.map((r: any) => r.username), [otherName]);
+  assert.equal((await fan.req('POST', `/api/follows/requests/${otherName}/accept`)).status, 404, 'only the person asked can approve');
+  await owner.ok('POST', `/api/follows/requests/${otherName}/accept`);
+  assert.equal((await other.ok('GET', `/api/users/${ownerName}`)).canSeePosts, true);
+  assert.ok((await inFeed(other, post)) && (await inFeed(other, post, ownerName)), 'the newly accessible post');
+  await alive(await links(other, post), 'after approval');
+  assert.equal((await owner.ok('GET', '/api/me')).social.followers, 2);
+
+  // following opens posts only: the owner's private analysis stays private
+  assert.equal((await fan.req('GET', `/api/videos/${analysis.id}`)).status, 404);
+  assert.equal((await fan.req('GET', `/api/videos/${analysis.id}/media-urls`)).status, 404);
+
+  // a restricted post cannot be exposed through chat: the receiver's own right is checked when they read
+  const { c: outsider, username: outsiderName } = await account('Outsider');
+  const conv = await direct(fan, outsiderName, 'היי');
+  await outsider.ok('POST', `/api/chat/${conv}/accept`);
+  assert.equal((await outsider.req('POST', `/api/chat/${conv}/messages`, { postId: post })).status, 404, 'somebody who cannot see a post cannot share it');
+  const sm = (await fan.ok('POST', `/api/chat/${conv}/messages`, { postId: post, body: 'תראה' })).id;
+  const got = (await outsider.ok('GET', `/api/chat/${conv}/messages?after=${sm - 1}`)).messages[0];
+  assert.deepEqual(got.post, { unavailable: true });
+  assert.ok(!JSON.stringify(got).includes('בנדחה') && !JSON.stringify(got).includes('/pm/') && !JSON.stringify(got).includes('יואב'), 'no caption, poster or author in the preview');
+  assert.equal((await fan.ok('GET', `/api/chat/${conv}/messages?after=${sm - 1}`)).messages[0].post.caption, 'בנדחה מהזכוכית', 'the sender still sees it');
+
+  // removing a follower: from the next request on they are a stranger, including for links they already hold
+  const fanBefore = await links(fan, post);
+  await owner.ok('DELETE', `/api/followers/${fanName}`);
+  await dead(fanBefore, 'a link issued before the follower was removed');
+  await dead(fanLinks, 'an older link of the removed follower');
+  assert.equal((await fan.req('GET', `/api/posts/${post}`)).status, 404);
+  assert.equal(await inFeed(fan, post), false);
+  assert.equal((await fan.ok('GET', `/api/users/${ownerName}`)).following, 'none');
+  assert.deepEqual((await fan.ok('GET', `/api/chat/${conv}/messages?after=${sm - 1}`)).messages[0].post, { unavailable: true }, 'their own earlier share is withdrawn for them too');
+
+  // a declined request leaves nothing; unfollowing closes access; going public approves whoever is waiting
+  assert.equal((await fan.ok('PUT', `/api/users/${ownerName}/follow`)).following, 'pending');
+  await owner.ok('POST', `/api/follows/requests/${fanName}/decline`);
+  assert.equal((await fan.ok('GET', `/api/users/${ownerName}`)).following, 'none');
+  const otherNow = await links(other, post);
+  assert.equal((await other.ok('DELETE', `/api/users/${ownerName}/follow`)).following, 'none');
+  await dead(otherNow, 'after unfollowing a private profile');
+  assert.equal((await fan.ok('PUT', `/api/users/${ownerName}/follow`)).following, 'pending');
+  await owner.ok('PUT', '/api/privacy', { isPrivate: false });
+  assert.equal((await fan.ok('GET', `/api/users/${ownerName}`)).following, 'active');
+  await alive(fanLinks, 'the profile is public again');
+});
+
+test('social: blocking removes follows and cuts the feed, direct addresses, old links, avatars and chat previews', async () => {
+  const { c: a, username: aName } = await account('BlockA', 'מאיה');
+  const { c: b, username: bName } = await account('BlockB', 'עידו');
+  const { c: third, username: thirdName } = await account('BlockC', 'רון');
+  const post = await publishUpload(a, 'סמאש מהפינה');
+  const bPost = await publishUpload(b, 'לוב עמוק');
+  await b.ok('PUT', `/api/users/${aName}/follow`);
+  await a.ok('PUT', `/api/users/${bName}/follow`);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(300)]);
+  const av = (await a.ok('PUT', '/api/profile/avatar', undefined, png)).avatarUrl as string;
+  const avatarAs = async (c: Client) => (await fetch(BASE + av, { headers: { cookie: c.cookie } })).status;
+  assert.equal(await avatarAs(b), 200);
+
+  // a third member shared the post with b before the block
+  const conv = await direct(third, bName, 'ראית?');
+  await b.ok('POST', `/api/chat/${conv}/accept`);
+  const sm = (await third.ok('POST', `/api/chat/${conv}/messages`, { postId: post })).id;
+  const before = (await b.ok('GET', `/api/chat/${conv}/messages?after=${sm - 1}`)).messages[0];
+  assert.equal(before.post.caption, 'סמאש מהפינה');
+  assert.equal((await getBytes(before.post.posterUrl)).status, 200);
+  const bLinks = await links(b, post), aLinks = await links(a, bPost);
+  await alive(bLinks, 'before the block');
+
+  await a.ok('POST', '/api/blocks', { username: bName });
+  // the blocked member, everywhere
+  await dead(bLinks, 'a link issued before the block');
+  assert.equal((await getBytes(before.post.posterUrl)).status, 404, 'the poster link from the chat preview');
+  assert.deepEqual((await b.ok('GET', `/api/chat/${conv}/messages?after=${sm - 1}`)).messages[0].post, { unavailable: true });
+  assert.equal(await inFeed(b, post), false);
+  assert.equal(await inFeed(b, post, aName), false);
+  assert.equal((await b.req('GET', `/api/posts/${post}`)).status, 404);
+  assert.equal((await b.req('GET', `/api/users/${aName}`)).status, 404, 'the profile does not exist for them');
+  assert.equal((await b.req('PUT', `/api/users/${aName}/follow`)).status, 404);
+  assert.equal((await b.req('GET', `/api/users/${aName}/followers`)).status, 404);
+  assert.equal(await avatarAs(b), 404);
+  assert.equal((await b.req('POST', `/api/chat/${conv}/messages`, { postId: post })).status, 404);
+  // and the other direction: the blocker does not get the blocked member's posts either
+  await dead(aLinks, "the blocker's old link to the blocked member's post");
+  assert.equal(await inFeed(a, bPost), false);
+  assert.equal((await a.req('GET', `/api/posts/${bPost}`)).status, 404);
+  const seenByA = await a.ok('GET', `/api/users/${bName}`);
+  assert.deepEqual([seenByA.blockedByMe, seenByA.canSeePosts, seenByA.following, seenByA.followsMe], [true, false, 'none', false], 'both follows are gone');
+  assert.ok(!(await third.ok('GET', `/api/users/${aName}/followers`)).users.some((u: any) => u.username === bName));
+  // somebody not involved is unaffected
+  await alive(await links(third, post), 'a third member');
+  assert.deepEqual((await a.ok('GET', '/api/blocks')).blocked.map((u: any) => u.username), [bName]);
+
+  // unblocking does not bring the follows back, but a public profile is visible again
+  await a.ok('DELETE', `/api/blocks/${bName}`);
+  assert.deepEqual((await a.ok('GET', '/api/blocks')).blocked, []);
+  const after = await b.ok('GET', `/api/users/${aName}`);
+  assert.deepEqual([after.following, after.followsMe, after.canSeePosts], ['none', false, true]);
+  await alive(bLinks, 'unblocked, public profile');
+  void thirdName;
+});
+
+test('social: avatars, connected devices, and link previews that never carry private content', async () => {
+  const { c: a, username: aName, email } = await account('Dev', 'שירה');
+  const { c: viewer } = await account('DevViewer');
+  const post = await publishUpload(a, 'כיתוב פרטי מאוד');
+  await a.ok('PUT', '/api/privacy', { isPrivate: true });
+
+  // avatar: the bytes decide the type, not the header; size is capped; members only
+  assert.equal((await a.req('PUT', '/api/profile/avatar', undefined, Buffer.from('<svg onload=alert(1)>'))).data.error, 'unsupported_type');
+  assert.equal((await a.req('PUT', '/api/profile/avatar', undefined, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(700 * 1024)]))).data.error, 'avatar_too_large');
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(200)]);
+  const av = (await a.ok('PUT', '/api/profile/avatar', undefined, jpg)).avatarUrl as string;
+  const got = await fetch(BASE + av, { headers: { cookie: viewer.cookie } });
+  assert.deepEqual([got.status, got.headers.get('content-type')], [200, 'image/jpeg']);
+  assert.equal((await fetch(BASE + av)).status, 401, 'no avatar without signing in');
+  assert.equal((await viewer.ok('GET', `/api/users/${aName}`)).avatarUrl, av, 'a private profile still shows its picture and name');
+  assert.equal((await a.ok('DELETE', '/api/profile/avatar')).avatarUrl, null);
+  assert.equal((await fetch(BASE + av, { headers: { cookie: viewer.cookie } })).status, 404);
+
+  // link previews: the same generic card for a private post, a public post and a post that does not exist
+  const page = async (path: string) => { const r = await fetch(BASE + path, { redirect: 'manual' }); return { status: r.status, html: await r.text() }; };
+  const priv = await page(`/p/${post}`), none = await page('/p/p_doesnotexist1'), prof = await page(`/u/${aName}`);
+  assert.equal(priv.status, 200);
+  assert.match(priv.html, /og:title" content="RallyAlley"/);
+  assert.equal(priv.html.replaceAll(post, 'X'), none.html.replaceAll('p_doesnotexist1', 'X'), 'the page does not even tell whether the post exists');
+  for (const h of [priv.html, prof.html]) {
+    assert.ok(!h.includes('כיתוב') && !h.includes('שירה') && !h.includes('/pm/') && !h.includes('/api/avatars') && !h.includes('clip.mp4') && !h.includes('poster'), 'no caption, name, picture or media address');
+  }
+  assert.ok(!priv.html.includes(aName), 'a post preview does not name its author');
+
+  // connected devices: a second sign-in is listed and can be ended from the first
+  const phone = new Client();
+  await phone.ok('POST', '/api/auth/login', { email, password: PW });
+  const list = (await a.ok('GET', '/api/sessions')).sessions;
+  assert.equal(list.length, 2);
+  assert.equal(list.filter((s: any) => s.current).length, 1);
+  assert.ok(!JSON.stringify(list).match(/[0-9a-f]{40}/), 'no token hashes leave the server');
+  const otherId = list.find((s: any) => !s.current).id;
+  assert.equal((await viewer.req('DELETE', `/api/sessions/${otherId}`)).status, 200, "somebody else's request changes nothing");
+  assert.equal((await phone.req('GET', '/api/feed')).status, 200);
+  await a.ok('DELETE', `/api/sessions/${list.find((s: any) => s.current).id}`);
+  assert.equal((await a.req('GET', '/api/feed')).status, 200, 'the device in use is not ended from this list');
+  await a.ok('DELETE', `/api/sessions/${otherId}`);
+  assert.equal((await phone.req('GET', '/api/feed')).status, 401);
+
+  // a media link dies with the last session of the member it was issued to
+  await a.ok('PUT', '/api/privacy', { isPrivate: false });
+  const l = await links(viewer, post);
+  await alive(l, 'signed in');
+  await viewer.ok('POST', '/api/auth/logout');
+  await dead(l, 'the viewer signed out everywhere');
+});
+
+test('social: deleting an account removes the profile, posts and media, and keeps messages under a deleted user', async () => {
+  const { c: gone, username: goneName, email, me } = await account('Leaver', 'אורי');
+  const { c: friend, username: friendName } = await account('Friend', 'תמר');
+  const { c: third, username: thirdName } = await account('Bystander', 'גיל');
+  assert.equal((await gone.ok('GET', '/api/account/deletion')).enabled, true, 'enabled in the local and test configuration only');
+  const post = await publishUpload(gone, 'נקודה ארוכה');
+  const friendPost = await publishUpload(friend, 'ויבורה');
+  const analysis = await gone.upload();
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), randomBytes(100)]);
+  const av = (await gone.ok('PUT', '/api/profile/avatar', undefined, png)).avatarUrl as string;
+  await gone.ok('PUT', `/api/users/${friendName}/follow`);
+  await friend.ok('PUT', `/api/users/${goneName}/follow`);
+  await gone.ok('PUT', `/api/posts/${friendPost}/like`);
+  const cid = (await gone.ok('POST', `/api/posts/${friendPost}/comments`, { kind: 'comment', body: 'יפה מאוד', atS: null, parentId: null })).id;
+  const conv = await direct(gone, friendName, 'נשחק ביום שישי?');
+  await friend.ok('POST', `/api/chat/${conv}/accept`);
+  await friend.ok('POST', `/api/chat/${conv}/messages`, { body: 'כן' });
+  const group = (await gone.ok('POST', '/api/chat/groups', { title: 'רביעייה', usernames: [friendName, thirdName] })).id;
+  await friend.ok('POST', `/api/chat/${group}/accept`);
+  await gone.ok('POST', `/api/chat/${group}/messages`, { body: 'מי מביא כדורים?' });
+  const friendLinks = await links(friend, post);
+  await alive(friendLinks, 'before deletion');
+  const posts0 = (await gone.ok('GET', '/api/account/deletion'));
+  assert.deepEqual([posts0.posts, posts0.videos], [1, 1], 'the confirmation screen can say what will go');
+
+  // re-authentication and explicit confirmation
+  assert.equal((await gone.req('POST', '/api/account/delete', { password: 'wrong password', confirmUsername: goneName })).status, 401);
+  assert.equal((await gone.req('POST', '/api/account/delete', { password: PW, confirmUsername: friendName })).data.error, 'confirmation_mismatch');
+  assert.equal((await friend.req('POST', '/api/account/delete', { password: PW, confirmUsername: goneName })).data.error, 'confirmation_mismatch', 'nobody deletes somebody else');
+  assert.equal((await gone.req('POST', '/api/account/delete', { password: PW })).status, 400);
+  assert.ok(await inFeed(friend, post), 'nothing was removed by the failed attempts');
+  assert.equal((await gone.ok('POST', '/api/account/delete', { password: PW, confirmUsername: goneName })).deleted, true);
+
+  // the account is gone
+  assert.equal((await gone.req('GET', '/api/feed')).status, 401);
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email, password: PW })).status, 401);
+  assert.equal((await friend.req('GET', `/api/users/${goneName}`)).status, 404);
+  assert.equal((await fetch(BASE + av, { headers: { cookie: friend.cookie } })).status, 404);
+  // posts and media
+  assert.equal(await inFeed(friend, post), false);
+  assert.equal((await friend.req('GET', `/api/posts/${post}`)).status, 404);
+  await dead(friendLinks, 'a link to a post of the deleted account');
+  assert.equal((await gone.req('GET', `/api/videos/${analysis.id}`)).status, 401);
+  // what they did on other people's posts
+  const fp = (await friend.ok('GET', `/api/posts/${friendPost}`)).post;
+  assert.equal(fp.likes, 0);
+  const cm = (await friend.ok('GET', `/api/posts/${friendPost}/comments`)).comments.find((k: any) => k.id === cid);
+  assert.deepEqual([cm.deleted, cm.body, cm.author.name, cm.author.username], [true, '', null, null]);
+  // follows
+  const fm = await friend.ok('GET', '/api/me');
+  assert.deepEqual([fm.social.followers, fm.social.following], [0, 0]);
+  // messages stay, without a name
+  const msgs = (await friend.ok('GET', `/api/chat/${conv}/messages`)).messages;
+  const theirs = msgs.find((x: any) => x.body === 'נשחק ביום שישי?');
+  assert.ok(theirs, 'the message is still in the conversation');
+  assert.deepEqual([theirs.author.name, theirs.author.username], [null, null], 'shown as a deleted user');
+  const dump = JSON.stringify([msgs, await friend.ok('GET', '/api/chat'), await friend.ok('GET', `/api/chat/${conv}`), await friend.ok('GET', `/api/chat/${group}`), (await friend.ok('GET', `/api/chat/${group}/messages`)).messages]);
+  assert.ok(!dump.includes(goneName) && !dump.includes('אורי') && !dump.includes(email) && !dump.includes(me.id), 'nothing in the chats still identifies the person');
+  assert.equal((await friend.req('POST', `/api/chat/${conv}/messages`, { body: 'אתה שם?' })).data.error, 'cannot_message');
+  assert.equal((await friend.ok('GET', `/api/chat/${group}`)).role, 'owner', 'the group keeps an owner');
+  assert.ok((await friend.ok('GET', `/api/chat/${group}/messages`)).messages.some((x: any) => x.body === 'מי מביא כדורים?'));
+  // the address is free again
+  const again = new Client();
+  assert.equal((await again.ok('POST', '/api/auth/register', details(uname('Back'), email))).state, 'unverified');
+  // bystanders keep everything
+  assert.ok(await inFeed(third, friendPost));
 });

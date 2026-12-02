@@ -3,6 +3,7 @@
 // A post never serves the private analysis media. The media service cuts the chosen segment into a
 // separate object (posts/<id>/clip.mp4), and only that object is reachable through the post. Every
 // playback request re-checks that the post is still published, so unpublishing cuts access at once.
+import { avatarUrl, canSeeSql } from './social';
 import { z } from 'zod';
 import type { Session } from './auth';
 import type { Env } from './env';
@@ -149,7 +150,7 @@ export async function onVideoDeleted(env: Env, videoId: string) {
   await env.DB.prepare('UPDATE posts SET video_id = NULL WHERE video_id = ?').bind(videoId).run();
 }
 
-const SELECT = `SELECT p.*, u.username AS a_username, IFNULL(u.display_name, u.username) AS a_name, c.name AS court_name, c.city AS court_city,
+const SELECT = `SELECT p.*, u.username AS a_username, IFNULL(u.display_name, u.username) AS a_name, u.avatar_rev AS a_avatar, c.name AS court_name, c.city AS court_city,
   (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes,
   (SELECT COUNT(*) FROM comments k WHERE k.post_id = p.id AND k.deleted_at IS NULL) AS comments_n,
   EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?1) AS liked
@@ -160,10 +161,11 @@ async function view(env: Env, r: any, viewer: string) {
   const ready = !!r.duration;
   // the author previews through an author-only path; everyone else gets the path that requires "published"
   const scope = mine && r.status !== 'published' ? 'a/' : '';
-  const url = (name: string) => signPath(env.URL_SIGNING_SECRET, 'GET', `/pm/${r.id}/${scope}${name}`, 3600);
+  // every other link names the viewer it was issued to: the media route asks again, on each request, whether that viewer may still see the post
+  const url = (name: string) => signPath(env.URL_SIGNING_SECRET, 'GET', `/pm/${r.id}/${scope || `${viewer}/`}${name}`, 3600);
   return {
     id: r.id, mine, status: mine ? r.status : 'published', statusDetail: mine ? r.status_detail : null, origin: mine ? r.origin : undefined,
-    author: { username: r.a_username, name: r.a_name },
+    author: { username: r.a_username, name: r.a_name, avatarUrl: avatarUrl(r.a_username, r.a_avatar) },
     caption: r.caption, court: r.court_id ? { id: r.court_id, name: r.court_name, city: r.court_city } : null,
     duration: r.duration, width: r.width, height: r.height,
     findings: JSON.parse(r.findings_json), likes: r.likes, liked: !!r.liked, comments: r.comments_n,
@@ -172,9 +174,9 @@ async function view(env: Env, r: any, viewer: string) {
   };
 }
 
-/** A post the viewer may see: published, or their own. Anything else does not exist for them. */
+/** A post the viewer may see: their own, or a published one whose author they may see (not blocked; an approved follower if the profile is private). Anything else does not exist for them. */
 async function visiblePost(env: Env, id: string, viewer: string) {
-  const r = await env.DB.prepare(`${SELECT} WHERE p.id = ?2`).bind(viewer, id).first<any>();
+  const r = await env.DB.prepare(`${SELECT} WHERE p.id = ?2 AND ${canSeeSql('?1')}`).bind(viewer, id).first<any>();
   if (!r || (r.status !== 'published' && r.user_id !== viewer)) throw new HttpError(404, 'not_found');
   return r;
 }
@@ -190,6 +192,7 @@ export async function routeFeed(req: Request, env: Env, p: string, m: string, s:
     const rows = (await env.DB.prepare(`${SELECT} WHERE p.status = 'published'
         AND (?2 IS NULL OR p.published_at < ?2 OR (p.published_at = ?2 AND p.id < ?3))
         AND (?4 IS NULL OR u.username_lc = ?4)
+        AND ${canSeeSql('?1')}
         AND NOT EXISTS (SELECT 1 FROM flags f WHERE f.reporter_id = ?1 AND f.target_type = 'post' AND f.target_id = p.id)
         ORDER BY p.published_at DESC, p.id DESC LIMIT ${PAGE + 1}`)
       .bind(uid, cur ? Number(cur[1]) : null, cur ? cur[2] : null, author ? author.toLowerCase() : null).all<any>()).results ?? [];
@@ -276,11 +279,11 @@ export async function routeFeed(req: Request, env: Env, p: string, m: string, s:
   if (sub === '/comments' && m === 'GET') {
     await visiblePost(env, id, uid);
     const after = Number(url.searchParams.get('after') ?? 0);
-    const rows = (await env.DB.prepare(`SELECT k.id, k.parent_id, k.kind, k.at_s, k.body, k.created_at, k.deleted_at, k.user_id, u.username, IFNULL(u.display_name, u.username) AS name
+    const rows = (await env.DB.prepare(`SELECT k.id, k.parent_id, k.kind, k.at_s, k.body, k.created_at, k.deleted_at, k.user_id, u.username, IFNULL(u.display_name, u.username) AS name, u.avatar_rev
         FROM comments k JOIN users u ON u.id = k.user_id WHERE k.post_id = ? AND k.created_at > ? ORDER BY k.created_at, k.id LIMIT 51`).bind(id, after).all<any>()).results ?? [];
     const page = rows.slice(0, 50);
     return json({
-      comments: page.map((k) => ({ id: k.id, parentId: k.parent_id, kind: k.kind, atS: k.at_s, body: k.deleted_at ? '' : k.body, deleted: !!k.deleted_at, createdAt: k.created_at, mine: k.user_id === uid, author: { username: k.username, name: k.name } })),
+      comments: page.map((k) => ({ id: k.id, parentId: k.parent_id, kind: k.kind, atS: k.at_s, body: k.deleted_at ? '' : k.body, deleted: !!k.deleted_at, createdAt: k.created_at, mine: k.user_id === uid, author: { username: k.username, name: k.name, avatarUrl: avatarUrl(k.username, k.avatar_rev) } })),
       next: rows.length > 50 ? page[page.length - 1].created_at : null,
     });
   }
@@ -375,12 +378,20 @@ export async function routeFeed(req: Request, env: Env, p: string, m: string, s:
   throw new HttpError(404, 'not_found');
 }
 
-/** /pm/<post>/clip.mp4 (must be published right now) and /pm/<post>/a/clip.mp4 (issued to the author only). */
+/** /pm/<post>/<viewer>/clip.mp4 (published, and visible to that viewer, right now) and /pm/<post>/a/clip.mp4 (issued to the author only). */
 export async function routePostMedia(req: Request, env: Env, url: URL): Promise<Response> {
-  const mm = /^\/pm\/(p_[a-z0-9]+)\/(a\/)?(clip\.mp4|poster\.jpg)$/.exec(url.pathname);
+  const mm = /^\/pm\/(p_[a-z0-9]+)\/(a|u_[a-z0-9]+)\/(clip\.mp4|poster\.jpg)$/.exec(url.pathname);
   if (!mm || req.method !== 'GET' || !(await verifyPath(env.URL_SIGNING_SECRET, 'GET', url))) throw new HttpError(403, 'invalid_signature');
-  const post = await env.DB.prepare('SELECT status FROM posts WHERE id = ?').bind(mm[1]).first<{ status: string }>();
-  if (!post || (!mm[2] && post.status !== 'published')) throw new HttpError(404, 'not_found');
+  if (mm[2] === 'a') {
+    if (!(await env.DB.prepare('SELECT 1 FROM posts WHERE id = ?').bind(mm[1]).first())) throw new HttpError(404, 'not_found');
+  } else {
+    // The signature only proves that this viewer was once given the link. Whether they may still watch is
+    // decided now, for every request and every byte range: the post is published, the viewer still has a
+    // live session, nobody blocked anybody, and a private author still has them as an approved follower.
+    const ok = await env.DB.prepare(`SELECT 1 FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ?2 AND p.status = 'published' AND ${canSeeSql('?1')}
+        AND EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = ?1 AND s.expires_at > ?3)`).bind(mm[2], mm[1], now()).first();
+    if (!ok) throw new HttpError(404, 'not_found');
+  }
   return serveObject(req, env, pkeys.file(mm[1], mm[3]), 'private, no-store');
 }
 
