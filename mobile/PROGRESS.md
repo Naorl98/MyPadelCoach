@@ -6,5 +6,35 @@ Branch `feat/vibora-mobile`, started from `feat/rallyalley-market` at 35c7f34. N
 - Expo SDK 58 app in `mobile/` (Expo Router). Shares types, strings and the API definition with `web/src`.
 - Session: the app reads the `mpc_session` cookie from the sign-in response, keeps it in secure storage and sends it in a Cookie header. No Worker change. Tests: `npm test` in `mobile/`.
 - Shell: fixed bottom bar (פיד, המאמן שלי, העלאה, יד שנייה, צ׳אט from the right), avatar top right, Hebrew by default, English switch.
-- Sign-in, registration and e-mail code checked in the browser preview against the production Worker.
-- Marketplace browse works in the preview.
+- Marketplace: browse, listing page, seller flow with five photos, 360° view in a web view.
+- Chat: conversations, requests, groups, shared clips and listings, game cards.
+- Feed, profile and settings, My Coach: written; opened in the browser preview only (see below).
+
+## Checked in the browser preview against the production Worker (not an iPhone test)
+
+Registration, e-mail code, session restore after reload, sign-out, sign-in. Seller: draft, five photos, missing-field
+report, save, preview, publish, edit, replace one photo, mark sold, delete. Buyer (separate account): sees the published
+listing, gets 404 for the draft and each draft photo. 360°: one-finger rotate and tilt, pinch zoom, reset, original photo
+from each of the five views. Chat: contact seller, message request, accept, reply. Every feed, coach and profile screen
+opens without an error; language switch flips the layout; the avatar stays top right.
+
+Test data (two accounts, one listing, one conversation) was removed afterwards.
+
+## Not checked: needs an iPhone
+
+- Reading the session cookie from the sign-in response on iOS, and the keychain after a cold launch.
+- Camera, photo library, HEIC photos and their orientation; avatar and listing photo upload through the native uploader.
+- 360° gestures inside the native web view.
+- Video: picking and recording, the multi-part upload of large files, playback with the session header, seeking from findings and comments.
+- Keyboard and safe areas on a real screen.
+- Posting a clip, comments, likes, follows, groups and game cards were not exercised with data.
+
+## Build
+
+`npx expo export -p ios` bundles; `npx expo-doctor` passes. No EAS project exists yet and nobody is signed in to EAS on
+this machine. See README, section "iOS build", for the three steps that need the Expo and Apple accounts.
+
+## Left for later
+
+Website only for now: court marking, proposal boundaries and the points editor in a report, posting a clip from an
+analysis, the level questionnaire, changing the sign-in e-mail, account deletion. In-app recording for a feed clip is switched off (`CAN_RECORD` in `feed/compose.tsx`).
