@@ -90,4 +90,6 @@ const en: typeof he = {
 
 const X = { he: { ...he, ...P2.he, ...P3.he, ...P4.he, ...P5.he, ...P6.he, ...P7.he }, en: { ...en, ...P2.en, ...P3.en, ...P4.en, ...P5.en, ...P6.en, ...P7.en } };
 export type XStrings = typeof X.he;
+/** Both languages, for clients that do not use the web I18n context (the native app). */
+export const XDICTS = X;
 export const useX = () => X[useContext(I18n).locale];

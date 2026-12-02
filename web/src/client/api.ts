@@ -144,15 +144,21 @@ export interface GameIn { courtId: string; startsAt: string; capacity: number; n
  *  after the member has already moved on (to the listing page, the marketplace, "my listings") still refreshes
  *  what they are looking at, so a screen never keeps showing the values from before the save. */
 export const LISTING_CHANGED = 'ra-listing-changed';
-const changed = (id: string) => <T,>(r: T): T => { dispatchEvent(new CustomEvent(LISTING_CHANGED, { detail: { id } })); return r; };
+// Plain callbacks, not DOM events: the native app shares this module and has no `window` to dispatch on.
+const listingListeners = new Set<(id: string) => void>();
+const changed = (id: string) => <T,>(r: T): T => { for (const f of [...listingListeners]) f(id); return r; };
 /** Calls `f` whenever a listing changes (any listing when `id` is omitted). Returns the unsubscribe function. */
 export function onListingChanged(f: () => void, id?: string): () => void {
-  const h = (e: Event) => { if (!id || (e as CustomEvent<{ id: string }>).detail?.id === id) f(); };
-  addEventListener(LISTING_CHANGED, h);
-  return () => removeEventListener(LISTING_CHANGED, h);
+  const h = (changedId: string) => { if (!id || changedId === id) f(); };
+  listingListeners.add(h);
+  return () => { listingListeners.delete(h); };
 }
 
-export const api = {
+/** How a client reaches the server. The website uses same-origin fetch with the session cookie; the native app
+ *  supplies its own (absolute URL, session from secure storage). `raw` is a binary body (a photo). */
+export type Requester = <T>(method: string, path: string, body?: unknown, raw?: Blob) => Promise<T>;
+
+export const makeApi = (request: Requester) => ({
   unread: () => request<{ unread: number; requests: number }>('GET', '/api/chat/unread'),
   chats: () => request<{ conversations: ConvItem[] }>('GET', '/api/chat'),
   chat: (id: string) => request<ConvInfo>('GET', `/api/chat/${id}`),
@@ -257,4 +263,6 @@ export const api = {
   retry: (id: string) => request<{ ok: true }>('POST', `/api/videos/${id}/retry`),
   cancel: (id: string) => request<{ ok: true; cancelled: boolean }>('POST', `/api/videos/${id}/cancel`),
   remove: (id: string) => request<{ ok: true }>('DELETE', `/api/videos/${id}`),
-};
+});
+
+export const api = makeApi(request);

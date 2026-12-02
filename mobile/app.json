@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Víbora",
+    "slug": "vibora",
+    "scheme": "vibora",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A1F16",
+    "ios": {
+      "bundleIdentifier": "com.naorl98.vibora",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "CFBundleDisplayName": "Víbora",
+        "CFBundleAllowMixedLocalizations": true,
+        "CFBundleLocalizations": ["he", "en"],
+        "CFBundleDevelopmentRegion": "he"
+      }
+    },
+    "android": {
+      "package": "com.naorl98.vibora",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A1F16",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": { "favicon": "./assets/favicon.png", "bundler": "metro", "output": "single" },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-image",
+      "expo-video",
+      "expo-font",
+      ["expo-localization", { "supportsRTL": false }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "resizeMode": "contain", "backgroundColor": "#0A1F16" }],
+      ["expo-image-picker", {
+        "photosPermission": "Víbora uses the photos you choose for your racket listing, your profile picture and the clips you upload.",
+        "cameraPermission": "Víbora uses the camera to photograph the racket you are selling and your profile picture.",
+        "microphonePermission": false
+      }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}
