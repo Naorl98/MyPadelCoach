@@ -270,7 +270,7 @@ export function ListingPage({ id }: { id: string }) {
   return (
     <>
       {l.mine && l.status === 'draft' && <p className="notice draft" role="status">{m.previewBanner}</p>}
-      <Gallery shots={shots} name={name} />
+      <Gallery shots={shots} name={name} shape={l.shape} />
       <div className="stack tight">
         <h1 dir="auto">{name}</h1>
         <div className="row"><span className="bigprice"><Price value={l.priceIls} /></span><StatusTag status={l.status} />{l.mine && <span className="pill">{m.yours}</span>}</div>

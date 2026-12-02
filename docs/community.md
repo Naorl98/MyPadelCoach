@@ -320,3 +320,14 @@ payment, holds no money and does not inspect rackets. It shows what the seller s
   rebuilds it with the same rows to allow the new target type). A reported listing is hidden from the
   reporter. There is still no moderation console: flags are read from D1 by the owner.
 - **Deletion.** Deleting a listing removes its photos from R2. Deleting an account removes its listings.
+
+### 360° view of a listing
+
+A listing with all five photos offers two views of the same photos: "תמונות מקור" (the original photos, the default) and "תצוגת 360°".
+
+- The 360° view is an approximate preview built in the buyer's browser from the five photos, when the buyer opens it. Nothing is processed or stored on the server, so publishing never waits for it and it does not depend on the video analysis service.
+- It reads the photos through the same listing photo route as the gallery, so the same rules apply: drafts are owner-only, deleted listings stop serving, blocks are respected. A replaced photo has a new address, and the preview is rebuilt from it.
+- Each photo is placed only on the surfaces that faced its camera. Anything nobody photographed (the underside of the head, the end of the handle) and any photo the viewer could not place is drawn hatched. Pixels are never repaired, filled in or invented.
+- It is labelled "הדמיה משוערת לפי תמונות המחבט", tells buyers to judge condition from the original photos, and opens the matching original from every quick view.
+- If the racket cannot be found in the front photo, a photo fails to load, or the device has no WebGL, the original photos are shown with a one-line explanation.
+- Assumptions: the thickness is a fixed typical value, not measured. "Right side" is the racket's right when its front faces you. Edge photos are taken to be the same way up as the front photo, and the top photo to be taken with the front face toward the photographer. A seller who shot them differently gets an edge shown the other way round; the original photos are unaffected.

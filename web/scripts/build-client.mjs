@@ -22,6 +22,8 @@ const opts = {
   bundle: true,
   external: ['/fonts/*'],
   format: 'esm',
+  splitting: true, // the 360° viewer is a separate file, fetched when a buyer opens it
+  chunkNames: 'chunk-[name]-[hash]',
   target: ['safari15', 'es2020'],
   jsx: 'automatic',
   minify: !watch,
