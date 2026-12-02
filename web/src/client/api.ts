@@ -140,6 +140,18 @@ export interface Game { id: string; court: { id: string; name: string; city: str
 export interface MsgPage { messages: Msg[]; games: Game[]; more: boolean; state: string; peerState: string | null; now: number }
 export interface GameIn { courtId: string; startsAt: string; capacity: number; note: string }
 
+/** A listing was changed on the server. Announced from here, not from the screen that asked: a save that lands
+ *  after the member has already moved on (to the listing page, the marketplace, "my listings") still refreshes
+ *  what they are looking at, so a screen never keeps showing the values from before the save. */
+export const LISTING_CHANGED = 'ra-listing-changed';
+const changed = (id: string) => <T,>(r: T): T => { dispatchEvent(new CustomEvent(LISTING_CHANGED, { detail: { id } })); return r; };
+/** Calls `f` whenever a listing changes (any listing when `id` is omitted). Returns the unsubscribe function. */
+export function onListingChanged(f: () => void, id?: string): () => void {
+  const h = (e: Event) => { if (!id || (e as CustomEvent<{ id: string }>).detail?.id === id) f(); };
+  addEventListener(LISTING_CHANGED, h);
+  return () => removeEventListener(LISTING_CHANGED, h);
+}
+
 export const api = {
   unread: () => request<{ unread: number; requests: number }>('GET', '/api/chat/unread'),
   chats: () => request<{ conversations: ConvItem[] }>('GET', '/api/chat'),
@@ -149,12 +161,12 @@ export const api = {
   marketMine: () => request<{ listings: Listing[] }>('GET', '/api/market/mine'),
   listing: (id: string) => request<{ listing: Listing }>('GET', `/api/market/${id}`),
   createListing: (b: ListingIn) => request<{ listing: Listing }>('POST', '/api/market', b),
-  patchListing: (id: string, b: ListingIn) => request<{ listing: Listing }>('PATCH', `/api/market/${id}`, b),
+  patchListing: (id: string, b: ListingIn) => request<{ listing: Listing }>('PATCH', `/api/market/${id}`, b).then(changed(id)),
   /** `image` is already downscaled on the device (see photo.ts). */
-  putListingPhoto: (id: string, angle: Angle, image: Blob) => request<{ angle: Angle; url: string }>('PUT', `/api/market/${id}/photos/${angle}`, undefined, image),
-  deleteListingPhoto: (id: string, angle: Angle) => request<{ ok: true }>('DELETE', `/api/market/${id}/photos/${angle}`),
-  listingAct: (id: string, act: 'publish' | 'sold' | 'unpublish') => request<{ status: Listing['status'] }>('POST', `/api/market/${id}/${act}`),
-  deleteListing: (id: string) => request<{ ok: true }>('DELETE', `/api/market/${id}`),
+  putListingPhoto: (id: string, angle: Angle, image: Blob) => request<{ angle: Angle; url: string }>('PUT', `/api/market/${id}/photos/${angle}`, undefined, image).then(changed(id)),
+  deleteListingPhoto: (id: string, angle: Angle) => request<{ ok: true }>('DELETE', `/api/market/${id}/photos/${angle}`).then(changed(id)),
+  listingAct: (id: string, act: 'publish' | 'sold' | 'unpublish') => request<{ status: Listing['status'] }>('POST', `/api/market/${id}/${act}`).then(changed(id)),
+  deleteListing: (id: string) => request<{ ok: true }>('DELETE', `/api/market/${id}`).then(changed(id)),
   chatGroup: (title: string, usernames: string[]) => request<{ id: string; skipped: string[] }>('POST', '/api/chat/groups', { title, usernames }),
   chatMessages: (id: string, q: string) => request<MsgPage>('GET', `/api/chat/${id}/messages${q}`),
   chatSend: (id: string, b: { body?: string; postId?: string }) => request<{ id: number }>('POST', `/api/chat/${id}/messages`, b),

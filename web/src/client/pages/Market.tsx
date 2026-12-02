@@ -1,7 +1,7 @@
 // Second-hand rackets: browse, one listing, and the seller's own list. The editor is in MarketEdit.tsx.
 import { FormEvent, useContext, useEffect, useRef, useState } from 'react';
 import { ANGLES, SHAPES } from '../../shared/rackets';
-import { api, ApiError, Listing, ReportReason, Shape } from '../api';
+import { api, ApiError, Listing, onListingChanged, ReportReason, Shape } from '../api';
 import { Avatar, ConfirmBox } from '../components/Avatar';
 import { Gallery } from '../components/Gallery';
 import { fill, I18n, useT } from '../i18n';
@@ -79,6 +79,7 @@ export function MarketHome() {
     } catch (e) { if (g === gen.current) setErr(errText(e, m.errors, t.errors)); } finally { if (g === gen.current) setBusy(false); }
   };
   useEffect(() => { setList(null); load(null); }, [term, shape]);
+  useEffect(() => onListingChanged(() => { load(null); }), [term, shape]);
   return (
     <>
       <div className="stack tight">
@@ -113,7 +114,7 @@ export function MarketMine() {
   const [list, setList] = useState<Listing[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = () => api.marketMine().then((r) => { setList(r.listings); setErr(null); }).catch((e) => setErr(errText(e, m.errors, t.errors)));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); return onListingChanged(() => { load(); }); }, []);
   const groups: [string, Listing[]][] = [
     [m.drafts, list?.filter((l) => l.status === 'draft') ?? []],
     [m.published, list?.filter((l) => l.status === 'published') ?? []],
@@ -237,8 +238,15 @@ export function ListingPage({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [missing, setMissing] = useState<{ fields: string[]; photos: string[] } | null>(null);
-  const load = () => api.listing(id).then((r) => { setL(r.listing); setGone(null); }).catch((e) => setGone(e instanceof ApiError && e.status === 404 ? m.notFound : errText(e, m.errors, t.errors)));
-  useEffect(() => { load(); }, [id]);
+  // the newest request wins: an answer that was asked for before a later change never overwrites a fresher one
+  const gen = useRef(0);
+  const leaving = useRef(false);
+  const load = () => {
+    const g = ++gen.current;
+    return api.listing(id).then((r) => { if (g === gen.current) { setL(r.listing); setGone(null); } })
+      .catch((e) => { if (g === gen.current && !leaving.current) setGone(e instanceof ApiError && e.status === 404 ? m.notFound : errText(e, m.errors, t.errors)); });
+  };
+  useEffect(() => { load(); return onListingChanged(() => { load(); }, id); }, [id]);
   if (gone) return <><p className="notice error" role="alert">{gone}</p><a className="btn start" href="#/market">{m.backToMarket}</a></>;
   if (!l) return <p className="muted" role="status">{t.loading}</p>;
   const name = listingName(x, l);
@@ -255,7 +263,8 @@ export function ListingPage({ id }: { id: string }) {
   };
   const remove = async () => {
     setBusy(true); setErr(null);
-    try { await api.deleteListing(id); go('/market/mine'); } catch (e) { setErr(errText(e, m.errors, t.errors)); setBusy(false); }
+    leaving.current = true;
+    try { await api.deleteListing(id); go('/market/mine'); } catch (e) { leaving.current = false; setErr(errText(e, m.errors, t.errors)); setBusy(false); }
   };
   const date = l.publishedAt ? new Date(l.publishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'he-IL', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
   return (
