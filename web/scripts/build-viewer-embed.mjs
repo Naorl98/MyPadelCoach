@@ -13,7 +13,7 @@ const v3 = readFileSync('src/client/styles.css', 'utf8').split('\n').filter((l) 
 const css = `
 :root { --navy: #06120D; --court: #B8F53B; --ink: #F2F7EE; --muted: #9DB0A3; --line: #24392E; --card: #12241B; color-scheme: dark; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; padding: 0; background: transparent; color: var(--ink); font: 16px/1.45 -apple-system, system-ui, 'Segoe UI', Roboto, 'Noto Sans Hebrew', Arial, sans-serif; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; background: #07130E; color: var(--ink); font: 16px/1.45 -apple-system, system-ui, 'Segoe UI', Roboto, 'Noto Sans Hebrew', Arial, sans-serif; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 body { overflow: hidden; }
 p { margin: 0; }
 .small { font-size: 0.86rem; } .muted { color: var(--muted); }

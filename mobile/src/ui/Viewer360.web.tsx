@@ -3,7 +3,7 @@ import { createElement, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Angle } from '../../../web/src/shared/rackets';
 import { VIEWER_HTML } from '../generated/viewerHtml';
-import { useViewerInit, type Viewer360Props } from './Viewer360';
+import { useViewerInit, type Viewer360Props } from './viewerInit';
 
 export default function Viewer360({ listing, width, onOpenPhoto, onUnavailable }: Viewer360Props) {
   const frame = useRef<HTMLIFrameElement>(null);

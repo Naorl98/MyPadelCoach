@@ -1,0 +1,72 @@
+// A game card for a conversation: where, when (Israel time), how many players. It coordinates who comes; it books nothing.
+import { useEffect, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import type { Court } from '../../../../../web/src/client/api';
+import { israelToUtc, utcToIsrael } from '../../../../../web/src/shared/time';
+import { api, errorText, useApp } from '../../../lib/app';
+import { Btn, C, Card, Chip, Field, Notice, Row, Screen, Small, Txt } from '../../../ui/kit';
+
+export default function GameForm() {
+  const p = useLocalSearchParams<{ conv: string; game?: string; courtId?: string; courtName?: string; at?: string; capacity?: string; note?: string }>();
+  const { t, x } = useApp();
+  const g = x.game;
+  const start = p.at ?? utcToIsrael(Date.now() + 26 * 3600_000).slice(0, 14) + '00';
+  const [court, setCourt] = useState<{ id: string; name: string } | null>(p.courtId ? { id: p.courtId, name: p.courtName ?? '' } : null);
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Court[]>([]);
+  const [date, setDate] = useState(start.slice(0, 10));
+  const [time, setTime] = useState(start.slice(11, 16));
+  const [capacity, setCapacity] = useState(Number(p.capacity) || 4);
+  const [note, setNote] = useState(p.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (court) return;
+    let live = true;
+    const id = setTimeout(() => { api.courts(q.trim()).then((r) => { if (live) setFound(r.courts.slice(0, 8)); }).catch(() => undefined); }, 250);
+    return () => { live = false; clearTimeout(id); };
+  }, [q, court]);
+
+  const startsAt = `${date.trim()}T${time.trim()}`;
+  const valid = !!court && israelToUtc(startsAt) !== null;
+  const save = async () => {
+    if (!court) return;
+    setBusy(true); setErr(null);
+    try {
+      const body = { courtId: court.id, startsAt, capacity, note: note.trim() };
+      if (p.game) await api.gameEdit(p.game, body); else await api.gameCreate(p.conv, body);
+      router.back();
+    } catch (e) { setErr(errorText(e, t, g.errors)); } finally { setBusy(false); }
+  };
+  return (
+    <Screen tabs title={p.game ? g.edit : g.create} footer={<Btn kind="primary" busy={busy} disabled={!valid} label={p.game ? g.save : g.publish} onPress={() => void save()} />}>
+      <Small>{g.purpose}</Small>
+      <Card>
+        {court ? (
+          <Row><Txt weight="700" style={{ flex: 1 }}>{court.name}</Txt><Btn small kind="ghost" icon="close" label={g.court} onPress={() => setCourt(null)} /></Row>
+        ) : (
+          <>
+            <Field label={g.court} value={q} onChangeText={setQ} autoCorrect={false} />
+            <View>{found.map((c) => (
+              <Pressable key={c.id} accessibilityRole="button" onPress={() => setCourt({ id: c.id, name: c.name })} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
+                <Txt>{c.name}{c.city ? `, ${c.city}` : ''}</Txt>
+              </Pressable>
+            ))}</View>
+          </>
+        )}
+      </Card>
+      <Card>
+        <Row>
+          <View style={{ flex: 3 }}><Field label={g.when} hint="YYYY-MM-DD" value={date} onChangeText={setDate} keyboardType="numbers-and-punctuation" autoCorrect={false} ltr maxLength={10} /></View>
+          <View style={{ flex: 2 }}><Field label={g.israelTime} hint="HH:MM" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" autoCorrect={false} ltr maxLength={5} /></View>
+        </Row>
+        <Txt weight="600">{g.players}</Txt>
+        <Row wrap>{[2, 4, 6, 8].map((n) => <Chip key={n} label={String(n)} on={capacity === n} onPress={() => setCapacity(n)} />)}</Row>
+        <Field label={`${g.note} (${g.optional})`} value={note} onChangeText={setNote} maxLength={200} multiline />
+      </Card>
+      {!!err && <Notice tone="error">{err}</Notice>}
+    </Screen>
+  );
+}
