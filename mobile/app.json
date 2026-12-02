@@ -39,8 +39,8 @@
       ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "resizeMode": "contain", "backgroundColor": "#0A1F16" }],
       ["expo-image-picker", {
         "photosPermission": "Víbora uses the photos you choose for your racket listing, your profile picture and the clips you upload.",
-        "cameraPermission": "Víbora uses the camera to photograph the racket you are selling and your profile picture.",
-        "microphonePermission": false
+        "cameraPermission": "Víbora uses the camera to photograph the racket you are selling, your profile picture, and to record a match video for analysis.",
+        "microphonePermission": "Víbora records sound together with a match video you film for analysis."
       }]
     ],
     "experiments": { "typedRoutes": false }

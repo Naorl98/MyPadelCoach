@@ -18,7 +18,7 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
       <Wordmark size={20} />
       <View style={{ flex: 1 }} />
       {actions}
-      <Pressable accessibilityRole="button" accessibilityLabel={n ? fill(x.shell.menuRequests, { name, n }) : fill(x.shell.menu, { name })} onPress={() => router.push('/me')} hitSlop={8}>
+      <Pressable accessibilityRole="button" accessibilityLabel={n ? fill(x.shell.menuRequests, { name, n }) : fill(x.shell.menu, { name })} onPress={() => router.push('/me')} hitSlop={8} testID="avatar">
         <Avatar url={who.avatarUrl} name={name} size={38} />
         {n > 0 && <View style={st.dot} />}
       </Pressable>

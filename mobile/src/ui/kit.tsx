@@ -23,7 +23,7 @@ export const TAB_H = 58;
 
 export const useDir = () => {
   const { rtl } = useApp();
-  const flip = rtl !== I18nManager.isRTL;
+  const flip = rtl !== !!I18nManager.isRTL; // react-native-web has no isRTL field
   return { rtl, row: (flip ? 'row-reverse' : 'row') as 'row' | 'row-reverse', align: (rtl ? 'right' : 'left') as 'right' | 'left', start: (flip ? 'flex-end' : 'flex-start') as 'flex-end' | 'flex-start', end: (flip ? 'flex-start' : 'flex-end') as 'flex-end' | 'flex-start' };
 };
 
