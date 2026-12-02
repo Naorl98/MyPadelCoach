@@ -10,6 +10,7 @@ import { deleteVideo, serveObject } from './api';
 import type { VideoRow } from './jobs';
 import type { Env } from './env';
 import { deletePost } from './feed';
+import { deleteListingsOf } from './market';
 import { HttpError, json, logSafe, now, readJson } from './lib';
 
 /**
@@ -225,6 +226,7 @@ export async function deleteAccount(env: Env, uid: string) {
   for (const v of (await env.DB.prepare('SELECT * FROM videos WHERE user_id = ? AND media_id IS NULL').bind(uid).all<VideoRow>()).results ?? []) await deleteVideo(env, v);
   for (const v of (await env.DB.prepare('SELECT * FROM videos WHERE user_id = ?').bind(uid).all<VideoRow>()).results ?? []) await deleteVideo(env, v);
   await env.MEDIA.delete(avatarKey(uid));
+  await deleteListingsOf(env, uid);
   // groups this member owned keep an owner
   const owned = (await env.DB.prepare(`SELECT conversation_id FROM conversation_members WHERE user_id = ? AND role = 'owner' AND state = 'active'`).bind(uid).all<{ conversation_id: string }>()).results ?? [];
   for (const o of owned) {

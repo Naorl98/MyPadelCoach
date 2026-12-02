@@ -3,6 +3,7 @@
 // A post never serves the private analysis media. The media service cuts the chosen segment into a
 // separate object (posts/<id>/clip.mp4), and only that object is reachable through the post. Every
 // playback request re-checks that the post is still published, so unpublishing cuts access at once.
+import { listingVisible } from './market';
 import { avatarUrl, canSeeSql } from './social';
 import { z } from 'zod';
 import type { Session } from './auth';
@@ -45,7 +46,7 @@ const NewComment = z.object({
   body: z.string().trim().min(1).max(500), parentId: z.string().regex(/^k_[a-z0-9]+$/).nullable().default(null),
   kind: z.enum(['comment', 'feedback']).default('comment'), atS: z.number().min(0).max(CLIP_MAX_S + 1).nullable().default(null),
 });
-const Flag = z.object({ targetType: z.enum(['post', 'comment']), targetId: z.string().max(40), reason: z.enum(['privacy', 'abuse', 'spam', 'other']), note: z.string().trim().max(300).optional() });
+const Flag = z.object({ targetType: z.enum(['post', 'comment', 'listing']), targetId: z.string().max(40), reason: z.enum(['privacy', 'abuse', 'spam', 'other']), note: z.string().trim().max(300).optional() });
 
 function checkRange(start: number, end: number) {
   const d = end - start;
@@ -241,7 +242,11 @@ export async function routeFeed(req: Request, env: Env, p: string, m: string, s:
     const b = Flag.safeParse(await readJson(req));
     if (!b.success) throw new HttpError(400, 'invalid_request');
     if (b.data.targetType === 'post') await visiblePost(env, b.data.targetId, uid);
-    else {
+    else if (b.data.targetType === 'listing') {
+      // only a listing the reporter can open, and not their own
+      const l = await listingVisible(env, b.data.targetId, uid);
+      if (!l || l.sellerId === uid) throw new HttpError(404, 'not_found');
+    } else {
       const c = await env.DB.prepare('SELECT post_id FROM comments WHERE id = ? AND deleted_at IS NULL').bind(b.data.targetId).first<{ post_id: string }>();
       if (!c) throw new HttpError(404, 'not_found');
       await visiblePost(env, c.post_id, uid);

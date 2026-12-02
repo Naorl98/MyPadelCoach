@@ -1,5 +1,6 @@
 // What a visitor sees until they hold a verified session: entry, sign-in, registration, the code screen, and
 // the path for older username-only accounts to add an e-mail address.
+import { Wordmark } from '../components/Nav';
 import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { api, Who } from '../api';
 import { fill, useT } from '../i18n';
@@ -19,7 +20,7 @@ function Frame({ children, back }: { children: ReactNode; back?: () => void }) {
             {t.back}
           </button>
         )}
-        <span className="brand"><span className="ball" aria-hidden />{t.appName}</span>
+        <span className="brand" aria-label={t.appName}><Wordmark /></span>
       </header>
       <main className="authbody">{children}</main>
     </div>

@@ -2,7 +2,7 @@
 
 const SIZE = 512;
 
-async function decode(file: Blob): Promise<{ src: CanvasImageSource; w: number; h: number; done: () => void }> {
+export async function decode(file: Blob): Promise<{ src: CanvasImageSource; w: number; h: number; done: () => void }> {
   if (typeof createImageBitmap === 'function') {
     try {
       const b = await createImageBitmap(file, { imageOrientation: 'from-image' });

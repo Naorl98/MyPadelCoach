@@ -12,19 +12,25 @@ import { Profile, UserList, UserPage } from './pages/Profile';
 import { AccountPage, BlockedPage, DeleteAccount, Goodbye, LegalPage, RequestsPage, SessionsPage, Settings, SupportPage } from './pages/Settings';
 import type { LegalDoc } from './api';
 import { applyLocale, detectLocale, DICTS, I18n, Locale } from './i18n';
-import { Nav, Tab, TABS } from './components/Nav';
+import { AvatarMenu, HomeLink, Nav, Tab, Wordmark } from './components/Nav';
+import { ListingPage, MarketHome, MarketMine } from './pages/Market';
+import { ListingEditor } from './pages/MarketEdit';
 import { Coach } from './pages/Coach';
 import { NewAnalysis } from './pages/NewAnalysis';
 import { VideoPage } from './pages/VideoPage';
 
 export function navigate(hash: string) { location.hash = hash; }
+/** Change the address in place, without a new history entry and without scrolling to the top (a draft that just got its id). */
+export function replaceRoute(hash: string) { history.replaceState(null, '', `#${hash}`); dispatchEvent(new Event('ra-route')); }
 
 function useRoute() {
   const [h, setH] = useState(location.hash);
   useEffect(() => {
     const f = () => { setH(location.hash); window.scrollTo(0, 0); };
+    const quiet = () => setH(location.hash);
     addEventListener('hashchange', f);
-    return () => removeEventListener('hashchange', f);
+    addEventListener('ra-route', quiet);
+    return () => { removeEventListener('hashchange', f); removeEventListener('ra-route', quiet); };
   }, []);
   return h.replace(/^#/, '').replace(/\?.*$/, '') || '/';
 }
@@ -32,11 +38,11 @@ function useRoute() {
 /** Which tab a route belongs to; inner pages keep their tab selected. */
 function tabOf(route: string): Tab | null {
   const seg = route.split('/')[1] ?? '';
-  if (seg === '' || seg === 'new' || seg === 'v' || seg === 'level' || seg === 'join') return 'coach';
-  if (seg === 'profile' || seg === 'account' || seg === 'u' || seg === 'settings') return 'profile';
-  if (seg === 'feed' || seg === 'p' || seg === 'post') return 'feed';
+  if (seg === '' || seg === 'feed' || seg === 'p' || seg === 'post') return 'feed';
+  if (seg === 'coach' || seg === 'new' || seg === 'v' || seg === 'level' || seg === 'join') return 'coach';
+  if (seg === 'market') return 'market';
   if (seg === 'chat') return 'chat';
-  return null;
+  return null; // profile, settings and other members' pages live behind the avatar menu
 }
 
 export function App() {
@@ -87,7 +93,10 @@ export function App() {
   const resetTok = one(/^\/account\/reset\/([\w-]+)$/), joinTok = one(/^\/join\/([\w-]+)$/), uname = one(/^\/u\/([^/]+)$/);
   const ulist = /^\/u\/([^/]+)\/(followers|following)$/.exec(route);
   const legalDoc = one(/^\/settings\/legal\/(terms|privacy|community|accessibility)$/) as LegalDoc | undefined;
-  const top = route === '/' || (TABS.length > 1 && ['/profile', '/feed', '/chat'].includes(route));
+  const listingId = one(/^\/market\/(l_[a-z0-9]+)$/), listingEdit = one(/^\/market\/(l_[a-z0-9]+)\/edit$/);
+  const top = ['/', '/feed', '/coach', '/market', '/chat'].includes(route);
+  // where "back" leads when there is no history to go back to: the home of the tab this page belongs to
+  const home = tab === 'coach' ? '/coach' : tab === 'market' ? '/market' : tab === 'chat' ? '/chat' : '/';
   let page;
   if (vm) page = <VideoPage key={vm[1]} id={vm[1]} />;
   else if (route === '/new') page = <NewAnalysis />;
@@ -103,7 +112,12 @@ export function App() {
   else if (legalDoc) page = <LegalPage key={legalDoc} doc={legalDoc} />;
   else if (ulist) page = <UserList key={route} username={decodeURIComponent(ulist[1])} kind={ulist[2] as 'followers' | 'following'} />;
   else if (route === '/level') page = <LevelPage />;
-  else if (route === '/feed') page = <Feed />;
+  else if (route === '/coach') page = <Coach />;
+  else if (route === '/market') page = <MarketHome />;
+  else if (route === '/market/mine') page = <MarketMine />;
+  // one editor for a new listing and an existing one, in the same place in the tree: a new draft keeps its form when it gets an id
+  else if (route === '/market/new' || listingEdit) page = <ListingEditor id={listingEdit} />;
+  else if (listingId) page = <ListingPage key={listingId} id={listingId} />;
   else if (route === '/post/new') page = <Compose />;
   else if (composeFrom) page = <Compose videoId={composeFrom[1]} initial={composeFrom[2] ? { start: Number(composeFrom[2]), end: Number(composeFrom[3]) } : undefined} />;
   else if (postId) page = <PostPage id={postId} />;
@@ -116,7 +130,7 @@ export function App() {
   else if (resetTok) page = <ResetPassword token={resetTok} />;
   else if (joinTok) page = <Join token={joinTok} />;
   else if (uname) page = <UserPage key={uname} username={decodeURIComponent(uname)} />;
-  else page = <Coach />;
+  else page = <Feed />;
   // Signed out, or the address is not verified yet: only the entry, sign-in, registration and code screens exist.
   // The address bar keeps the page that was asked for (for example a private invitation), so it opens after sign-in.
   if (goodbye) {
@@ -128,13 +142,15 @@ export function App() {
   }
   if (!me) {
     const signedOutPage = route === '/account/recover' ? <Recover /> : resetTok ? <ResetPassword token={resetTok} /> : null;
-    const onAuth = (w: Who) => { setWho(w); if (w.state === 'verified' && !joinTok) navigate('/'); };
+    // a link that was opened before signing in (an invitation, a post, a listing, a member) opens after it; anything else lands on the feed
+    const deep = !!joinTok || /^\/(p\/p_[a-z0-9]+|market\/l_[a-z0-9]+|u\/[^/]+)$/.test(route);
+    const onAuth = (w: Who) => { setWho(w); if (w.state === 'verified' && !deep) navigate('/'); };
     return (
       <I18n.Provider value={{ t, locale }}>
         {!who
           ? <div className="auth"><main className="authbody">{offline ? <><p className="notice error" role="alert">{t.errors.network}</p><button className="btn" onClick={() => reload()}>{t.retry}</button></> : <p className="muted">{t.loading}</p>}</main></div>
           : signedOutPage && who.state === 'none'
-            ? <div className="auth"><header className="authtop"><a className="backbtn" href="#/">{t.back}</a><span className="brand"><span className="ball" aria-hidden />{t.appName}</span></header><main className="authbody">{signedOutPage}</main></div>
+            ? <div className="auth"><header className="authtop"><a className="backbtn" href="#/">{t.back}</a><span className="brand" aria-label={t.appName}><Wordmark /></span></header><main className="authbody">{signedOutPage}</main></div>
             : <AuthFlow who={who as Exclude<Who, { state: 'verified' }>} invited={!!joinTok} onChange={onAuth} />}
       </I18n.Provider>
     );
@@ -142,14 +158,19 @@ export function App() {
   return (
     <I18n.Provider value={{ t, locale }}>
       <MeCtx.Provider value={{ me, reload }}>
-      <div className={`shell ${TABS.length > 1 ? 'has-tabs' : ''} ${keyboard ? 'kbd' : ''}`}>
+      <div className={`shell has-tabs ${keyboard ? 'kbd' : ''}`}>
+        {/* the avatar sits on the physical right and the wordmark on the physical left, in both languages */}
         <header className="topbar">
-          {top
-            ? <a className="brand" href="#/"><span className="ball" aria-hidden />{t.appName}</a>
-            : <button className="backbtn" onClick={() => (history.length > 1 ? history.back() : navigate('/'))}>
+          <AvatarMenu />
+          <span className="topmid">
+            {!top && (
+              <button className="backbtn" onClick={() => (history.length > 1 ? history.back() : navigate(home))}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
                 {t.back}
-              </button>}
+              </button>
+            )}
+          </span>
+          <HomeLink />
         </header>
         <main className="page">{page}</main>
         <Nav active={tab} unread={unread} />

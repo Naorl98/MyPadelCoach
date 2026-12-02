@@ -1,0 +1,2 @@
+Assistant and Karantina are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
+Assistant: Copyright The Assistant Project Authors. Karantina: Copyright The Karantina Project Authors.

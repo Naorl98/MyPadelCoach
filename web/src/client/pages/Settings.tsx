@@ -3,6 +3,7 @@
 import { FormEvent, ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError, FollowRequest, LegalDoc, SessionItem } from '../api';
 import { Avatar, ConfirmBox } from '../components/Avatar';
+import { Wordmark } from '../components/Nav';
 import { fill, I18n, Locale, setLocale, useT } from '../i18n';
 import { errText, useMe } from '../me';
 import { deviceLabel, reduceMotion, setReduceMotion } from '../prefs';
@@ -404,7 +405,7 @@ export function Goodbye({ onDone }: { onDone: () => void }) {
   useEffect(() => { head.current?.focus(); }, []);
   return (
     <div className="auth">
-      <header className="authtop"><span className="brand"><span className="ball" aria-hidden />{t.appName}</span></header>
+      <header className="authtop"><span className="brand" aria-label={t.appName}><Wordmark /></span></header>
       <main className="authbody">
         <h1 ref={head} tabIndex={-1}>{x.settings.deletedTitle}</h1>
         <p>{x.settings.deletedBody}</p>

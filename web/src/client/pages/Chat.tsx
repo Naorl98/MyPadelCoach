@@ -6,6 +6,7 @@ import { errText, useMe } from '../me';
 import { useX } from '../strings';
 import { IL_TZ, utcToIsrael } from '../../shared/time';
 import { AuthCard } from './Profile';
+import { listingName, Price } from './Market';
 
 const go = (hash: string) => { location.hash = hash; };
 type X = ReturnType<typeof useX>;
@@ -41,7 +42,7 @@ function lastLine(x: ReturnType<typeof useX>, c: ConvItem) {
   if (c.state === 'requested') return x.chat.requestFrom;
   if (c.state === 'invited') return fill(x.chat.inviteFrom, { name: c.inviter ?? '' });
   if (!c.last) return c.kind === 'group' && c.members ? fill(x.chat.membersN, { n: c.members }) : '';
-  const body = c.last.kind === 'text' ? c.last.body : c.last.kind === 'post' ? x.chat.lastPost : c.last.kind === 'game' ? x.chat.lastGame : x.chat.lastSystem;
+  const body = c.last.kind === 'text' ? c.last.body || x.market.chatListing : c.last.kind === 'post' ? x.chat.lastPost : c.last.kind === 'game' ? x.chat.lastGame : x.chat.lastSystem;
   return (c.last.mine && c.last.kind !== 'system' ? x.chat.you : '') + body;
 }
 
@@ -380,13 +381,21 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
           if (m.kind === 'system') return <li key={m.id} className="sys">{fill(x.chat.system[m.body] ?? '', { name: nameOf(x, m.author) })}</li>;
           const game = m.kind === 'game' && m.gameId ? games[m.gameId] : null;
           return (
-            <li key={m.id} className={`msg ${m.mine ? 'mine' : ''} ${m.kind !== 'text' ? 'wide' : ''}`}>
+            <li key={m.id} className={`msg ${m.mine ? 'mine' : ''} ${m.kind !== 'text' || m.listing ? 'wide' : ''}`}>
               {!m.mine && info.kind === 'group' && <span className="who" dir="auto">{nameOf(x, m.author)}</span>}
               {m.hidden ? <p className="muted">{x.chat.hidden}</p> : (
                 <>
                   {m.kind === 'post' && (m.post?.unavailable || !m.post
                     ? <p className="muted">{x.chat.postGone}</p>
                     : <a className="sharedpost" href={`#/p/${m.post.id}`}>{m.post.posterUrl && <img src={m.post.posterUrl} alt="" loading="lazy" />}<span><b>{x.chat.openPost}</b><small className="muted" dir="auto">{fill(x.chat.by, { name: m.post.author || x.social.deletedUser })}{m.post.caption ? `: ${m.post.caption}` : ''}</small></span></a>)}
+                  {m.listing && (m.listing.unavailable
+                    ? <p className="muted">{x.market.chatUnavailable}</p>
+                    : (
+                      <a className="sharedpost listingcard" href={`#/market/${m.listing.id}`} aria-label={`${x.market.chatOpen}: ${listingName(x, m.listing)}`}>
+                        {m.listing.photoUrl && <img src={m.listing.photoUrl} alt="" loading="lazy" />}
+                        <span><b dir="auto">{listingName(x, m.listing)}</b><Price value={m.listing.priceIls} />{m.listing.status === 'sold' && <small className="pill quiet">{x.market.sold}</small>}</span>
+                      </a>
+                    ))}
                   {game && <GameCard game={game} onChange={(g) => merge([g])} />}
                   {m.body && <p dir="auto">{m.body}</p>}
                 </>

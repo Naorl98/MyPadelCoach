@@ -13,7 +13,7 @@ function layout(o: { heading: string; lines: string[]; code?: string; button?: {
   return `<!doctype html><html lang="he" dir="rtl"><body style="margin:0;background:#f3f6fb;font-family:Arial,'Arial Hebrew',Helvetica,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6fb;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;overflow:hidden;text-align:right" dir="rtl">
-<tr><td style="background:#0b2545;padding:18px 24px;color:#ffffff;font-size:18px;font-weight:bold"><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#d7f23c;vertical-align:middle"></span>&nbsp; MyPadelCoach</td></tr>
+<tr><td style="background:#0b2545;padding:18px 24px;color:#ffffff;font-size:18px;font-weight:bold"><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:#d7f23c;vertical-align:middle"></span>&nbsp; RallyAlley</td></tr>
 <tr><td style="padding:24px">
 <h1 style="margin:0 0 14px;font-size:22px;color:#0b2545">${esc(o.heading)}</h1>
 ${o.lines.map(p).join('')}
@@ -26,21 +26,21 @@ ${o.button ? `<p style="margin:6px 0 20px;text-align:center"><a href="${esc(o.bu
 export interface Mail { subject: string; text: string; html: string }
 
 export const codeMail = (code: string, minutes: number): Mail => ({
-  subject: `${code} הוא קוד האימות שלך ב-MyPadelCoach`,
-  text: `קוד האימות שלך ב-MyPadelCoach: ${code}\n\nהקוד בתוקף ל-${minutes} דקות ומתאים לשימוש אחד.\nאם לא ביקשתם קוד, אפשר להתעלם מההודעה. אל תעבירו את הקוד לאף אחד.`,
-  html: layout({ heading: 'קוד האימות שלך', lines: ['הזינו את הקוד במסך האימות של MyPadelCoach כדי להשלים את הכניסה:'], code, footer: `הקוד בתוקף ל-${minutes} דקות ומתאים לשימוש אחד. אם לא ביקשתם קוד, אפשר להתעלם מההודעה. אל תעבירו את הקוד לאף אחד.` }),
+  subject: `${code} הוא קוד האימות שלך ב-RallyAlley`,
+  text: `קוד האימות שלך ב-RallyAlley: ${code}\n\nהקוד בתוקף ל-${minutes} דקות ומתאים לשימוש אחד.\nאם לא ביקשתם קוד, אפשר להתעלם מההודעה. אל תעבירו את הקוד לאף אחד.`,
+  html: layout({ heading: 'קוד האימות שלך', lines: ['הזינו את הקוד במסך האימות של RallyAlley כדי להשלים את הכניסה:'], code, footer: `הקוד בתוקף ל-${minutes} דקות ומתאים לשימוש אחד. אם לא ביקשתם קוד, אפשר להתעלם מההודעה. אל תעבירו את הקוד לאף אחד.` }),
 });
 
 export const alreadyRegisteredMail = (base: string): Mail => ({
-  subject: 'ניסיון הרשמה ל-MyPadelCoach עם הכתובת שלך',
-  text: `מישהו ניסה להירשם ל-MyPadelCoach עם הכתובת הזאת, אבל כבר יש לה חשבון.\n\nאם זה הייתם אתם, אפשר להתחבר: ${base}/\nשכחתם סיסמה? ${base}/#/account/recover\n\nאם זה לא הייתם אתם, אין צורך לעשות דבר.`,
-  html: layout({ heading: 'כבר יש לך חשבון', lines: ['מישהו ניסה להירשם ל-MyPadelCoach עם הכתובת הזאת, אבל כבר יש לה חשבון.', 'אם זה הייתם אתם, התחברו עם הסיסמה שלכם. אם שכחתם אותה, אפשר לאפס אותה ממסך ההתחברות.'], button: { label: 'כניסה ל-MyPadelCoach', url: `${base}/` }, footer: 'אם זה לא הייתם אתם, אין צורך לעשות דבר. החשבון שלכם לא השתנה.' }),
+  subject: 'ניסיון הרשמה ל-RallyAlley עם הכתובת שלך',
+  text: `מישהו ניסה להירשם ל-RallyAlley עם הכתובת הזאת, אבל כבר יש לה חשבון.\n\nאם זה הייתם אתם, אפשר להתחבר: ${base}/\nשכחתם סיסמה? ${base}/#/account/recover\n\nאם זה לא הייתם אתם, אין צורך לעשות דבר.`,
+  html: layout({ heading: 'כבר יש לך חשבון', lines: ['מישהו ניסה להירשם ל-RallyAlley עם הכתובת הזאת, אבל כבר יש לה חשבון.', 'אם זה הייתם אתם, התחברו עם הסיסמה שלכם. אם שכחתם אותה, אפשר לאפס אותה ממסך ההתחברות.'], button: { label: 'כניסה ל-RallyAlley', url: `${base}/` }, footer: 'אם זה לא הייתם אתם, אין צורך לעשות דבר. החשבון שלכם לא השתנה.' }),
 });
 
 export const resetMail = (url: string): Mail => ({
-  subject: 'איפוס הסיסמה ב-MyPadelCoach',
+  subject: 'איפוס הסיסמה ב-RallyAlley',
   text: `קישור לאיפוס הסיסמה (בתוקף לשעה, לשימוש אחד):\n${url}\n\nאם לא ביקשתם איפוס, אפשר להתעלם מההודעה.`,
-  html: layout({ heading: 'איפוס סיסמה', lines: ['ביקשתם לאפס את הסיסמה לחשבון MyPadelCoach.'], button: { label: 'בחירת סיסמה חדשה', url }, footer: 'הקישור בתוקף לשעה ומתאים לשימוש אחד. אם לא ביקשתם איפוס, אפשר להתעלם מההודעה.' }),
+  html: layout({ heading: 'איפוס סיסמה', lines: ['ביקשתם לאפס את הסיסמה לחשבון RallyAlley.'], button: { label: 'בחירת סיסמה חדשה', url }, footer: 'הקישור בתוקף לשעה ומתאים לשימוש אחד. אם לא ביקשתם איפוס, אפשר להתעלם מההודעה.' }),
 });
 
 /** Sends one message. Local: written to the outbox table instead of being sent. False when it could not be sent. */

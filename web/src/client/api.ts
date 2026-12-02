@@ -1,5 +1,8 @@
 import type { Identity, Report } from '../shared/coach/types';
 import type { CalibrationCheck, MarkedPoint } from '../shared/court';
+import type { Angle } from '../shared/rackets';
+
+export type { Angle };
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message?: string, public data?: unknown) {
@@ -115,7 +118,24 @@ export type LegalDoc = 'terms' | 'privacy' | 'community' | 'accessibility';
 export interface ConvItem { id: string; kind: 'direct' | 'group'; title: string; peer: ChatUser | null; state: 'active' | 'requested' | 'invited'; role: string; unread: number; inviter: string | null; members: number | null; last: { kind: string; body: string; mine: boolean } | null; at: number }
 export interface ConvInfo { id: string; kind: 'direct' | 'group'; title: string; state: 'active' | 'requested' | 'invited'; role: 'owner' | 'member'; inviter: string | null; peer: (ChatUser & { state: string; blocked: boolean }) | null; members: (ChatUser & { role: string; state: string; me: boolean })[]; membersCount: number }
 export interface SharedPost { id?: string; caption?: string; duration?: number | null; author?: string | null; posterUrl?: string; unavailable?: boolean }
-export interface Msg { id: number; kind: 'text' | 'post' | 'game' | 'system'; body: string; hidden: boolean; at: number; mine: boolean; author: ChatUser; post?: SharedPost; gameId?: string }
+/** A racket listing linked from a chat message, as this reader may see it now. */
+export type ListingCard = { id: string; brand: string; model: string; priceIls: number | null; status: 'draft' | 'published' | 'sold'; photoUrl: string | null; unavailable?: undefined } | { unavailable: true };
+export interface Msg { id: number; kind: 'text' | 'post' | 'game' | 'system'; body: string; hidden: boolean; at: number; mine: boolean; author: ChatUser; post?: SharedPost; listing?: ListingCard; gameId?: string }
+export type Shape = 'round' | 'teardrop' | 'diamond' | 'unknown';
+export type Condition = 'new' | 'like_new' | 'good' | 'fair' | 'worn';
+export interface Listing {
+  id: string; mine: boolean; status: 'draft' | 'published' | 'sold';
+  brand: string; model: string; shape: Shape | null; priceIls: number | null; description: string;
+  condition: Condition | null; damage: 'none_known' | 'has' | null; damageNote: string;
+  matchesKind: 'exact' | 'approx' | 'unknown' | null; matchesN: number | null;
+  seller: { username: string; name: string; avatarUrl: string | null };
+  /** same-origin URLs usable in <img src>; null when the angle is missing */
+  photos: Record<Angle, string | null>;
+  /** `missingFields` is only filled for the owner */
+  missingPhotos: Angle[]; missingFields: string[];
+  createdAt: number; publishedAt: number | null; soldAt: number | null;
+}
+export type ListingIn = Partial<Pick<Listing, 'brand' | 'model' | 'shape' | 'priceIls' | 'description' | 'condition' | 'damage' | 'damageNote' | 'matchesKind' | 'matchesN'>>;
 export interface Game { id: string; court: { id: string; name: string; city: string | null }; startsAt: number; capacity: number; note: string; status: 'open' | 'cancelled'; organizer: ChatUser; isOrganizer: boolean; players: ChatUser[]; joined: boolean; left: number; updatedAt: number }
 export interface MsgPage { messages: Msg[]; games: Game[]; more: boolean; state: string; peerState: string | null; now: number }
 export interface GameIn { courtId: string; startsAt: string; capacity: number; note: string }
@@ -124,7 +144,17 @@ export const api = {
   unread: () => request<{ unread: number; requests: number }>('GET', '/api/chat/unread'),
   chats: () => request<{ conversations: ConvItem[] }>('GET', '/api/chat'),
   chat: (id: string) => request<ConvInfo>('GET', `/api/chat/${id}`),
-  chatDirect: (username: string, body?: string, postId?: string) => request<{ id: string }>('POST', '/api/chat/direct', { username, body, postId }),
+  chatDirect: (username: string, body?: string, postId?: string, listingId?: string) => request<{ id: string }>('POST', '/api/chat/direct', { username, body, postId, listingId }),
+  market: (cursor: string | null, q: string, shape: Shape | '') => request<{ listings: Listing[]; next: string | null }>('GET', `/api/market?${new URLSearchParams({ ...(cursor ? { cursor } : {}), ...(q ? { q } : {}), ...(shape ? { shape } : {}) })}`),
+  marketMine: () => request<{ listings: Listing[] }>('GET', '/api/market/mine'),
+  listing: (id: string) => request<{ listing: Listing }>('GET', `/api/market/${id}`),
+  createListing: (b: ListingIn) => request<{ listing: Listing }>('POST', '/api/market', b),
+  patchListing: (id: string, b: ListingIn) => request<{ listing: Listing }>('PATCH', `/api/market/${id}`, b),
+  /** `image` is already downscaled on the device (see photo.ts). */
+  putListingPhoto: (id: string, angle: Angle, image: Blob) => request<{ angle: Angle; url: string }>('PUT', `/api/market/${id}/photos/${angle}`, undefined, image),
+  deleteListingPhoto: (id: string, angle: Angle) => request<{ ok: true }>('DELETE', `/api/market/${id}/photos/${angle}`),
+  listingAct: (id: string, act: 'publish' | 'sold' | 'unpublish') => request<{ status: Listing['status'] }>('POST', `/api/market/${id}/${act}`),
+  deleteListing: (id: string) => request<{ ok: true }>('DELETE', `/api/market/${id}`),
   chatGroup: (title: string, usernames: string[]) => request<{ id: string; skipped: string[] }>('POST', '/api/chat/groups', { title, usernames }),
   chatMessages: (id: string, q: string) => request<MsgPage>('GET', `/api/chat/${id}/messages${q}`),
   chatSend: (id: string, b: { body?: string; postId?: string }) => request<{ id: number }>('POST', `/api/chat/${id}/messages`, b),
@@ -175,7 +205,7 @@ export const api = {
   comments: (id: string, after: number) => request<{ comments: Comment[]; next: number | null }>('GET', `/api/posts/${id}/comments?after=${after}`),
   addComment: (id: string, b: { body: string; parentId: string | null; kind: 'comment' | 'feedback'; atS: number | null }) => request<{ id: string }>('POST', `/api/posts/${id}/comments`, b),
   deleteComment: (id: string) => request<{ ok: true }>('DELETE', `/api/comments/${id}`),
-  flag: (targetType: 'post' | 'comment', targetId: string, reason: string) => request<{ ok: true }>('POST', '/api/flags', { targetType, targetId, reason }),
+  flag: (targetType: 'post' | 'comment' | 'listing', targetId: string, reason: string, note?: string) => request<{ ok: true }>('POST', '/api/flags', { targetType, targetId, reason, note: note || undefined }),
   who: () => request<Who>('GET', '/api/me'),
   register: (b: { email: string; password: string; fullName: string; age: number; gender: string; hand: string }) => request<Who>('POST', '/api/auth/register', b),
   login: (b: { email: string; password: string; claim: boolean }) => request<Who & { claimed: number }>('POST', '/api/auth/login', b),

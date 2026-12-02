@@ -6,9 +6,10 @@ import { P3 } from './strings.p3';
 import { P4 } from './strings.p4';
 import { P5 } from './strings.p5';
 import { P6 } from './strings.p6';
+import { P7 } from './strings.p7';
 
 const he = {
-  tabs: { coach: 'המאמן שלי', profile: 'הפרופיל שלי', feed: 'פיד', chat: 'צ׳אט' },
+  tabs: { feed: 'פיד', coach: 'המאמן שלי', upload: 'העלאה', market: 'יד שנייה', chat: 'צ׳אט' },
   navLabel: 'ניווט ראשי',
   unread: '{n} הודעות שלא נקראו',
   coach: {
@@ -48,7 +49,7 @@ const he = {
 };
 
 const en: typeof he = {
-  tabs: { coach: 'My Coach', profile: 'My Profile', feed: 'Feed', chat: 'Chat' },
+  tabs: { feed: 'Feed', coach: 'My coach', upload: 'Upload', market: 'Second hand', chat: 'Chat' },
   navLabel: 'Main navigation',
   unread: '{n} unread messages',
   coach: {
@@ -87,6 +88,6 @@ const en: typeof he = {
   },
 };
 
-const X = { he: { ...he, ...P2.he, ...P3.he, ...P4.he, ...P5.he, ...P6.he }, en: { ...en, ...P2.en, ...P3.en, ...P4.en, ...P5.en, ...P6.en } };
+const X = { he: { ...he, ...P2.he, ...P3.he, ...P4.he, ...P5.he, ...P6.he, ...P7.he }, en: { ...en, ...P2.en, ...P3.en, ...P4.en, ...P5.en, ...P6.en, ...P7.en } };
 export type XStrings = typeof X.he;
 export const useX = () => X[useContext(I18n).locale];

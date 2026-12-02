@@ -153,7 +153,7 @@ export function PostPage({ id }: { id: string }) {
   );
   const findings = post.findings.length > 0 && (
     <section className="card stack tight ai" aria-labelledby="aif">
-      <h2 id="aif"><span className="pill ai">AI</span> {x.post.aiFindings}</h2>
+      <h2 id="aif"><span className="pill ai">{x.aiCoach}</span> {x.post.aiFindings}</h2>
       <p className="muted small">{x.post.aiNote}</p>
       <ul className="clist">
         {post.findings.map((f, i) => (

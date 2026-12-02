@@ -544,7 +544,7 @@ test('registration: required details, a mailed code, wrong, expired and replaced
   assert.ok(!('id' in reg.data) && !JSON.stringify(reg.data).includes(PW));
   const [mail] = await mailsTo(email);
   const code1 = (await lastCode(email))!;
-  assert.match(mail.subject, /MyPadelCoach/);
+  assert.match(mail.subject, /RallyAlley/);
   assert.ok(mail.subject.includes(code1) && /[֐-׿]/.test(mail.subject), 'a Hebrew, branded mail carrying the code');
   assert.equal((await c.ok('GET', '/api/me')).state, 'unverified', 'registering alone grants nothing');
 
@@ -1594,4 +1594,137 @@ test('social: deleting an account removes the profile, posts and media, and keep
   assert.equal((await again.ok('POST', '/api/auth/register', details(uname('Back'), email))).state, 'unverified');
   // bystanders keep everything
   assert.ok(await inFeed(third, friendPost));
+});
+
+// ---- second-hand rackets ---------------------------------------------------------------------------------
+const jpeg = (n = 400) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(n)]);
+const RACKET = { brand: 'Bullpadel', model: 'Vertex 04', shape: 'diamond', priceIls: 650, description: 'מחבט שמור, שיחקתי איתו עונה אחת.', condition: 'good', damage: 'none_known', damageNote: '', matchesKind: 'approx', matchesN: 40 };
+const ANGLE_LIST = ['front', 'back', 'right', 'left', 'top'];
+
+test('market: five angles are required to publish; drafts and their photos are private; only the seller edits', async () => {
+  const { c: seller, username: sellerName } = await account('Seller', 'אבי');
+  const { c: buyer, username: buyerName } = await account('Buyer', 'ליה');
+  const { c: other } = await account('Watcher');
+  const anon = new Client();
+  assert.equal((await anon.req('GET', '/api/market')).status, 401, 'the marketplace is for signed-in members');
+
+  // a draft can be saved half empty, and says what is missing
+  const d0 = (await seller.ok('POST', '/api/market', { brand: 'Bullpadel' })).listing;
+  const id = d0.id as string;
+  assert.deepEqual([d0.status, d0.mine, d0.missingPhotos.length], ['draft', true, 5]);
+  assert.ok(d0.missingFields.includes('model') && d0.missingFields.includes('damage') && d0.missingFields.includes('matchesKind'));
+  assert.equal((await seller.req('POST', '/api/market', { priceIls: -5 })).data.error, 'invalid_listing');
+  assert.equal((await seller.req('POST', '/api/market', { shape: 'square' })).data.error, 'invalid_listing');
+
+  // publishing is refused until every field and all five angles are there, and the answer names what is missing
+  let pub = await seller.req('POST', `/api/market/${id}/publish`);
+  assert.deepEqual([pub.status, pub.data.error, pub.data.missingPhotos], [400, 'photos_missing', ANGLE_LIST]);
+  await seller.ok('PATCH', `/api/market/${id}`, { ...RACKET, damage: 'has', damageNote: '' });
+  for (const a of ANGLE_LIST.slice(0, 4)) await seller.ok('PUT', `/api/market/${id}/photos/${a}`, undefined, jpeg());
+  pub = await seller.req('POST', `/api/market/${id}/publish`);
+  assert.deepEqual([pub.status, pub.data.error, pub.data.missingPhotos, pub.data.missingFields], [400, 'photos_missing', ['top'], ['damageNote']], 'four angles are not five; stated damage needs its description');
+  assert.equal((await seller.req('PUT', `/api/market/${id}/photos/bottom`, undefined, jpeg())).status, 404, 'only the five named angles exist');
+  assert.equal((await seller.req('PUT', `/api/market/${id}/photos/top`, undefined, Buffer.from('<svg onload=alert(1)>'))).data.error, 'unsupported_type');
+  assert.equal((await seller.req('PUT', `/api/market/${id}/photos/top`, undefined, jpeg(3 * 1024 * 1024 + 10))).data.error, 'photo_too_large');
+  assert.equal((await seller.ok('GET', `/api/market/${id}`)).listing.missingPhotos.join(), 'top');
+
+  // while it is a draft nobody else can see it, its photos, or change it
+  const draftPhoto = (await seller.ok('GET', `/api/market/${id}`)).listing.photos.front as string;
+  const photoAs = async (c: Client, path = draftPhoto) => (await fetch(BASE + path, { headers: c.cookie ? { cookie: c.cookie } : {} })).status;
+  assert.equal(await photoAs(seller), 200);
+  assert.equal(await photoAs(buyer), 404, 'a draft photo is private');
+  assert.equal(await photoAs(anon), 401);
+  assert.equal((await buyer.req('GET', `/api/market/${id}`)).status, 404);
+  assert.ok(!(await buyer.ok('GET', '/api/market')).listings.some((l: any) => l.id === id));
+  assert.equal((await buyer.req('POST', '/api/chat/direct', { username: sellerName, listingId: id })).data.error, 'listing_not_found');
+  for (const [m, p, b] of [['PATCH', '', { priceIls: 1 }], ['POST', '/publish', undefined], ['POST', '/sold', undefined], ['POST', '/unpublish', undefined], ['DELETE', '', undefined], ['DELETE', '/photos/front', undefined]] as const)
+    assert.equal((await buyer.req(m, `/api/market/${id}${p}`, b)).status, 404, `${m} ${p || '/'} by somebody else`);
+  assert.equal((await buyer.req('PUT', `/api/market/${id}/photos/front`, undefined, jpeg())).status, 404);
+
+  // "no known damage" has to be said; an unknown match count needs no number
+  await seller.ok('PATCH', `/api/market/${id}`, { damage: null });
+  await seller.ok('PUT', `/api/market/${id}/photos/top`, undefined, jpeg());
+  pub = await seller.req('POST', `/api/market/${id}/publish`);
+  assert.deepEqual([pub.data.error, pub.data.missingFields, pub.data.missingPhotos], ['incomplete', ['damage'], []]);
+  await seller.ok('PATCH', `/api/market/${id}`, { damage: 'none_known', matchesKind: 'exact', matchesN: null });
+  assert.deepEqual((await seller.req('POST', `/api/market/${id}/publish`)).data.missingFields, ['matchesN']);
+  await seller.ok('PATCH', `/api/market/${id}`, { matchesKind: 'unknown' });
+  assert.equal((await seller.ok('POST', `/api/market/${id}/publish`)).status, 'published');
+
+  // the buyer finds it, sees five photos and the facts, and nothing only the seller should get
+  const found = (await buyer.ok('GET', '/api/market?q=vertex')).listings.find((l: any) => l.id === id);
+  assert.ok(found, 'search by model');
+  assert.ok(!(await buyer.ok('GET', '/api/market?shape=round')).listings.some((l: any) => l.id === id));
+  assert.deepEqual([found.mine, found.status, found.priceIls, found.condition, found.damage, found.matchesKind, found.matchesN, found.seller.name], [false, 'published', 650, 'good', 'none_known', 'unknown', null, 'אבי']);
+  assert.deepEqual(found.missingFields, []);
+  assert.ok(!JSON.stringify(found).includes('u_'), 'no user ids');
+  const full = (await buyer.ok('GET', `/api/market/${id}`)).listing;
+  for (const a of ANGLE_LIST) { const r = await fetch(BASE + full.photos[a], { headers: { cookie: buyer.cookie } }); assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'image/jpeg'], a); }
+  assert.equal(await photoAs(anon, full.photos.front), 401, 'photos need a session even when published');
+
+  // contact through chat: a message request that carries the listing
+  const conv = (await buyer.ok('POST', '/api/chat/direct', { username: sellerName, listingId: id, body: 'עדיין זמין?' })).id;
+  const req = (await seller.ok('GET', '/api/chat')).conversations.find((c: any) => c.id === conv);
+  assert.equal(req.state, 'requested', 'first contact is a request, as for any message');
+  const msg = (await seller.ok('GET', `/api/chat/${conv}/messages`)).messages.at(-1);
+  assert.deepEqual([msg.kind, msg.body, msg.listing.id, msg.listing.model, msg.listing.priceIls, msg.listing.status], ['text', 'עדיין זמין?', id, 'Vertex 04', 650, 'published']);
+  await buyer.ok('POST', '/api/chat/direct', { username: sellerName, body: 'אפשר לראות אותו מחר?' });
+  await buyer.ok('POST', '/api/chat/direct', { username: sellerName, body: 'אני מתל אביב' });
+  assert.equal((await buyer.req('POST', '/api/chat/direct', { username: sellerName, listingId: id })).data.error, 'request_pending', 'the three-message limit before acceptance still applies');
+  await seller.ok('POST', `/api/chat/${conv}/accept`);
+  await seller.ok('POST', `/api/chat/${conv}/messages`, { body: 'כן, זמין' });
+
+  // the seller edits; a published listing cannot be edited into an incomplete one or lose a photo
+  assert.equal((await seller.ok('PATCH', `/api/market/${id}`, { priceIls: 600 })).listing.priceIls, 600);
+  const bad = await seller.req('PATCH', `/api/market/${id}`, { description: 'קצר' });
+  assert.deepEqual([bad.status, bad.data.error, bad.data.missingFields], [400, 'incomplete', ['description']]);
+  assert.equal((await seller.req('DELETE', `/api/market/${id}/photos/left`)).data.error, 'photo_required');
+  const before = full.photos.left as string;
+  const after = (await seller.ok('PUT', `/api/market/${id}/photos/left`, undefined, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), randomBytes(200)]))).url as string;
+  assert.notEqual(after, before, 'a replaced angle gets a new address');
+  assert.equal((await fetch(BASE + after, { headers: { cookie: buyer.cookie } })).headers.get('content-type'), 'image/png');
+
+  // sold: still listed, marked; the chat card follows
+  assert.equal((await seller.ok('POST', `/api/market/${id}/sold`)).status, 'sold');
+  assert.equal((await buyer.ok('GET', '/api/market')).listings.find((l: any) => l.id === id).status, 'sold');
+  assert.equal((await buyer.ok('GET', `/api/chat/${conv}/messages`)).messages.find((x: any) => x.listing).listing.status, 'sold');
+  assert.ok((await buyer.ok('GET', `/api/market/${id}`)).listing.soldAt);
+
+  // reporting hides it for the reporter; the seller cannot report their own
+  assert.equal((await seller.req('POST', '/api/flags', { targetType: 'listing', targetId: id, reason: 'spam' })).status, 404);
+  await other.ok('POST', '/api/flags', { targetType: 'listing', targetId: id, reason: 'spam' });
+  assert.ok(!(await other.ok('GET', '/api/market')).listings.some((l: any) => l.id === id));
+  assert.ok((await buyer.ok('GET', '/api/market')).listings.some((l: any) => l.id === id));
+
+  // blocking: the listing, its photos and the chat card disappear, and contact is refused
+  await seller.ok('POST', `/api/market/${id}/publish`);
+  await seller.ok('POST', '/api/blocks', { username: buyerName });
+  assert.equal((await buyer.req('GET', `/api/market/${id}`)).status, 404);
+  assert.equal(await photoAs(buyer, full.photos.front), 404);
+  assert.ok(!(await buyer.ok('GET', '/api/market')).listings.some((l: any) => l.id === id));
+  assert.deepEqual((await buyer.ok('GET', `/api/chat/${conv}/messages`)).messages.find((x: any) => x.listing).listing, { unavailable: true });
+  assert.equal((await buyer.req('POST', '/api/chat/direct', { username: sellerName, listingId: id })).data.error, 'cannot_message');
+  await seller.ok('DELETE', `/api/blocks/${buyerName}`);
+
+  // back to a draft hides it again; deleting removes the photos
+  await seller.ok('POST', `/api/market/${id}/unpublish`);
+  assert.equal((await buyer.req('GET', `/api/market/${id}`)).status, 404);
+  assert.equal(await photoAs(buyer, full.photos.front), 404);
+  assert.deepEqual((await seller.ok('GET', '/api/market/mine')).listings.map((l: any) => [l.id, l.status]), [[id, 'draft']]);
+  await seller.ok('DELETE', `/api/market/${id}`);
+  assert.equal(await photoAs(seller, full.photos.front), 404);
+  assert.deepEqual((await seller.ok('GET', '/api/market/mine')).listings, []);
+});
+
+test('market: deleting an account removes its listings and photos', async () => {
+  const { c: seller, username } = await account('Quit');
+  const { c: buyer } = await account('Stay');
+  const id = (await seller.ok('POST', '/api/market', RACKET)).listing.id;
+  for (const a of ANGLE_LIST) await seller.ok('PUT', `/api/market/${id}/photos/${a}`, undefined, jpeg());
+  await seller.ok('POST', `/api/market/${id}/publish`);
+  const photo = (await buyer.ok('GET', `/api/market/${id}`)).listing.photos.top;
+  await seller.ok('POST', '/api/account/delete', { password: PW, confirmUsername: username });
+  assert.equal((await buyer.req('GET', `/api/market/${id}`)).status, 404);
+  assert.equal((await fetch(BASE + photo, { headers: { cookie: buyer.cookie } })).status, 404);
+  assert.ok(!(await buyer.ok('GET', '/api/market')).listings.some((l: any) => l.id === id));
 });

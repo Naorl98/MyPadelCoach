@@ -49,10 +49,10 @@ export function VideoPage({ id }: { id: string }) {
   };
   const remove = async () => {
     if (!confirm(t.deleteConfirm)) return;
-    try { await api.remove(id); navigate('/'); } catch { setErr(t.errors.generic); }
+    try { await api.remove(id); navigate('/coach'); } catch { setErr(t.errors.generic); }
   };
 
-  if (!d) return err ? <p className="notice error" role="alert">{err} <a className="link" href="#/">{t.back}</a></p> : <p className="muted">{t.loading}</p>;
+  if (!d) return err ? <p className="notice error" role="alert">{err} <a className="link" href="#/coach">{t.back}</a></p> : <p className="muted">{t.loading}</p>;
   const { video: v, job } = d;
   const stage = job?.status === 'queued' || job?.status === 'dispatched' ? 'queued' : job?.stage ?? 'queued';
   const footer = (

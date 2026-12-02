@@ -1,3 +1,4 @@
+import { routeMarket } from './market';
 import { routeSocial } from './social';
 import { z } from 'zod';
 import { assertSameOrigin, getSession } from './auth';
@@ -58,7 +59,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   if (!found.verified) throw new HttpError(403, 'email_unverified');
   const session = found;
   const withCookie = (r: Response) => r;
-  const handled = (await routeAccount(req, env, p, m, session, url)) ?? (await routeSocial(req, env, p, m, session)) ?? (await routeShares(req, env, p, m, session)) ?? (await routeFeed(req, env, p, m, session, url)) ?? (await routeChat(req, env, p, m, session, url));
+  const handled = (await routeAccount(req, env, p, m, session, url)) ?? (await routeSocial(req, env, p, m, session)) ?? (await routeMarket(req, env, p, m, session, url)) ?? (await routeShares(req, env, p, m, session)) ?? (await routeFeed(req, env, p, m, session, url)) ?? (await routeChat(req, env, p, m, session, url));
   if (handled) return withCookie(handled);
 
   if (p === '/api/videos' && m === 'GET') {

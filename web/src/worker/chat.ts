@@ -8,6 +8,7 @@ import type { Env } from './env';
 import { HttpError, json, logSafe, newId, now, readJson, signPath } from './lib';
 import { israelToUtc } from '../shared/time';
 import { canSeeSql, dropFollowsBetween } from './social';
+import { listingCards, listingVisible } from './market';
 
 const PAGE = 30;
 const MAX_GROUP = 30;
@@ -163,7 +164,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
 
   // ---- starting conversations --------------------------------------------------------------------
   if (p === '/api/chat/direct' && m === 'POST') {
-    const b = z.object({ username: z.string().min(3).max(24), body: Body.optional(), postId: z.string().regex(/^p_[a-z0-9]+$/).optional() }).safeParse(await readJson(req));
+    const b = z.object({ username: z.string().min(3).max(24), body: Body.optional(), postId: z.string().regex(/^p_[a-z0-9]+$/).optional(), listingId: z.string().regex(/^l_[a-z0-9]+$/).optional() }).safeParse(await readJson(req));
     if (!b.success) throw new HttpError(400, 'invalid_request');
     const target = await userByName(env, b.data.username);
     if (!target) throw new HttpError(404, 'user_not_found');
@@ -192,10 +193,14 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     const mine = await membership(env, conv.id, uid, ['active', 'requested', 'declined']);
     // answering someone who wrote first accepts their request
     if (mine.state !== 'active') await env.DB.prepare(`UPDATE conversation_members SET state = 'active', updated_at = ? WHERE conversation_id = ? AND user_id = ?`).bind(t, conv.id, uid).run();
-    if (b.data.body || b.data.postId) {
+    if (b.data.body || b.data.postId || b.data.listingId) {
       await assertCanSendDirect(env, conv.id, uid);
       await throttleMessages(env, uid);
-      if (b.data.postId) {
+      if (b.data.listingId) {
+        // "contact the seller": an ordinary message that carries the listing, under the same request and block rules
+        if (!(await listingVisible(env, b.data.listingId, uid))) throw new HttpError(404, 'listing_not_found');
+        await insertMessage(env, conv.id, uid, 'text', b.data.body ?? '', b.data.listingId);
+      } else if (b.data.postId) {
         if (!(await canShare(env, b.data.postId, uid))) throw new HttpError(404, 'post_not_found');
         await insertMessage(env, conv.id, uid, 'post', b.data.body ?? '', b.data.postId);
       } else await insertMessage(env, conv.id, uid, 'text', b.data.body!);
@@ -367,6 +372,8 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     const page = (after ? rows : rows.slice(0, PAGE).reverse());
     const blocked = new Set(((await env.DB.prepare('SELECT blocked_id FROM blocks WHERE blocker_id = ?').bind(uid).all<{ blocked_id: string }>()).results ?? []).map((b) => b.blocked_id));
     const posts = await sharedPosts(env, uid, [...new Set(page.filter((x) => x.kind === 'post' && x.ref_id).map((x) => x.ref_id as string))]);
+    // every reader's own right to see a linked listing is checked when they load the messages
+    const listings = await listingCards(env, uid, [...new Set(page.filter((x) => x.kind === 'text' && x.ref_id?.startsWith('l_')).map((x) => x.ref_id as string))]);
     const gsince = url.searchParams.get('gsince');
     const gameIds = [...new Set(page.filter((x) => x.kind === 'game' && x.ref_id).map((x) => x.ref_id as string))];
     const games = gsince !== null
@@ -378,7 +385,8 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
         const hidden = blocked.has(x.user_id) || !!x.deleted_at;
         return {
           id: x.id, kind: x.kind, body: hidden ? '' : x.body, hidden, at: x.created_at, mine: x.user_id === uid, author: { username: x.username, name: x.name },
-          post: x.kind === 'post' && !hidden ? posts[x.ref_id] ?? { unavailable: true } : undefined, gameId: x.kind === 'game' || (x.kind === 'system' && x.ref_id) ? x.ref_id : undefined,
+          post: x.kind === 'post' && !hidden ? posts[x.ref_id] ?? { unavailable: true } : undefined,
+          listing: x.kind === 'text' && x.ref_id?.startsWith('l_') && !hidden ? listings[x.ref_id] ?? { unavailable: true } : undefined, gameId: x.kind === 'game' || (x.kind === 'system' && x.ref_id) ? x.ref_id : undefined,
         };
       }),
       games, more, state: me.state, peerState: peer?.state ?? null, now: t,
@@ -387,12 +395,15 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
 
   if (sub === '/messages' && m === 'POST') {
     const me = await membership(env, convId, uid);
-    const b = z.object({ body: Body.optional(), postId: z.string().regex(/^p_[a-z0-9]+$/).optional() }).safeParse(await readJson(req));
-    if (!b.success || (!b.data.body && !b.data.postId)) throw new HttpError(400, 'invalid_message');
+    const b = z.object({ body: Body.optional(), postId: z.string().regex(/^p_[a-z0-9]+$/).optional(), listingId: z.string().regex(/^l_[a-z0-9]+$/).optional() }).safeParse(await readJson(req));
+    if (!b.success || (!b.data.body && !b.data.postId && !b.data.listingId)) throw new HttpError(400, 'invalid_message');
     if (me.kind === 'direct') await assertCanSendDirect(env, convId, uid);
     await throttleMessages(env, uid);
     let id: number;
-    if (b.data.postId) {
+    if (b.data.listingId) {
+      if (!(await listingVisible(env, b.data.listingId, uid))) throw new HttpError(404, 'listing_not_found');
+      id = await insertMessage(env, convId, uid, 'text', b.data.body ?? '', b.data.listingId);
+    } else if (b.data.postId) {
       // sharing needs the right to see the post; every reader's own right is checked again when they load it
       if (!(await canShare(env, b.data.postId, uid))) throw new HttpError(404, 'post_not_found');
       id = await insertMessage(env, convId, uid, 'post', b.data.body ?? '', b.data.postId);

@@ -294,3 +294,29 @@ Not deployed. Migration `0007_social.sql` is additive: every existing profile st
   analyses (with partners' copies) and the avatar from R2, then the rows. The `users` row stays with
   every identifying column emptied and `deleted_at` set, so messages keep an author that names nobody.
   Policy questions for the owner are in `docs/legal/README.md`.
+
+## Second-hand rackets ("מחבטים יד שנייה")
+
+Members list a used padel racket; buyers contact the seller through RallyAlley chat. The app takes no
+payment, holds no money and does not inspect rackets. It shows what the seller stated.
+
+- **Who sees what.** The marketplace is for signed-in, verified members. A draft and its photos are served
+  to the seller only. Published and sold listings are visible to members, never across a block in either
+  direction, and never after the seller's account is deleted.
+- **Five photos.** `front`, `back`, `right`, `left`, `top`, one R2 object each under
+  `listings/<listing>/<angle>`. `POST /api/market/:id/publish` refuses with `photos_missing` and the list
+  of missing angles until all five objects exist; the form's own check is a convenience. A published
+  listing's photo can be replaced, not removed. Type is sniffed from the bytes (JPEG, PNG, WebP), 3 MB each.
+- **Stated facts.** Brand, model, shape, price in ILS, description, condition, a damage answer (either
+  "no damage known to me" or a description of the wear, cracks, chips or repairs; never assumed), and
+  matches played (exact, approximate or unknown).
+- **Ownership.** Edit, publish, mark as sold, unpublish, delete and photo upload all look the listing up
+  by `id AND user_id`; anyone else gets 404.
+- **Contact.** `POST /api/chat/direct {username, listingId, body}` sends an ordinary message that carries
+  the listing. The existing rules apply unchanged: first contact is a message request, three messages
+  before acceptance, no contact across a block. Each reader's right to see the linked listing is checked
+  when they load the conversation; otherwise the card reads "not available".
+- **Reports.** `POST /api/flags {targetType: 'listing'}` goes to the same `flags` table (migration 0008
+  rebuilds it with the same rows to allow the new target type). A reported listing is hidden from the
+  reporter. There is still no moderation console: flags are read from D1 by the owner.
+- **Deletion.** Deleting a listing removes its photos from R2. Deleting an account removes its listings.
