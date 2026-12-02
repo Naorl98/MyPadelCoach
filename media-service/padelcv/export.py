@@ -50,7 +50,10 @@ def export_artifacts(workdir: str) -> list[tuple[str, str, str]]:
     header = {k: v for k, v in data.items() if k != "tracks"}
     header.update({"tracks": header_tracks, "chunk_seconds": CHUNK_SECONDS, "chunks": n_chunks})
     court = []
-    for c in data["calibrations"]:
+    # court lines are drawn over the video; for a rebuilt (panned) view they are in the assembled picture's
+    # coordinates, which slide under the video, so none are exported
+    panned = (data.get("stabilization") or {}).get("mode") == "pan"
+    for c in ([] if panned else data["calibrations"]):
         cal = c.get("calibration")
         if cal and cal.get("valid"):
             court.append({"start": c["start"], "end": c["end"], "lines": Calibration.from_dict(cal).court_polylines(24)})

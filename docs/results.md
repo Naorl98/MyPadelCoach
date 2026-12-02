@@ -1,11 +1,98 @@
 # Results on the two sample clips
 
 Both clips are private and git-ignored (`sample-videos/`). Nothing derived from them is committed.
-All numbers below were measured on the development laptop (CPU only) on 2026-11-27.
+Numbers were measured on the development laptop (CPU only), on 2026-11-27 unless a section says otherwise.
+The file later grew to four clips; the newest section comes first.
 
 > **Correction, 27 Nov 2026 — read this first.** The first manual annotation of the wide clip (kept
 > below for the record, marked as superseded) was wrong, and the three findings built on it were
 > never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
+
+## Sliding-crop clips, first verified finding, live flow (2 Dec 2026, later the same day)
+
+Live Worker version `f6dbcb38-cd32-4568-bfb8-cc46d222bf49`; media service on the laptop behind the
+tunnel; 390 px Hebrew UI; a freshly registered account verified with a mailed code. The two test
+uploads and the test account were deleted afterwards (production back to 49 users, 11 videos,
+6 reports).
+
+**What was actually blocking a real finding.** The red-court clip was already calibrated
+automatically (previous section) and honestly yields nothing: its confirmed play is 6.5 s. The only
+other real rally in `sample-videos/` is in the vertical "AI" exports, which were refused because the
+crop moves. Measured on both vertical clips, the motion is a pure horizontal shift of a fixed
+camera's picture (scale change at most 0.05% per step, rotation at most 0.05 degrees, vertical
+movement under 1 px, pan range 600–700 px), so the fixed view can be rebuilt
+(`padelcv/stabilize.py`, described in `docs/architecture.md`).
+
+| Check | Result |
+| --- | --- |
+| Rebuilt view of `8088277_ai` against its uncropped original `8088277_original` | same picture at scale 1.334: correlation 0.93, median difference 4 grey levels; drift 0 px |
+| Rebuilt view of `8088267_ai(1)` | 1110 x 683 canvas; court calibrated on it by the outline method, reprojection 2.8 px, line support 0.96 |
+| Fixed-camera red clip | "the picture does not pan": left on the normal path |
+| Rendered tests (`tests/test_stabilize.py`) | sliding crop recovered within 1.5 px with a walker and a fixed logo in the frame; a steady picture and a zooming one are refused |
+
+**Calibration failure on the red clip, reproduced.** The outline method alone still fails on its
+background image (reprojection 6.88 px over the 6 px limit, line support 0.667; re-run today), which is the failure
+users saw. The model fit that is tried first is valid (1.83 px, line support 0.91, held-out far
+service line within 0.40 m). Live: "כיול המגרש: נמדד", and manual marking is no longer offered for it.
+A real corner camera is still covered only by the rendered test; no such footage exists here.
+
+**Rally detection, checked separately.**
+
+| Clip | Annotated by eye | Automatic proposal | Verdict |
+| --- | --- | --- | --- |
+| Ball collection (`8088277_original`), regression | play only 19.4–23 s | 0.5–24.4 s, visual check "one-sided motion" | not corroborated, not analysed, confirmation requested: unchanged |
+| Red court (`8184336_original`) | play 0–1.4 s and 19.2–24.3 s | one interval 0–30 s, unconfirmed | too coarse; confirmation requested |
+| Different rally (`8088267_ai(1)`) | play 0–13 s and 17.7–23 s, ball picked up 13–17.5 s, play over after 23 s | one interval 0–30.1 s, 47 impact sounds, both sides moved around 34 of them: "corroborated" | play is detected, but the pause inside it and the end are not; confirmation requested |
+
+Active play is recognised on the new clip and the pause on the old one, but boundaries are not
+reliable on any of the three, so `AUTO_CONFIRM_POINTS` stays off and the person confirms.
+
+**Live run, red clip (processed once).** Upload to general report: 170 s (queue 10 s, probe and
+normalise 14 s, camera 20 s, calibration 2 s, tracking 93 s, audio and assembly 23 s, analysis 8 s).
+User actions: 2 (choose the file, "העלאה וניתוח"). The page said "מחכה לכם" with the request to
+confirm when play happened. After confirming 0–1.4 s and 19.2–24.3 s, each viewpoint was chosen in
+the picker (4 taps: "זה אני", self, partner, confirm; recomputed in 19–25 s without reprocessing):
+
+| Viewpoint | Tracks chosen | Confirmed ranges after the switch | Video time 1.2 s after tapping each point | Overlay at 21 s | Findings |
+| --- | --- | --- | --- | --- | --- |
+| A + B | me 3, 10, 14, 18; partner 1 | 0–1.4, 19.2–24.3 | 0.5 s, 20.3 s | "אני" on the near-left player, "שותף/ה" near-right | none |
+| B + A | me 1; partner 3, 10, 14, 18 | unchanged | 0.4–0.5 s, 20.4 s | swapped | none |
+| C + D | me 2; partner 4 | unchanged | 0.4 s, 20.4 s | "אני" far-left, "שותף/ה" far-right | none |
+| D + C | me 4; partner 2 | unchanged | 0.4–0.5 s, 20.4 s | swapped | none |
+
+No finding on the red clip is the correct result: nothing in 6.5 s of play meets the thresholds, and
+the page says "הושלם — ראיות חלקיות" with the reasons. The picker used to leave eight track fragments
+for the user to sort; it now assigns a fragment that is seen at the same time as one of the chosen
+pair to the other one (`web/src/client/teamFill.ts`), which got all four viewpoints right.
+
+**Live run, rally clip `8088267_ai(1)` — the positive check.** Upload to general report: 199 s
+(stabilise 43 s, calibration 3 s, tracking 95 s). User actions to the general report: 2; one more
+step to confirm play (0–13 s and 17.7–23 s); 5 to the personal report ("זה אני", self, move to a frame
+where the partner is in the crop, partner, confirm).
+
+General report after confirmation, each observation checked against frames:
+
+| Observation | Time | Footage |
+| --- | --- | --- |
+| Far pair: both in the net zone (up to 4.5 m) for 2.2 s | 6.8–9.0 s | correct: both stand side by side in front of their service line; it is mid-court rather than tight on the net, and the text states the 4.5 m definition |
+| Near pair: one forward, one back, up to 3.4 m apart for 1.6 s | 20.2–21.8 s | correct (see below) |
+| Near pair: both in the left half for 1.3 s | 20.9–22.2 s | correct but marginal: the back player is 0.7–0.9 m left of the centre line |
+
+**Verified finding (personal report, me = the near player in black, partner = striped shirt):**
+"אחד מכם קדימה והשני מאחור", 20.2–22.0 s, watch range 18.2–23 s, confidence medium.
+"את/ה כ-4.3 מ' מהרשת, השותף/ה כ-7.6 מ' מהרשת", gap up to 3.4 m for 1.8 s. In the footage the player in
+black walks up from the service line to mid-court at 19–20 s and stays there while the partner
+plays an overhead (21 s) and a low ball (22 s) from behind the service line. Action given: call
+"עולים" and check the partner follows, otherwise stop together at the service line. The watch button
+opened at 18.2 s and the overlay marked the right two players on the panned picture. The first
+version of this finding was titled "at the net"; at 4.3 m that overstated it, so the title now says
+"at the net" only within 3.5 m and the distances are shown.
+
+Limits that remain: one finding, one clip, one annotator. In the first rally of that clip the
+partner is outside the crop almost all the time (pair measured 0–16% of it), so nothing about the
+pair is said there. Ball, shot type and outcome are still not measured. Rally boundaries still need
+the person. The ball-collection clip still says confirming would add findings. A phone-held or
+physically panning camera is still not calibrated.
 
 ## Automatic flow: calibration without the near baseline, rally cues, general report (2 Dec 2026)
 

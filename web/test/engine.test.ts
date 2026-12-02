@@ -433,3 +433,18 @@ test('sections: the report says what was measured and what is missing, beside th
   assert.equal(by2.players.status, 'partial', 'the partner was not measured most of the time');
   assert.ok(!b.findings.some((f) => f.roles.includes('partner')), 'no pair finding when the partner position is unknown');
 });
+
+test('a staggered pair is described as "at the net" only when the forward player got within 3.5 m of it', () => {
+  const { points } = run(['staggered', 'together', 'staggered'], 'points');
+  let seen = 0;
+  for (const p of points) for (const f of p.analysis.findings.filter((x: Finding) => x.type === 'staggered_advance')) {
+    const gap = p.analysis.observations.find((o: any) => o.type === 'depth_gap' && f.observationIds.includes(o.id))!;
+    const d = gap.values.forward_min_d_m as number;
+    const saysNet = /net/i.test(f.title);
+    assert.equal(saysNet, d <= 3.5, `${f.title} (forward player ${d} m from the net)`);
+    // both distances are stated, so the claim can be checked against the picture
+    assert.ok(f.moments.some((m: any) => m.text.includes(`~${d} m from the net`)), JSON.stringify(f.moments));
+    seen++;
+  }
+  assert.ok(seen > 0);
+});

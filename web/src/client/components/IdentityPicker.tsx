@@ -4,7 +4,7 @@ import type { Identity, Role } from '../../shared/coach/types';
 import { api, Selection, SelectionTrack } from '../api';
 import { clock, fill, useT } from '../i18n';
 
-type Assign = Record<number, Role | 'none'>;
+import { Assign, autoTeam, together } from '../teamFill';
 
 /** Box of a track at time t (nearest sample within 1.5 s), from the ~1 Hz selection path. */
 export function boxAt(tr: SelectionTrack, t: number): number[] | null {
@@ -16,7 +16,6 @@ export function boxAt(tr: SelectionTrack, t: number): number[] | null {
   return best;
 }
 
-const overlaps = (a: SelectionTrack, b: SelectionTrack) => a.start < b.end && b.start < a.end;
 
 /** Fill in opponents automatically: on-court tracks on the other side of the net from "me". */
 function autoOpponents(tracks: SelectionTrack[], a: Assign): Assign {
@@ -25,8 +24,8 @@ function autoOpponents(tracks: SelectionTrack[], a: Assign): Assign {
   const me = tracks.find((x) => x.id === meId);
   if (!me?.side) return out;
   const opp: Record<'opp1' | 'opp2', SelectionTrack[]> = { opp1: [], opp2: [] };
-  for (const tr of tracks.filter((x) => x.side && x.side !== me.side && x.on_court_frac >= 0.5 && !(x.id in a)).sort((x, y) => y.n - x.n)) {
-    const slot = !opp.opp1.some((o) => overlaps(o, tr)) ? 'opp1' : !opp.opp2.some((o) => overlaps(o, tr)) ? 'opp2' : null;
+  for (const tr of tracks.filter((x) => x.side && x.side !== me.side && x.on_court_frac >= 0.5 && x.end - x.start >= 2 && !(x.id in a)).sort((x, y) => y.n - x.n)) {
+    const slot = !opp.opp1.some((o) => together(o, tr)) ? 'opp1' : !opp.opp2.some((o) => together(o, tr)) ? 'opp2' : null;
     if (slot) { opp[slot].push(tr); out[tr.id] = slot; }
   }
   return out;
@@ -91,7 +90,7 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
       if (cur === 'me') { for (const k of Object.keys(next)) if (next[Number(k)] === 'me') delete next[Number(k)]; return next; }
       const hasMeNow = Object.values(a).includes('me');
       if (cur === 'partner' && hasMeNow) { delete next[id]; return next; }
-      if (hasMeNow) { next[id] = 'partner'; return next; }
+      if (hasMeNow) { next[id] = 'partner'; return autoTeam(sel.tracks, next); }
       // "I am the one marked as partner": that player (all fragments) becomes "me"; opponents stay as they are
       if (cur === 'partner') { for (const k of Object.keys(next)) if (next[Number(k)] === 'partner') next[Number(k)] = 'me'; return next; }
       // choosing someone who had another role (an opponent, the partner) as "me" switches the player:

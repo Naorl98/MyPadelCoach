@@ -88,6 +88,6 @@ footage**.
 | Fixed wide (back-wall court camera) | Yes — tested | Yes, automatic — tested | Yes — tested | Yes — tested | no (suppressed) | no |
 | Side angle, fixed | Yes (untested) | Automatic may fail (line order assumed from behind the baseline); falls back to "no calibration" | gated | gated | no | no |
 | Handheld / panning | Yes, fragmented (untested) | Per static segment only; moving spans have none | gated: only inside static spans | gated | no | no |
-| Vertical crop / AI auto-follow export | Yes, fragmented — tested | Fails: crop moves continuously — tested | gated off — tested | gated off — tested | no | no |
+| Vertical crop / AI auto-follow export (sliding crop of a fixed camera) | Yes, fragmented; nobody outside the crop — tested | Calibrated on the rebuilt fixed view — tested on two clips | measured while the player is inside the crop — tested | pair findings when both are inside the crop — one finding verified | no | no |
 | Poor light | Degrades (untested) | Line mask needs white-on-colour contrast; likely fails | gated | gated | no | no |
 | Glass reflections | Reflected people can be detected; filtered only by on-court position (needs calibration) | Unaffected in the sample | Yes if calibrated | Yes if calibrated | no | no |

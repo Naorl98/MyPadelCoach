@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 import cv2
@@ -23,13 +23,15 @@ from .modelfit import model_calibrate
 from .detect import PersonDetector
 from .media import PLAYBACK_FPS, MediaError, ProbeInfo, iter_frames, normalize, probe, read_audio, write_jpeg
 from .segment import corroborate, motion_energy, propose_points
+from .stabilize import NotAPan, Pan, estimate as estimate_pan
 from .track import Tracker, appearance, hist_sim, stitch
 
 ProgressFn = Callable[[str, float], None]
 
-STAGES = ["probe", "normalize", "camera", "calibrate", "track", "audio", "assemble"]
-STAGE_WEIGHTS = {"probe": 0.02, "normalize": 0.12, "camera": 0.06, "calibrate": 0.08, "track": 0.65, "audio": 0.02,
-                 "assemble": 0.05}
+STAGES = ["probe", "normalize", "camera", "stabilize", "calibrate", "track", "audio", "assemble"]
+STAGE_WEIGHTS = {"probe": 0.02, "normalize": 0.12, "camera": 0.06, "stabilize": 0.05, "calibrate": 0.08, "track": 0.60,
+                 "audio": 0.02, "assemble": 0.05}
+MAX_STABILIZE_S = 15 * 60  # the pan check reads every frame; long recordings are fixed-camera match footage
 
 
 @dataclass
@@ -147,8 +149,48 @@ class Ingest:
             write_jpeg(self._p("poster.jpg"), bgs[min(len(bgs) - 1, 1)][1])
         return {"segments": out_segs}
 
+    def stage_stabilize(self):
+        """A crop window sliding over a fixed camera's picture is undone here; anything else is left as it is."""
+        pb = self._pb()
+        w, h, dur = pb["width"], pb["height"], pb["duration"]
+        segs = self._load("camera")["segments"]
+        steady = sum(s["end"] - s["start"] for s in segs if s["static"])
+        if dur <= 0 or steady / dur >= 0.9:
+            return {"pan": None, "reason": "steady picture"}
+        if dur > MAX_STABILIZE_S:
+            return {"pan": None, "reason": "too long to check"}
+        try:
+            pan, bg = estimate_pan(lambda: iter_frames(self._p("playback.mp4"), w, h, fps=PLAYBACK_FPS), PLAYBACK_FPS,
+                                   int(dur * PLAYBACK_FPS), lambda f: self.report("stabilize", f))
+        except NotAPan as e:
+            return {"pan": None, "reason": str(e)}
+        cv2.imwrite(self._p("bg_pan.png"), bg)
+        return {"pan": pan.to_dict(), "bg": "bg_pan.png", "reason": None}
+
+    def _pan(self) -> Pan | None:
+        """The pan, once the court was calibrated on the assembled view. Without that it buys nothing."""
+        d = self._load("calibrate") if self._done("calibrate") else {}
+        if not d.get("stabilized"):
+            return None
+        return Pan.from_dict(self._load("stabilize")["pan"])
+
     def stage_calibrate(self):
         segs = self._load("camera")["segments"]
+        stab = self._load("stabilize")
+        if stab.get("pan"):
+            # the assembled view is one steady picture for the whole video
+            dur = self._pb()["duration"]
+            bg = cv2.imread(self._p(stab["bg"]))
+            for name, fn in (("model", model_calibrate), ("outline", auto_calibrate)):
+                try:
+                    c = fn(bg)
+                except Exception:  # noqa: BLE001 - no usable court in the assembled view: fall back to "moving"
+                    continue
+                if c.valid:
+                    seg = {"start": 0.0, "end": round(dur, 3), "static": True, "stabilized": True, "max_shift_px": 0.0,
+                           "max_scale_change": 0.0, "bg": stab["bg"]}
+                    return {"stabilized": True, "segments": [seg],
+                            "calibrations": [{"segment": 0, "start": 0.0, "end": round(dur, 3), "calibration": c.to_dict(), "error": None}]}
         cals = []
         for k, s in enumerate(segs):
             if not s.get("bg"):
@@ -190,10 +232,24 @@ class Ingest:
         keyframes = []
         next_kf = 0.0
         thumbs: dict[int, tuple[float, np.ndarray, list]] = {}
-        far_roi = self._far_roi(w, h)
+        pan = self._pan()
+        far_roi = self._far_roi(*(pan.canvas if pan else (w, h)))
         i = -1
-        for i, (t, f) in enumerate(iter_frames(self._p("playback.mp4"), w, h, fps=hz)):
-            dets = det.detect(f, far_band=0.4, far_roi=far_roi)
+        for i, (t, f0) in enumerate(iter_frames(self._p("playback.mp4"), w, h, fps=hz)):
+            if pan is None:
+                f = f0
+                dets = det.detect(f, far_band=0.4, far_roi=far_roi)
+            else:
+                # detect in the frame as filmed (full resolution), then carry the boxes to the assembled view,
+                # where a player keeps their place while the window slides
+                ox, oy = pan.at(t)
+                roi = None
+                if far_roi is not None:
+                    r = (max(0, far_roi[0] - ox), max(0, far_roi[1] - oy), min(w, far_roi[2] - ox), min(h, far_roi[3] - oy))
+                    roi = r if r[2] - r[0] >= 64 and r[3] - r[1] >= 48 else None
+                dets = [replace(d, x1=d.x1 + ox, x2=d.x2 + ox, y1=d.y1 + oy, y2=d.y2 + oy)
+                        for d in det.detect(f0, far_band=None, far_roi=roi)]
+                f = pan.place(f0, t)
             for tid, d in trk.update(dets, f, t):
                 box = [round(d.x1, 1), round(d.y1, 1), round(d.x2, 1), round(d.y2, 1)]
                 raw.setdefault(tid, []).append({"t": round(t, 3), "box": box, "conf": round(d.conf, 3)})
@@ -206,7 +262,7 @@ class Ingest:
                     thumbs[tid] = (area * d.conf, self._crop(f, box), [t] + box)
             if t >= next_kf:
                 name = f"keyframes/kf_{int(round(t * 1000)):08d}.jpg"
-                write_jpeg(self._p(name), f, 78)
+                write_jpeg(self._p(name), f0, 78)  # as filmed: boxes are exported in the video's own coordinates
                 keyframes.append({"t": round(t, 3), "file": name})
                 next_kf += self.opts.keyframe_every
             if i % 5 == 0:
@@ -278,8 +334,9 @@ class Ingest:
     def stage_assemble(self):
         pb = self._pb()
         w, h, dur = pb["width"], pb["height"], pb["duration"]
-        cam = self._load("camera")["segments"]
+        cam = self._load("calibrate").get("segments") or self._load("camera")["segments"]
         cals = self._load("calibrate")["calibrations"]
+        pan = self._pan()
         trk = self._load("track")
         aud = self._load("audio")
         cal_objs = []
@@ -298,7 +355,11 @@ class Ingest:
             rows = []
             for p in pts:
                 x1, y1, x2, y2 = p["box"]
-                foot = ((x1 + x2) / 2, y2)
+                foot = ((x1 + x2) / 2, y2)  # in the view the court was calibrated in
+                if pan is not None:
+                    # exported boxes are in the coordinates of the video the user watches
+                    ox, oy = pan.at(p["t"])
+                    x1, x2, y1, y2 = round(x1 - ox, 1), round(x2 - ox, 1), round(y1 - oy, 1), round(y2 - oy, 1)
                 cut = y2 >= h - 3
                 edge = x1 <= 2 or x2 >= w - 3
                 C = cal_at(p["t"])
@@ -334,6 +395,7 @@ class Ingest:
             "raw_tracks": trk["raw_track_count"],
             "stitched_tracklets": trk["stitched"],
             "has_audio": aud["has_audio"],
+            "stabilized_pan": pan is not None,
         }
         result = {
             "schema_version": SCHEMA_VERSION,
@@ -350,6 +412,20 @@ class Ingest:
             "quality": quality,
             "timings": {s: self._load(s).get("_timing") for s in STAGES[:-1]},
         }
+        stab = self._load("stabilize")
+        if pan is not None:
+            # thumbnails were cut from the assembled view; their boxes go back to video coordinates too
+            for tr in tracks_out:
+                th = tr.get("thumb")
+                if th and th.get("box"):
+                    ox, oy = pan.at(th["t"])
+                    b = th["box"]
+                    tr["thumb"] = {**th, "box": [round(b[0] - ox, 1), round(b[1] - oy, 1), round(b[2] - ox, 1), round(b[3] - oy, 1)]}
+            result["stabilization"] = {"mode": "pan", "canvas": list(pan.canvas), **pan.stats}
+        elif stab.get("pan"):
+            result["stabilization"] = {"mode": "none", "reason": "no court found in the assembled view"}
+        elif stab.get("reason") not in (None, "steady picture"):
+            result["stabilization"] = {"mode": "none", "reason": stab["reason"]}
         with open(self._p("analysis_input.json"), "w") as f:
             json.dump(result, f, separators=(",", ":"))
         return {"summary": {"tracks": len(tracks_out), "points": len(points), **quality}}

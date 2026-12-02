@@ -77,6 +77,10 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
   const pointIdx = new Map(points.map((p) => [p.id, p.idx]));
   const multi = points.length > 1;
   const W = v.width ?? 16, H = v.height ?? 9;
+  // the offer to select yourself is made once per video; the button at the end of the report stays
+  const skipKey = `mpc-skip-me-${v.id}`;
+  const [skipped, setSkipped] = useState(() => { try { return localStorage.getItem(skipKey) === '1'; } catch { return false; } });
+  const skip = () => { try { localStorage.setItem(skipKey, '1'); } catch { /* private mode: skipped for this visit */ } setSkipped(true); };
   const analyzing = v.status === 'analyzing' || (report && !report.current) || points.some((p) => p.status === 'pending');
 
   return (
@@ -110,13 +114,24 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
         )}
       </div>
 
+      {!analyzing && r && (() => {
+        // one line that says where this analysis stands: waiting for the user, done, or done with limited evidence
+        const waiting = r.needsConfirmation;
+        const limited = !waiting && (r.findings.length === 0 || (r.sections ?? []).some((s) => (s.key === 'court' || s.key === 'players' || s.key === 'play') && s.status !== 'ok'));
+        const st = waiting ? 'confirm' : limited ? 'partial' : 'complete';
+        return <p className="row statusline" role="status"><span className={`pill st-${st}`}>{t.reportState[st]}</span><span className="muted small grow">{t.reportStateHint[st]}</span></p>;
+      })()}
+
       {analyzing && <p className="notice" role="status" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
 
-      {!analyzing && r && !v.identity && (
+      {!analyzing && r && !v.identity && !skipped && (
         <section className="card stack tight notice" role="status">
           <h3>{t.personalTitle}</h3>
           <p>{t.personalBody}</p>
-          <button className="btn primary" onClick={onFixIdentity}>{t.personalCta}</button>
+          <div className="row">
+            <button className="btn primary" onClick={onFixIdentity}>{t.personalCta}</button>
+            <button className="btn" onClick={skip}>{t.personalSkip}</button>
+          </div>
         </section>
       )}
 

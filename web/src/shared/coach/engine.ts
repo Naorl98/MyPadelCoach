@@ -82,6 +82,8 @@ function analyzeConfirmed(input: AnalysisInput, identity: Identity | null, point
  * the two players, both on one half, both at the net. Movements of an individual ("went up alone", "retreated")
  * need a consistent identity and are not reported here.
  */
+const NET_ZONE_M = 3.5; // closer to the net than this is "at the net"
+
 function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOptions, videoId: string): PointAnalysis {
   resetIds();
   const L = S(opts.locale);
@@ -117,10 +119,13 @@ function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOp
         // standing one-up-one-back from the first second is a serve or return formation, chosen on purpose
         if (o.start - start <= 1.0) continue;
         const gap = o.values.max_gap_m as number;
+        const fwdD = o.values.forward_min_d_m as number | undefined, backD = o.values.back_mean_d_m as number | undefined;
+        const mid = fwdD !== undefined && fwdD > NET_ZONE_M;
         findings.push({
-          ...common, title: t(opts.locale, G.gapTitle, { team }),
-          moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, G.gapMoment, { gap, dur }) }],
-          interpretation: G.gapInterpretation, alternative: G.gapAlternative, confidence: confidenceFrom(cov, gap >= 4.5 ? 1 : 0.5),
+          ...common, title: t(opts.locale, mid ? G.gapTitleMid : G.gapTitle, { team }),
+          moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, G.gapMoment, { gap, dur }) },
+            ...(fwdD !== undefined && backD !== undefined ? [{ phase: 'during' as const, t: o.start, observationId: o.id, text: t(opts.locale, G.gapWhere, { f: fwdD, b: backD }) }] : [])],
+          interpretation: mid ? G.gapInterpretationMid : G.gapInterpretation, alternative: G.gapAlternative, confidence: confidenceFrom(cov, gap >= 4.5 ? 1 : 0.5),
           focus: ['coordination', 'positioning'], score: 1 + Math.min(dur, 10) / 5 + (gap - 3) / 3,
         });
       } else if (o.type === 'same_half') {
@@ -211,6 +216,11 @@ function staggeredFindings(ctx: Ctx): Finding[] {
     const moments: Finding['moments'] = [];
     if (adv) moments.push({ phase: 'before', t: adv.start, observationId: adv.id, text: t(opts.locale, fwd === 'me' ? L.staggered.momentAdvanceMe : L.staggered.momentAdvancePartner, { from: adv.values.from_m as number, to: dist(adv.values.to_m as number) }) });
     moments.push({ phase: 'during', t: g.start, observationId: g.id, text: t(opts.locale, L.staggered.momentGap, { gap: g.values.max_gap_m as number, dur: g.values.duration_s as number }) });
+    // where each of them stood, so the claim can be checked against the picture
+    const fwdD = g.values.forward_min_d_m as number | undefined, backD = g.values.back_mean_d_m as number | undefined;
+    if (fwdD !== undefined && backD !== undefined) moments.push({ phase: 'during', t: g.start, observationId: g.id, text: t(opts.locale, L.staggered.momentWhere, { fwd: fwd === 'me' ? L.you : L.partner, back: back === 'me' ? L.you : L.partner, f: fwdD, b: backD }) });
+    // "at the net" is said only of a player who got there; further back it is mid-court
+    const mid = fwdD !== undefined && fwdD > NET_ZONE_M;
     if (backAdvDuring) moments.push({ phase: 'after', t: backAdvDuring.start, observationId: backAdvDuring.id, text: t(opts.locale, L.staggered.momentLate, { who: back === 'me' ? L.you : L.partner }) });
     else if (fwdRetreat) moments.push({ phase: 'after', t: fwdRetreat.start, observationId: fwdRetreat.id, text: t(opts.locale, L.staggered.momentClose, { who: fwd === 'me' ? L.you : L.partner }) });
     const dur = g.values.duration_s as number, gap = g.values.max_gap_m as number;
@@ -220,9 +230,11 @@ function staggeredFindings(ctx: Ctx): Finding[] {
     const s0 = adv ? Math.min(adv.start, g.start) : g.start;
     out.push({
       ...base(ctx, 'staggered_advance', 'adjustment', ['me', 'partner'], s0, g.end, obs),
-      title: !adv ? L.staggered.titleStanding : fwd === 'me' ? L.staggered.titleMe : L.staggered.titlePartner,
+      title: mid
+        ? (!adv ? L.staggered.titleStandingMid : fwd === 'me' ? L.staggered.titleMeMid : L.staggered.titlePartnerMid)
+        : (!adv ? L.staggered.titleStanding : fwd === 'me' ? L.staggered.titleMe : L.staggered.titlePartner),
       moments,
-      interpretation: L.staggered.interpretation + (lb ? ` ${lb}` : ''),
+      interpretation: (mid ? L.staggered.interpretationMid : L.staggered.interpretation) + (lb ? ` ${lb}` : ''),
       alternative: L.staggered.alternative,
       action: pick(opts.level, L.staggered.actionBeginner, L.staggered.actionAdvanced),
       drill: L.staggered.drill,
@@ -451,6 +463,7 @@ export function buildReport(args: {
   if (manual?.check) limitations.push(t(opts.locale, L.limitations.manualCalibration, { n: manual.check.n, m: (manual.check.maxHoldOutM ?? 0).toFixed(1) }));
   const staticFrac = Number(input.quality.static_camera_frac ?? 1);
   if (staticFrac < 0.95) limitations.push(t(opts.locale, L.limitations.crop, { pct: Math.round((1 - staticFrac) * 100) }));
+  if (input.quality.stabilized_pan) limitations.push(L.limitations.pannedCrop);
   if (!input.calibrations.some((c) => c.calibration?.valid)) limitations.push(L.limitations.noCalibration);
   for (const a of analyses) if (a.statusReason && !limitations.includes(a.statusReason)) limitations.push(a.statusReason);
   for (const a of analyses) for (const o of a.observations.filter((x) => x.type === 'visibility_gap')) {

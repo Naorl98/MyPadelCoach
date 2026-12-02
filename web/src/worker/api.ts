@@ -197,7 +197,8 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
       // One marked frame describes the court only while the picture does not move: the calibration is bound
       // to the static camera segment that contains the frame, and refused where the camera or crop moves.
       const seg = header.camera_segments.find((s) => body.data.t >= s.start - 0.26 && body.data.t <= s.end + 0.26);
-      if (!seg || !seg.static) return json({ error: 'calibration_rejected', problem: 'camera_moving', landmark: null }, 422);
+      // a view rebuilt from a sliding crop is steady only in its own coordinates: a frame of the video is not
+      if (!seg || !seg.static || seg.stabilized) return json({ error: 'calibration_rejected', problem: 'camera_moving', landmark: null }, 422);
       const { width: w, height: hgt } = header.video;
       const solved = solveCalibration(w, hgt, body.data.points);
       if (!solved.ok || !solved.model || !solved.check || !solved.support) {

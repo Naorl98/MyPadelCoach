@@ -13,7 +13,7 @@ Cloudflare Worker  "my-padel-coach"            web/src/worker
    │  HMAC-signed job request            ▲ HMAC-signed callbacks (progress / complete / fail)
    ▼                                     │ signed, expiring source GET + artifact PUT URLs
 Media service (container, independently deployed)          media-service/
-   FFmpeg normalise → camera-motion segments → court calibration → person detection + tracking
+   FFmpeg normalise → camera-motion segments → sliding-crop removal → court calibration → person detection + tracking
    → audio onsets → point proposals → artifacts
 ```
 
@@ -154,8 +154,22 @@ near baseline and both near corners can be outside the frame, and the camera can
   with `valid: false` and its reason, and is never used for positions.
 * **Partial view**: `visible_y_range` records how far the floor is in view; a detection whose feet
   project beyond it gets no court position. A player outside the frame has no position at all.
-* **Moving crop / camera**: calibration is attempted per static segment only. Where the picture
-  moves there is no calibration and no position, automatic or manual.
+* **Sliding crop of a fixed camera** (`media-service/padelcv/stabilize.py`, stage `stabilize`):
+  court-camera services export a vertical "AI" version in which a crop window slides over the fixed
+  camera's picture. When less than 90% of the video is steady, every frame-to-frame step is fitted
+  as a similarity transform on tracked corners. The video is treated as a sliding crop only if scale
+  stays within 0.4% and rotation within 0.15 degrees in 99% of the steps, most corners agree with the
+  fit, sampled frames land within 1.5 px of where the chain of steps put them when matched against
+  the assembled picture independently, and the frames match that picture. A fixed logo is found (it
+  does not change in frame coordinates but disagrees with the scene) and left out. The frames are
+  then placed on one canvas, which is the fixed camera's view again: the court is calibrated on it,
+  people are detected in the frame as filmed and tracked in canvas coordinates. Exported boxes and
+  keyframes stay in the coordinates of the video the user watches; only court positions come from
+  the canvas. Manual court marking is refused on such a video (a frame is not the canvas). A player
+  outside the crop at some moment has no position then, and the report says so.
+* **Any other moving picture** (hand-held, physical pan, zoom): one of the checks above fails, the
+  reason is stored, and the previous rule applies: calibration per static segment only, no position
+  where the picture moves, automatic or manual.
 * **Cost**: about 60 s of CPU per static segment.
 
 ## Manual court calibration (fallback)
