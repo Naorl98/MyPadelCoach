@@ -182,6 +182,14 @@ input[type='number'] { inline-size: 5.2em; }
 .tl.s-skipped, .tl.s-pending { background: #9aa9bf; }
 .tl.s-failed { background: var(--bad); }
 .tl.on { box-shadow: inset 0 0 0 2px var(--ball); }
+/* an automatic proposal: hatched and outlined, never the solid colour of a confirmed point */
+.tl.proposal { background: repeating-linear-gradient(135deg, #7d8ca6 0 5px, #b9c4d6 5px 10px); border: 2px dashed var(--navy); color: var(--navy); }
+.proposal + .proposal { padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.proposal.d-discard > .row:first-child bdi { text-decoration: line-through; }
+.proposal .verdict { flex-wrap: nowrap; align-items: stretch; }
+.proposal .verdict .btn { flex: 1 1 0; inline-size: auto; min-inline-size: 0; min-block-size: 44px; padding-inline: 4px; white-space: normal; line-height: 1.15; }
+.btn.danger.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+.proposal .editrow { border-block-end: 0; padding-block-end: 0; }
 .cursor { position: absolute; inset-block: 0; inline-size: 2px; background: var(--navy); pointer-events: none; }
 
 .finding { border-inline-start: 5px solid var(--warn); }

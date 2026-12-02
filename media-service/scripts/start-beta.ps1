@@ -58,6 +58,15 @@ if (-not $cloudflared) { throw 'cloudflared not found' }
 # --- media service
 if (Test-Health) { Write-Log 'media service already running' } else {
   $py = Join-Path $svc '.venv\Scripts\python.exe'
+  # Smart App Control can refuse the venv's unsigned launcher stub. The interpreter the venv was made from is
+  # signed; it runs the same code with the venv's packages on its path.
+  try { & $py -c 'pass' 2>$null | Out-Null; $launcherOk = ($LASTEXITCODE -eq 0) } catch { $launcherOk = $false }
+  if (-not $launcherOk) {
+    $pyHome = ((Get-Content (Join-Path $svc '.venv\pyvenv.cfg')) | Where-Object { $_ -match '^home\s*=' } | Select-Object -First 1) -replace '^home\s*=\s*', ''
+    $py = Join-Path $pyHome.Trim() 'python.exe'
+    $env:PYTHONPATH = "$(Join-Path $svc '.venv\Lib\site-packages');$svc"
+    Write-Log 'venv launcher blocked; using the base interpreter with the venv packages'
+  }
   Start-Process -FilePath $py -ArgumentList '-m', 'uvicorn', 'server:app', '--host', '127.0.0.1', '--port', "$port" -WorkingDirectory $svc -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $logs 'service.out.log') -RedirectStandardError (Join-Path $logs 'service.err.log')
   $ok = $false

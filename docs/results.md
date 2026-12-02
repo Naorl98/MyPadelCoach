@@ -8,6 +8,93 @@ The file later grew to four clips; the newest section comes first.
 > below for the record, marked as superseded) was wrong, and the three findings built on it were
 > never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
 
+## Point editor, proposal review, rally proposals from loudness (2 Dec 2026, evening)
+
+Live Worker version `145ae5ee-6a39-4a01-b437-1afb1ee3b832`; media service on the laptop behind the
+tunnel; 390 px Hebrew UI; a freshly registered account verified with a mailed code. Test uploads and
+the test account were deleted afterwards.
+
+**Point editor as it was (version `f6dbcb38`), rally clip `8088267_ai(1)`.** One automatic interval,
+0-30.07 s. Through the normal interface: open the editor, type the end of point 1 (13), add a point,
+type its start (17.7) and end (23), save: **6 actions**, all controls reachable under the sticky
+player (291 px free). Saved ranges 0-13 and 17.7-23 exactly; the report recomputed in 19 s without
+reprocessing. The pair finding at 20.2-21.8 s was there and its watch button opened the video at
+18.2 s (playing, 19.4 s after 1.2 s), with the video in view.
+
+**Copy that promised too much.** The report said "אישור שלו יוסיף ממצאים לדוח" and "רק אז יופק משוב
+טקטי". Both are wrong as promises: the estimate behind them is made on the proposed interval, not on
+the one the person ends up confirming, and the red clip yields nothing after a correct confirmation.
+The texts now say that only a confirmed interval is analysed, that confirming does not guarantee a
+finding, and that a finding appears only when what was measured meets the evidence threshold
+(Hebrew and English; headline, summary, "מתי שוחק" section, status line, the request card).
+
+**Which cue separates play from pauses.** Scored per half second against the hand annotation of three
+clips (`lab/rally_cues.py`, `lab/ball_cue.py`); AUC 0.5 is chance:
+
+| Cue | Rally clip | Red clip | Ball-collection clip |
+| --- | --- | --- | --- |
+| Both sides moving (court speed) | 0.87 | 0.57 | 0.22 |
+| Number of impact sounds nearby | 0.82 | 0.67 | 0.93 |
+| Summed loudness of impacts within 1.5 s | 0.86 | 0.77 | 0.97 |
+| Small fast blobs over the court (no ball tracking) | 0.48 | 0.37 | 0.62 |
+
+Loudness is the only cue that points the same way on all three, so proposals now come from it
+(`padelcv/segment.py`, `loud_intervals`): an interval where the loudness curve passes half of the
+clip's own peak, extended while it stays above 30 %. The fast-blob cue is not used
+(`padelcv/ballcue.py` is kept for the lab script only).
+
+**Proposals against the annotation** (`lab/segment_check.py`):
+
+| Clip | Annotated play | Proposed before | Proposed now | Boundary error |
+| --- | --- | --- | --- | --- |
+| Rally `8088267_ai(1)` | 0-13, 17.7-23 | 0-30.07 | 2.75-14.25, 16.75-22.5 | start +2.75 / end +1.25; start -0.95 / end -0.5 |
+| Red `8184336_original` | 0-1.4, 19.2-24.3 | 0-29.97 | 0-4.5, 9-12, 17.75-23.25 | end +3.1; one false interval; start -1.45 / end -1.05 |
+| Ball collection `8088277_original` | 19.4-23 | 0.48-24.4 | 18-23 | start -1.4 / end 0 |
+
+The two regression cases are met in part: the ball pick-up at 13-17.5 s is no longer inside a
+proposal except for 1.25 s at its start and 0.75 s at its end, and nothing is proposed after 22.5 s
+(play ends around 23 s). The first 2.75 s of the first rally are missed.
+
+**Why this is not a validated detector.** The thresholds were chosen on these same three clips, and
+there is no fourth annotated clip to test them on. Of 15 nearby threshold settings, 3 to 5 give
+exactly the annotated number of intervals on all three clips; the shipped one gives a false interval
+on the red clip. The movement check that follows is wrong in both directions on the new intervals: it
+calls the red clip's 0-4.5 s "corroborated" (1.4 s of it is play) and the two real short exchanges
+(red 17.75-23.25, ball-collection clip 18-23) "one-sided". `AUTO_CONFIRM_POINTS` therefore stays off
+(it is not set on the Worker), every proposal has confidence "low", and nothing is analysed until a
+person decides.
+
+**Review of proposals in the interface.** Proposed intervals are drawn hatched with a dashed outline
+on the timeline under the video (a confirmed point is solid), and tapping one plays it. The request
+card lists each proposal with three choices: "היה משחק", "תיקון גבולות" (start and end, typed or taken
+from the player position), "לא היה משחק". Nothing is sent until "שמירה וניתוח"; an undecided proposal
+stays a proposal.
+
+**Live runs with the new proposals (versions `275c8ad0` to `145ae5ee`).**
+
+| Clip | Proposed live | What the person still did | Actions | Result |
+| --- | --- | --- | --- | --- |
+| Rally `8088267_ai(1)` | 2.75-14.25, 16.75-22.5 (both "corroborated" by the movement check, both shown as proposals) | corrected both intervals to 0-13 and 17.7-23 | 7: "תיקון גבולות" and two typed values per interval, then save | saved exactly; recomputed in 27 s; the same three observations as with the old editor, including the near pair at 20.2-21.8 s |
+| Red `8184336_original` | 0-4.5, 9-12, 17.75-23.25 | corrected the first to 0-1.4, discarded the second, corrected the third to 19.2-24.3 | 7 | saved as 0-1.4 and 19.2-24.3; no finding, as before; tapping the third hatched interval on the timeline played from 17.75 s |
+
+Accepting both rally proposals as they stand would take 3 taps but would include 2 s of the ball
+pick-up and miss the first 2.75 s; that path was not run live. The personal report on the new upload
+was not repeated; the finding checked through the watch button in this session is the one in the
+general report of the first upload (same clip, same confirmed ranges, same observation).
+
+Two things found on the way: the three choices first rendered one under another because the class
+name clashed with an existing grid rule (fixed in `145ae5ee`), and the report summary counts only
+proposals whose confirmation could change the report (one on the red clip) while the card lists all
+three.
+
+**Environment.** Windows Smart App Control began refusing the virtual environment's unsigned
+`python.exe` launcher during this session. `scripts/start-beta.ps1` now falls back to the signed
+interpreter the environment was created from, with the environment's packages on its path; the
+service restarted that way and both live runs above went through it.
+
+Production after cleanup: 49 users, 12 videos, 7 reports. That is one video and one report more than
+before the session; they belong to an existing account (uploaded 16:44 on 2 Dec) and were left alone.
+
 ## Sliding-crop clips, first verified finding, live flow (2 Dec 2026, later the same day)
 
 Live Worker version `f6dbcb38-cd32-4568-bfb8-cc46d222bf49`; media service on the laptop behind the

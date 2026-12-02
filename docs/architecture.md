@@ -77,7 +77,7 @@ between jobs and can be redeployed, scaled or replaced without touching user dat
 | `URL_SIGNING_SECRET` | Worker secret | signs media / source / artifact URLs |
 | `GEMINI_API_KEY` | Worker secret only (optional) | wording polish of validated findings |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Worker variables (optional) | primary model, and one model tried once when the primary is overloaded |
-| `AUTO_CONFIRM_POINTS` | Worker variable, default off | lets the media service's visual check confirm points without a person. Unvalidated: leave off |
+| `AUTO_CONFIRM_POINTS` | Worker variable, default off | lets the media service's visual check confirm points without a person. Unvalidated, and wrong in both directions on the sample clips (`docs/results.md`): leave off |
 
 All three are server-side. None is ever sent to the browser or stored in the repository;
 `web/.dev.vars.example` and `media-service/.env.example` contain placeholders only.
@@ -207,6 +207,14 @@ unless it is true. `confirmed` is true when the user set or accepted the boundar
 editor sends `confirmed: true`, which turns the point into a `user` point and re-analyses it), or
 when `AUTO_CONFIRM_POINTS=on` and the evidence says `corroborated`. Reports carry
 `needsConfirmation` and count unconfirmed intervals separately from analysed ones.
+
+**Where proposals come from.** `segment.propose_points` proposes intervals from the loudness of impact
+sounds relative to the clip's own loudest moment (`loud_intervals`), and falls back to the older
+impact-rhythm rule when the sound carries no loudness information. Every proposal has confidence
+`low`. The rule was fitted on three annotated clips and not tested on any other, so it only decides
+what is shown for review. The report page draws proposals hatched on the timeline and offers, per
+proposal, accept / adjust / discard; one save sends the result (`PUT /points`: accepted intervals
+with `confirmed: true`, discarded ones left out, undecided ones unchanged).
 
 **Asking only when it matters.** For an unconfirmed interval the engine also computes what the
 interval would yield *if* it were play and stores only the count (`PointAnalysis.potential`); the

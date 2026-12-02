@@ -105,7 +105,8 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
         {v.duration && points.length > 0 && (
           <div className="timeline" dir="ltr" aria-label={t.points}>
             {points.map((p) => (
-              <button key={p.id} className={`tl s-${p.status} ${seg?.key === p.id ? 'on' : ''}`} title={fill(t.point, { n: p.idx + 1 })}
+              <button key={p.id} className={`tl s-${p.status} ${p.source === 'auto' && p.status === 'unconfirmed' ? 'proposal' : ''} ${seg?.key === p.id ? 'on' : ''}`}
+                title={p.source === 'auto' && p.status === 'unconfirmed' ? t.review.proposal : fill(t.point, { n: p.idx + 1 })}
                 style={{ insetInlineStart: `${(p.start_s / v.duration!) * 100}%`, inlineSize: `${Math.max(1.5, ((p.end_s - p.start_s) / v.duration!) * 100)}%` }}
                 onClick={() => play({ start: p.start_s, end: p.end_s, key: p.id })}>{multi ? p.idx + 1 : ''}</button>
             ))}
@@ -135,12 +136,13 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
         </section>
       )}
 
-      {/* asked only when confirming would add something to the report */}
-      {!analyzing && (r ? r.needsConfirmation : points.some((p) => p.status === 'unconfirmed')) && (
-        <section className="card stack tight notice" role="status">
+      {/* automatic proposals are reviewed here, next to the video: accept, adjust or discard each one */}
+      {!analyzing && !editing && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && (
+        <section className="card stack tight notice">
           <h3>{t.confirmTitle}</h3>
           <p>{t.confirmBody}</p>
-          {!editing && <button className="btn primary" onClick={() => setEditing(true)}>{t.confirmCta}</button>}
+          <ProposalReview key={points.map((p) => `${p.id}:${p.start_s}:${p.end_s}:${p.status}`).join('|')} videoId={v.id} duration={v.duration ?? 0} points={points} now={now} activeKey={seg?.key ?? null}
+            onPlay={(s) => play(s)} onSaved={reload} />
         </section>
       )}
 
@@ -285,6 +287,68 @@ function FindingCard({ f, active, pointLabel, onPlay }: { f: Finding; active: bo
         </details>
       )}
     </article>
+  );
+}
+
+type Decision = 'accept' | 'discard' | null;
+
+/**
+ * Review of automatic proposals. Nothing is sent until "save": accepted intervals are confirmed (adjusted ones
+ * with their new boundaries), discarded ones are removed, undecided ones stay proposals and stay unanalysed.
+ */
+function ProposalReview({ videoId, duration, points, now, activeKey, onPlay, onSaved }: { videoId: string; duration: number; points: PointRow[]; now: number; activeKey: string | null; onPlay: (s: Segment) => void; onSaved: () => void }) {
+  const t = useT();
+  const [rows, setRows] = useState(() => points.map((p) => ({ id: p.id, start: p.start_s, end: p.end_s, proposal: p.source === 'auto' && p.status === 'unconfirmed', decision: null as Decision, open: false })));
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const set = (id: string, patch: Partial<(typeof rows)[number]>) => { setErr(null); setRows((r) => r.map((x) => (x.id === id ? { ...x, ...patch } : x))); };
+  const clamp = (x: number) => Math.max(0, Math.min(duration, Math.round(x * 10) / 10));
+  const kept = rows.filter((x) => x.decision !== 'discard').sort((a, b) => a.start - b.start);
+  const decided = rows.filter((x) => x.proposal && x.decision).length;
+  const valid = kept.every((p, i) => p.end > p.start && (i === 0 || p.start >= kept[i - 1].end));
+  const save = async () => {
+    if (!kept.length) return setErr(t.review.keepOne);
+    if (!valid) return setErr(t.pointsInvalid);
+    setSaving(true);
+    try {
+      await api.setPoints(videoId, kept.map((p) => ({ id: p.id, start: p.start, end: p.end, ...(p.proposal && p.decision === 'accept' ? { confirmed: true } : {}) })));
+      onSaved();
+    } catch { setErr(t.errors.generic); setSaving(false); }
+  };
+  return (
+    <div className="stack tight">
+      {rows.filter((x) => x.proposal).map((p) => (
+        <div key={p.id} className={`stack tight proposal d-${p.decision ?? 'none'}`}>
+          <div className="row">
+            <button className={`btn small ${activeKey === p.id ? 'primary' : ''}`} onClick={() => onPlay({ start: p.start, end: p.end, key: p.id })}>▶ <bdi dir="ltr">{clock(p.start)}–{clock(p.end)}</bdi></button>
+            <span className="grow muted small" aria-live="polite">{p.decision === 'accept' ? t.review.accepted : p.decision === 'discard' ? t.review.discarded : t.review.undecided}</span>
+          </div>
+          <div className="row verdict">
+            <button className={`btn small ${p.decision === 'accept' && !p.open ? 'primary' : ''}`} aria-pressed={p.decision === 'accept'} onClick={() => set(p.id, { decision: 'accept', open: false })}>{t.review.accept}</button>
+            <button className={`btn small ${p.open ? 'primary' : ''}`} aria-expanded={p.open} onClick={() => set(p.id, { open: !p.open, decision: 'accept' })}>{t.review.adjust}</button>
+            <button className={`btn small ${p.decision === 'discard' ? 'danger on' : ''}`} aria-pressed={p.decision === 'discard'} onClick={() => set(p.id, { decision: 'discard', open: false })}>{t.review.discard}</button>
+          </div>
+          {p.open && (
+            <div className="row editrow">
+              {(['start', 'end'] as const).map((k) => (
+                <label key={k} className="small stack tight">
+                  {k === 'start' ? t.pointStart : t.pointEnd}
+                  <span className="row">
+                    <input type="number" inputMode="decimal" step={0.1} min={0} max={duration} value={p[k]} onChange={(e) => set(p.id, { [k]: clamp(Number(e.target.value)) })} dir="ltr" />
+                    <button className="btn small" onClick={() => set(p.id, { [k]: clamp(now) })}>{t.review.fromPlayer} <bdi dir="ltr">{clock(now)}</bdi></button>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {err && <p className="notice error" role="alert">{err}</p>}
+      <div className="row">
+        <span className="grow muted small">{t.review.saveHint}</span>
+        <button className="btn primary" disabled={saving || decided === 0} onClick={save}>{t.confirmSave}</button>
+      </div>
+    </div>
   );
 }
 

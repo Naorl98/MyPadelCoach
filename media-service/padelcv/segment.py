@@ -38,7 +38,84 @@ def motion_energy(tracks: dict[str, list[dict]], duration: float, hz: float = 10
     return np.convolve(e, np.ones(k) / k, mode="same")
 
 
+# ---------------------------------------------------------------------------------------------
+# Loudness: where on the timeline are the hits of THIS court?
+#
+# Impact sounds never stop on a padel club recording: neighbouring courts, a ball bounced on the
+# racket, balls hit back between points. Counting impacts therefore proposed one interval for a
+# whole clip. On the three annotated clips the hits of a rally on the filmed court are louder than
+# that background, and it is the only cue that points the same way on all three (lab/rally_cues.py:
+# player speed does not; lab/ball_cue.py: small fast blobs do not).
+#
+# The curve L(t) sums how far each impact within +-LOUD_WINDOW s rises above the detection floor.
+# An interval is proposed where L exceeds LOUD_SEED of its peak, and is extended while L stays above
+# LOUD_KEEP of the peak. The thresholds are relative because recording level differs between
+# cameras. They were chosen on those same three clips, so the result is a proposal with low
+# confidence: boundaries were 0.5-3.6 s off there, and a person confirms, adjusts or discards it.
+# ---------------------------------------------------------------------------------------------
+LOUD_WINDOW = 1.5  # s
+LOUD_FLOOR = 2.0  # onset strength below which an impact adds nothing
+LOUD_SEED = 0.5
+LOUD_KEEP = 0.3
+LOUD_STEP = 0.25  # s
+LOUD_MIN_S = 1.5  # shortest interval worth proposing
+LOUD_MERGE_S = 1.0
+
+
+def loudness(onsets: list[dict], duration: float) -> tuple[np.ndarray, np.ndarray]:
+    """(times, L): L[i] describes the step starting at times[i]."""
+    ts = np.arange(0.0, max(duration, LOUD_STEP), LOUD_STEP)
+    mid = ts + LOUD_STEP / 2
+    out = np.zeros(len(ts))
+    for o in onsets:
+        w = max(0.0, float(o.get("strength", 0.0)) - LOUD_FLOOR)
+        if w > 0:
+            out[np.abs(mid - o["t"]) <= LOUD_WINDOW] += w
+    return ts, out
+
+
+def loud_intervals(onsets: list[dict], duration: float) -> list[tuple[float, float]]:
+    ts, L = loudness(onsets, duration)
+    if not len(L) or L.max() <= 0:
+        return []
+    # a long recording can contain one freak noise; a clip is judged against its own loudest moment
+    ref = float(L.max()) if duration <= 180 else float(np.percentile(L[L > 0], 98))
+    keep, seed = L >= LOUD_KEEP * ref, L >= LOUD_SEED * ref
+    runs: list[list[float]] = []
+    i = 0
+    while i < len(L):
+        if not keep[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(L) and keep[j + 1]:
+            j += 1
+        if seed[i:j + 1].any():
+            runs.append([float(ts[i]), float(min(duration, ts[j] + LOUD_STEP))])
+        i = j + 1
+    merged: list[list[float]] = []
+    for r in runs:
+        if merged and r[0] - merged[-1][1] < LOUD_MERGE_S:
+            merged[-1][1] = r[1]
+        else:
+            merged.append(r)
+    return [(a, b) for a, b in merged if b - a >= LOUD_MIN_S]
+
+
 def propose_points(onsets: list[dict], energy: np.ndarray, duration: float, hz: float = 10.0) -> list[dict]:
+    """Candidate play intervals. Loudness first; the impact-rhythm rule below when loudness says nothing."""
+    loud = loud_intervals(onsets, duration)
+    if loud:
+        out = []
+        for a, b in loud:
+            n = sum(1 for o in onsets if a <= o["t"] <= b)
+            out.append({"start": round(a, 2), "end": round(b, 2), "impacts": n, "confidence": "low", "source": "auto",
+                        "method": "loudness"})
+        return out
+    return _rhythm_points(onsets, energy, duration, hz)
+
+
+def _rhythm_points(onsets: list[dict], energy: np.ndarray, duration: float, hz: float = 10.0) -> list[dict]:
     ts = [o["t"] for o in onsets]
     clusters: list[list[float]] = []
     for t in ts:

@@ -165,9 +165,9 @@ test('play gate: an automatic proposal that nobody confirmed yields no tactical 
     assert.equal(r.findings.length + r.priorities.length + r.patterns.length + r.strengths.length, 0);
     assert.equal(r.coverage.points.unconfirmed, 1);
     assert.equal(r.coverage.points.analyzed + r.coverage.points.partial, 0);
-    assert.match(r.headline, /confirm/i);
+    assert.match(r.headline, /review the proposed/i);
     assert.ok(r.summary.some((x) => /confirm/i.test(x)));
-    assert.ok(!r.summary.some((x) => /evidence threshold/.test(x)), 'does not claim the play was examined');
+    assert.ok(!r.summary.some((x) => /No positioning pattern|no observation met/i.test(x)), 'does not claim the play was examined');
   }
 });
 
@@ -402,7 +402,7 @@ test('confirmation is requested only when it would change the report', () => {
   assert.equal(r1.needsConfirmation, false);
   assert.ok(r1.summary.includes(S('he').confirmNotNeeded));
   assert.equal(r1.findings.length, 0);
-  assert.ok(r1.sections!.find((s) => s.key === 'play')!.lines.some((l) => l.includes('אין צורך לאשר')));
+  assert.ok(r1.sections!.find((s) => s.key === 'play')!.lines.some((l) => l.includes('אין כרגע משהו שעומד בסף הראיות')));
 });
 
 test('sections: the report says what was measured and what is missing, beside the findings', () => {

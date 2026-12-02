@@ -25,7 +25,8 @@ import numpy as np
 ANNOTATIONS = {
     # workdir name: (description, [play intervals in seconds])
     "red": ("red court, 8184336: tail of a rally, 18 s pause, one served point", [(0.0, 1.4), (19.2, 24.3)]),
-    "orig": ("blue court, 8088277: ball collection, then one short exchange", [(19.4, 23.0)]),
+    "blue_reg": ("blue court, 8088277: ball collection, then one short exchange", [(19.4, 23.0)]),
+    "rally": ("blue court, 8088267 (rebuilt from a sliding crop): rally, ball picked up, second rally, play over", [(0.0, 13.0), (17.7, 23.0)]),
 }
 STEP = 0.5
 

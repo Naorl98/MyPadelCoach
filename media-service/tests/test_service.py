@@ -117,6 +117,26 @@ def test_point_proposals_split_on_silence_and_stay_in_bounds():
     assert pts[1]["start"] <= 30 and pts[1]["end"] >= 34.5
 
 
+def test_loud_rallies_are_separated_from_quieter_background_impacts():
+    # two rallies of loud hits; between and after them the quieter impacts that never stop on a club recording
+    loud = [1.0, 2.2, 3.1, 4.4, 5.2, 6.5, 7.3, 8.6, 9.4, 10.5, 11.8, 20.0, 21.1, 22.0, 23.2, 24.1]
+    quiet = [13.5, 15.0, 16.4, 17.9, 26.5, 28.0, 29.3, 31.0, 33.0]
+    onsets = sorted([{"t": t, "strength": 4.0} for t in loud] + [{"t": t, "strength": 2.4} for t in quiet], key=lambda o: o["t"])
+    pts = segment.propose_points(onsets, np.ones(400), 36.0)
+    assert [p["method"] for p in pts] == ["loudness", "loudness"] and all(p["confidence"] == "low" for p in pts)
+    (a, b) = pts
+    assert a["start"] <= 1.0 and 11.8 <= a["end"] <= 13.8
+    assert 18.0 <= b["start"] <= 20.0 and 24.1 <= b["end"] <= 26.0
+    # the same impacts with no loudness information fall back to the rhythm rule: one interval for everything
+    flat = [{"t": o["t"], "strength": 0.0} for o in onsets]
+    assert len(segment.propose_points(flat, np.ones(400), 36.0)) == 1
+
+
+def test_no_sound_is_one_low_confidence_candidate_and_never_an_empty_list():
+    pts = segment.propose_points([], np.ones(300), 30.0)
+    assert len(pts) == 1 and pts[0]["confidence"] == "low" and pts[0]["start"] == 0.0
+
+
 # ---- calibration ------------------------------------------------------------------------------------
 
 def test_manual_calibration_round_trip():
