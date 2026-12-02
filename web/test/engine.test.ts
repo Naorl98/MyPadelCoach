@@ -345,3 +345,91 @@ test('minimum durations are real durations: both at the net for 1.4 s does not p
   assert.deepEqual(analyzePoint(input, IDENTITY, short, opts('open'), 'v_test').findings, []);
   assert.ok(analyzePoint(input, IDENTITY, { ...short, end: 3 }, opts('open'), 'v_test').findings.some((f) => f.type === 'net_pair'));
 });
+
+// ---------------------------------------------------------------------------------------------------
+// Automatic flow: a report without a selected player, and asking for confirmation only when it matters
+
+test('general report: no player selected -> observations about the pairs, no personal advice', () => {
+  const input = makeInput(['staggered', 'together']);
+  const points = [0, 1].map((i) => ({ spec: spec(i), analysis: analyzePoint(input, null, spec(i), opts('points', 'he'), 'v_test'), failed: false }));
+  const report = buildReport({ videoId: 'v_test', rev: 1, input, opts: opts('points', 'he'), points, general: true });
+  assert.equal(report.general, true);
+  assert.ok(report.findings.length > 0, 'the staggered point yields a pair observation');
+  for (const f of report.findings) {
+    assert.equal(f.kind, 'context');
+    assert.ok(f.team === 'near' || f.team === 'far');
+    assert.ok(f.type.startsWith('team_'), f.type);
+    assert.equal(f.drill, null, 'no drill without knowing who the user is');
+    // nothing addressed to "you": the reader was not identified
+    assert.ok(!/התקדמת|נשארת|את\/ה|השותף\/ה|שניכם|ביניכם/.test([f.title, f.interpretation, ...f.moments.map((m) => m.text)].join(' ')), allText(f));
+    assert.ok(f.missingEvidence.includes(S('he').general.noIdentity));
+  }
+  // the staggered point: the near pair is split in depth; the far pair stands level and yields nothing
+  const gap = points[0].analysis.findings.find((f) => f.type === 'team_depth_gap');
+  assert.ok(gap && gap.team === 'near', 'depth gap of the near pair');
+  assert.ok(!points[0].analysis.findings.some((f) => f.team === 'far'));
+  // individual movements are never claimed without identity
+  assert.ok(!points.flatMap((p) => p.analysis.findings).some((f) => /advance|retreat/.test(f.type)));
+  assert.equal(report.priorities.length + report.patterns.length + report.strengths.length, 0, 'priorities and patterns are personal coaching');
+  assert.ok(report.summary.includes(S('he').general.intro));
+});
+
+test('general report: an unconfirmed interval still yields nothing tactical', () => {
+  const input = makeInput(['staggered']);
+  const u: PointSpec = { ...spec(0), confirmed: false };
+  const a = analyzePoint(input, null, u, opts('open', 'he'), 'v_test');
+  assert.equal(a.status, 'unconfirmed');
+  assert.equal(a.findings.length + a.observations.length, 0);
+  assert.ok((a.potential ?? 0) > 0, 'but it is known that confirming would add something');
+});
+
+test('confirmation is requested only when it would change the report', () => {
+  // an interval with something to say if it is play: the user is asked
+  const busy = makeInput(['staggered']);
+  const u0: PointSpec = { ...spec(0), confirmed: false };
+  const a0 = analyzePoint(busy, IDENTITY, u0, opts('open', 'he'), 'v_test');
+  assert.equal(a0.findings.length, 0, 'the would-be findings are counted, never returned');
+  assert.ok(a0.potential! > 0);
+  const r0 = buildReport({ videoId: 'v', rev: 1, input: busy, opts: opts('open', 'he'), points: [{ spec: u0, analysis: a0 }] });
+  assert.equal(r0.needsConfirmation, true);
+  assert.equal(r0.headline, S('he').headlineConfirm);
+  // an interval where everybody stands still: confirming it would add nothing, so the user is not sent to mark it
+  const quiet = makeInput(['static_back']);
+  const a1 = analyzePoint(quiet, IDENTITY, u0, opts('open', 'he'), 'v_test');
+  assert.equal(a1.status, 'unconfirmed');
+  assert.equal(a1.potential, 0);
+  const r1 = buildReport({ videoId: 'v', rev: 1, input: quiet, opts: opts('open', 'he'), points: [{ spec: u0, analysis: a1 }] });
+  assert.equal(r1.needsConfirmation, false);
+  assert.ok(r1.summary.includes(S('he').confirmNotNeeded));
+  assert.equal(r1.findings.length, 0);
+  assert.ok(r1.sections!.find((s) => s.key === 'play')!.lines.some((l) => l.includes('אין צורך לאשר')));
+});
+
+test('sections: the report says what was measured and what is missing, beside the findings', () => {
+  // no calibration: nothing metric is claimed and the reason is stated in the court and player sections
+  const input = makeInput(['staggered'], { calibrated: false });
+  const a = analyzePoint(input, IDENTITY, spec(0), opts('open', 'he'), 'v_test');
+  const r = buildReport({ videoId: 'v', rev: 1, input, opts: opts('open', 'he'), points: [{ spec: spec(0), analysis: a }] });
+  const by = Object.fromEntries(r.sections!.map((s) => [s.key, s]));
+  assert.deepEqual(r.sections!.map((s) => s.key), ['court', 'players', 'play', 'ball']);
+  assert.equal(by.court.status, 'missing');
+  assert.ok(by.court.lines.includes(S('he').sections.courtNone));
+  assert.equal(by.players.status, 'missing');
+  assert.ok(by.players.lines.some((l) => l.includes('4')), 'what WAS measured without a court: how many people were detected');
+  assert.equal(by.play.status, 'ok');
+  assert.equal(by.ball.status, 'missing');
+  assert.equal(r.findings.length, 0, 'no metric finding without a calibration');
+  assert.ok(!r.sections!.flatMap((s) => s.lines).some((l) => /\d+(\.\d+)?\s*מ'/.test(l) && !l.includes('4.5')), 'no distances are stated');
+
+  // automatic calibration with its hold-out check, partner out of frame: partial, with the numbers
+  const part = makeInput(['staggered'], { dropPartner: true });
+  part.calibrations[0].calibration = { valid: true, visible_y_range: [0, 18], method: 'auto_model', line_support: 0.95, reproj_err_px: 1, check: { n: 2, maxHoldOutM: 0.4 } };
+  const b = analyzePoint(part, IDENTITY, spec(0), opts('open', 'he'), 'v_test');
+  const r2 = buildReport({ videoId: 'v', rev: 1, input: part, opts: opts('open', 'he'), points: [{ spec: spec(0), analysis: b }] });
+  const by2 = Object.fromEntries(r2.sections!.map((s) => [s.key, s]));
+  assert.equal(by2.court.status, 'ok');
+  assert.ok(by2.court.lines[0].includes('2') && by2.court.lines[0].includes('0.4'), by2.court.lines[0]);
+  assert.ok(by2.court.lines.some((l) => l.includes('2')), 'the unseen strip by the near glass is stated');
+  assert.equal(by2.players.status, 'partial', 'the partner was not measured most of the time');
+  assert.ok(!b.findings.some((f) => f.roles.includes('partner')), 'no pair finding when the partner position is unknown');
+});

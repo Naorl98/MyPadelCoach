@@ -19,6 +19,7 @@ from . import SCHEMA_VERSION
 from .audio import onsets as audio_onsets
 from .calibration import Calibration, CalibrationError, auto_calibrate
 from .camera import analyse as camera_analyse
+from .modelfit import model_calibrate
 from .detect import PersonDetector
 from .media import PLAYBACK_FPS, MediaError, ProbeInfo, iter_frames, normalize, probe, read_audio, write_jpeg
 from .segment import corroborate, motion_energy, propose_points
@@ -27,7 +28,7 @@ from .track import Tracker, appearance, hist_sim, stitch
 ProgressFn = Callable[[str, float], None]
 
 STAGES = ["probe", "normalize", "camera", "calibrate", "track", "audio", "assemble"]
-STAGE_WEIGHTS = {"probe": 0.02, "normalize": 0.12, "camera": 0.06, "calibrate": 0.03, "track": 0.70, "audio": 0.02,
+STAGE_WEIGHTS = {"probe": 0.02, "normalize": 0.12, "camera": 0.06, "calibrate": 0.08, "track": 0.65, "audio": 0.02,
                  "assemble": 0.05}
 
 
@@ -155,11 +156,26 @@ class Ingest:
                              "error": "camera moving: no stable view to calibrate"})
                 continue
             bg = cv2.imread(self._p(s["bg"]))
-            try:
-                c = auto_calibrate(bg)
-                cals.append({"segment": k, "start": s["start"], "end": s["end"], "calibration": c.to_dict(), "error": None})
-            except CalibrationError as e:
-                cals.append({"segment": k, "start": s["start"], "end": s["end"], "calibration": None, "error": str(e)})
+            # two independent methods; the first that passes its own validation is used. A result that fails
+            # validation is kept (valid: false) so the reason can be shown, but it is never used for positions.
+            best, errors = None, []
+            for name, fn in (("model", model_calibrate), ("outline", auto_calibrate)):
+                try:
+                    c = fn(bg)
+                except CalibrationError as e:
+                    errors.append(f"{name}: {e}")
+                    continue
+                except Exception as e:  # noqa: BLE001 - a numerical failure in one method must not stop the other
+                    errors.append(f"{name}: {type(e).__name__}")
+                    continue
+                if c.valid:
+                    best = c
+                    break
+                errors.append(f"{name}: " + ("; ".join(c.notes) or f"reprojection error {c.reproj_err_px:.1f} px"))
+                best = best or c
+            cals.append({"segment": k, "start": s["start"], "end": s["end"], "calibration": best.to_dict() if best else None,
+                         "error": None if best and best.valid else "; ".join(errors)})
+            self.report("calibrate", (k + 1) / len(segs))
         return {"calibrations": cals}
 
     def stage_track(self):

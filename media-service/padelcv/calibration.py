@@ -3,9 +3,9 @@
 Court coordinates (metres): x in [0, 10] left->right as seen from the camera, y in [0, 20] from the far
 back wall (y=0) to the near back wall (y=20). Net at y=10; service lines at y=3.05 and y=16.95.
 
-Automatic calibration assumes a fixed, elevated camera behind one baseline that sees the far back
-wall, both side walls and both service lines. Otherwise callers must use manual calibration
-(user-supplied correspondences) or treat court coordinates as unavailable.
+auto_calibrate() below is the older method: it needs the far back wall, both side walls and both
+service lines, and a nearly centred camera. modelfit.model_calibrate() is tried first and needs none of
+that. When neither yields a valid result, court coordinates are unavailable until a person marks the court.
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ class Calibration:
     visible_y_range: tuple[float, float]  # court-y span visible on the floor
     valid: bool
     notes: list
+    check: dict | None = None  # hold-out validation (landmarks the fit never saw)
 
     def to_dict(self):
         d = asdict(self)
@@ -47,7 +48,7 @@ class Calibration:
     @staticmethod
     def from_dict(d: dict) -> "Calibration":
         return Calibration(tuple(d["image_size"]), float(d["k1"]), d["H"], d["method"], float(d["reproj_err_px"]),
-                           float(d["line_support"]), tuple(d["visible_y_range"]), bool(d["valid"]), list(d.get("notes", [])))
+                           float(d["line_support"]), tuple(d["visible_y_range"]), bool(d["valid"]), list(d.get("notes", [])), d.get("check"))
 
     # --- geometry -------------------------------------------------------------------------------
     @property

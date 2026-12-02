@@ -51,6 +51,52 @@ export function buildSeries(input: AnalysisInput, ids: number[], start: number, 
   return { role, samples };
 }
 
+/**
+ * The two players of one side, without knowing who is who: at every instant the (up to) two most confident
+ * on-court detections on that side of the net, ordered left/right in the image. Good for what is symmetric in
+ * the pair (the gap between them, both at the net, both on one half); it says nothing about an individual,
+ * because the slots can swap when the players cross.
+ */
+export function buildPairSeries(input: AnalysisInput, side: 'near' | 'far', start: number, end: number, hz: number): [RoleSeries, RoleSeries] {
+  const step = 1 / hz;
+  const srcStep = Math.max(step, 1 / (input.sampling_hz > 0 ? input.sampling_hz : hz));
+  const tol = 0.75 * srcStep + 1e-6;
+  const n = Math.max(0, Math.floor((end - start) * hz + 1e-6) + 1);
+  const onSide = (r: TrackRow) => (r[8] & 4) !== 0 && r[6] !== null && r[7] !== null && r[6] >= -0.5 && r[6] <= 10.5
+    && (side === 'near' ? r[7] >= NET_Y && r[7] <= 20.5 : r[7] < NET_Y && r[7] >= -0.5);
+  const per: TrackRow[][] = input.tracks.map((tr) => tr.frames.filter((r) => r[0] >= start - 0.5 && r[0] <= end + 0.5));
+  const idx = per.map(() => 0);
+  const L: Sample[] = [], R: Sample[] = [];
+  const empty = (t: number): Sample => ({ t, x: null, y: null, d: null, lat: null, seen: false, cut: false });
+  const of = (t: number, r: TrackRow): Sample => ({ t, x: r[6], y: r[7], d: null, lat: null, seen: true, cut: false });
+  let lastL: number | null = null, lastR: number | null = null;
+  for (let i = 0; i < n; i++) {
+    const t = round(start + i * step, 3);
+    const cands: TrackRow[] = [];
+    per.forEach((rows, k) => {
+      while (idx[k] < rows.length - 1 && Math.abs(rows[idx[k] + 1][0] - t) <= Math.abs(rows[idx[k]][0] - t)) idx[k]++;
+      const r = rows[idx[k]];
+      if (r && Math.abs(r[0] - t) <= tol && onSide(r)) cands.push(r);
+    });
+    cands.sort((a, b) => b[5] - a[5]);
+    const two = cands.slice(0, 2).sort((a, b) => a[6]! - b[6]!);
+    let l: TrackRow | null = null, r: TrackRow | null = null;
+    if (two.length === 2) [l, r] = two;
+    else if (two.length === 1) {
+      const x = two[0][6]!;
+      const toL = lastL === null ? Infinity : Math.abs(x - lastL), toR = lastR === null ? Infinity : Math.abs(x - lastR);
+      if (toL === Infinity && toR === Infinity ? x < 5 : toL <= toR) l = two[0]; else r = two[0];
+    }
+    L.push(l ? of(t, l) : empty(t));
+    R.push(r ? of(t, r) : empty(t));
+    if (l) lastL = l[6];
+    if (r) lastR = r[6];
+  }
+  smooth(L);
+  smooth(R);
+  return [{ role: 'me', samples: L }, { role: 'partner', samples: R }];
+}
+
 /** 5-sample median on court coordinates (removes single-frame box jitter); keeps gaps as gaps. */
 function smooth(s: Sample[]) {
   const xs = s.map((v) => v.x), ys = s.map((v) => v.y);

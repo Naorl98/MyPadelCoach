@@ -2,6 +2,7 @@
 
   POST /v1/jobs              (HMAC-signed by the Worker) accept a job -> 202; 429 when at capacity
   POST /v1/jobs/{id}/cancel  (HMAC-signed) stop a job
+  POST /v1/clips             (HMAC-signed) cut one short clip for a community post
   GET  /healthz
 
 A job is persisted to WORK_DIR/{job_id}/job.json before it is acknowledged. On startup, unfinished
@@ -26,6 +27,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from padelcv.clip import cut_clip
 from padelcv.export import export_artifacts
 from padelcv.media import MediaError
 from padelcv.pipeline import Ingest, IngestOptions
@@ -251,6 +253,74 @@ async def create_job(request: Request):
         return JSONResponse({"error": "previous run still stopping"}, status_code=429)
     if not submit(spec):
         return JSONResponse({"error": "at capacity"}, status_code=429)
+    return JSONResponse({"accepted": True}, status_code=202)
+
+
+# ---- clips for community posts ---------------------------------------------------------------------
+# Short and cheap next to an analysis job, so they get their own single worker and never wait behind one.
+clip_pool = ThreadPoolExecutor(max_workers=1)
+active_clips: set[str] = set()
+MAX_QUEUED_CLIPS = 4
+
+
+def run_clip(spec: dict) -> None:
+    key = f"{spec['clip_id']}:{spec['token']}"
+    wd = os.path.join(os.path.dirname(WORK_DIR), "clips", f"{spec['clip_id']}-{spec['token']}")
+    done = {"token": spec["token"], "ok": False}
+    try:
+        os.makedirs(wd, exist_ok=True)
+        dst, poster = os.path.join(wd, "clip.mp4"), os.path.join(wd, "poster.jpg")
+        # ffmpeg reads only the needed part of the source through HTTP range requests
+        info = cut_clip(spec["source_url"], dst, poster, spec["start"], spec["end"], float(spec.get("max_seconds", 60)))
+        _put_file(spec["upload_url"], "clip.mp4", dst, "video/mp4")
+        _put_file(spec["upload_url"], "poster.jpg", poster, "image/jpeg")
+        done.update(ok=True, **info)
+        log.info("clip %s ready: %.1fs", spec["clip_id"], info["duration"])
+    except Cancelled:
+        log.info("clip %s superseded", spec["clip_id"])
+        done = None
+    except MediaError as e:
+        log.warning("clip %s failed: %s", spec["clip_id"], e)
+        done.update(error=str(e)[:200], retryable=False)
+    except Exception as e:  # noqa: BLE001
+        log.warning("clip %s failed: %s", spec["clip_id"], type(e).__name__)
+        done.update(error="clip processing failed", retryable=True)
+    finally:
+        shutil.rmtree(wd, ignore_errors=True)  # nothing of a post's footage stays on this machine
+        with lock:
+            active_clips.discard(key)
+    if done is not None:
+        try:
+            _post(spec["callback_url"], done)
+        except Exception:  # noqa: BLE001
+            log.warning("could not report clip %s; the Worker sweeper will retry it", spec["clip_id"])
+
+
+@app.post("/v1/clips")
+async def create_clip(request: Request):
+    raw = await request.body()
+    if not verify(request.headers.get("x-mpc-signature"), raw):
+        raise HTTPException(401, "bad signature")
+    spec = json.loads(raw)
+    for k in ("clip_id", "token", "source_url", "upload_url", "callback_url"):
+        if not isinstance(spec.get(k), str) or not spec[k]:
+            raise HTTPException(400, f"missing {k}")
+    if not spec["clip_id"].replace("_", "").isalnum() or not spec["token"].replace("_", "").replace("-", "").isalnum():
+        raise HTTPException(400, "bad clip id")
+    try:
+        start, end = float(spec["start"]), float(spec["end"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(400, "bad range") from None
+    if not (0 <= start < end):
+        raise HTTPException(400, "bad range")
+    key = f"{spec['clip_id']}:{spec['token']}"
+    with lock:
+        if key in active_clips:
+            return JSONResponse({"accepted": True, "duplicate": True}, status_code=202)
+        if len(active_clips) >= MAX_QUEUED_CLIPS:
+            return JSONResponse({"error": "at capacity"}, status_code=429)
+        active_clips.add(key)
+    clip_pool.submit(run_clip, spec)
     return JSONResponse({"accepted": True}, status_code=202)
 
 

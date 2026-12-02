@@ -18,6 +18,8 @@ export interface VideoRow {
   status: string; status_detail: string | null; source_key: string; upload_id: string | null; part_size: number;
   playback_key: string | null; input_key: string | null; duration: number | null; width: number | null; height: number | null;
   probe_json: string | null; quality_json: string | null; identity_json: string | null; calibration_json?: string | null; analysis_rev: number;
+  /** set on a shared copy: the id of the video whose processed media this row reads */
+  media_id?: string | null; shared_by?: string | null;
   created_at: number; updated_at: number;
 }
 
@@ -146,7 +148,7 @@ export async function handleJobCallback(env: Env, jobId: string, action: string,
       env.DB.prepare(`UPDATE videos SET playback_key = ?, input_key = ?, duration = ?, width = ?, height = ?, probe_json = ?, quality_json = ?, status = ?, status_detail = NULL, updated_at = ? WHERE id = ?`)
         .bind(keys.out(job.video_id, 'playback.mp4'), keys.out(job.video_id, 'input.json'), input.video.duration, input.video.width, input.video.height,
           JSON.stringify(input.video.source ?? {}), JSON.stringify({ ...input.quality, timings: r.timings ?? input.timings ?? null }),
-          video.identity_json ? 'analyzing' : 'needs_identity', t, job.video_id),
+          'analyzing', t, job.video_id), // the report does not wait for the user: without a selected player it is a general one
     ];
     // point proposals: only when the user has not edited boundaries yet (retries must not duplicate points)
     const existing = await env.DB.prepare(`SELECT COUNT(*) AS n FROM points WHERE video_id = ?`).bind(job.video_id).first<{ n: number }>();
@@ -157,7 +159,7 @@ export async function handleJobCallback(env: Env, jobId: string, action: string,
     }
     await env.DB.batch(stmts);
     logSafe('ingest.completed', { jobId, videoId: job.video_id });
-    if (video.identity_json) await enqueueAnalysis(env, job.video_id, null);
+    await enqueueAnalysis(env, job.video_id, null);
     return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
   }
   throw new HttpError(404, 'unknown_action');
@@ -180,7 +182,7 @@ export async function sweepStaleJobs(env: Env) {
   }
   // analysis points stuck in pending for a long time (lost message): re-enqueue
   const pending = await env.DB.prepare(`SELECT p.id, p.video_id, v.analysis_rev FROM points p JOIN videos v ON v.id = p.video_id
-      WHERE p.status = 'pending' AND v.identity_json IS NOT NULL AND v.input_key IS NOT NULL AND p.updated_at < ? LIMIT 100`).bind(t - 10 * 60 * 1000).all<{ id: string; video_id: string; analysis_rev: number }>();
+      WHERE p.status = 'pending' AND v.status IN ('analyzing', 'ready') AND v.input_key IS NOT NULL AND p.updated_at < ? LIMIT 100`).bind(t - 10 * 60 * 1000).all<{ id: string; video_id: string; analysis_rev: number }>();
   for (const p of pending.results ?? []) {
     await env.DB.prepare('UPDATE points SET updated_at = ? WHERE id = ?').bind(t, p.id).run();
     await env.JOBS.send({ type: 'analyze', videoId: p.video_id, rev: p.analysis_rev, pointId: p.id });
@@ -263,13 +265,13 @@ export function specOf(env: Pick<Env, 'AUTO_CONFIRM_POINTS'>, p: { id: string; i
 export async function runPointAnalysis(env: Env, msg: { videoId: string; rev: number; pointId: string }, finalAttempt: boolean): Promise<void> {
   if (await isDeleted(env, msg.videoId)) return;
   const video = await env.DB.prepare('SELECT * FROM videos WHERE id = ?').bind(msg.videoId).first<VideoRow>();
-  if (!video || video.analysis_rev !== msg.rev || !video.identity_json || !video.input_key) return;
+  if (!video || video.analysis_rev !== msg.rev || !video.input_key) return;
   const point = await env.DB.prepare('SELECT * FROM points WHERE id = ? AND video_id = ?').bind(msg.pointId, msg.videoId).first<any>();
   if (!point) return;
   const spec = specOf(env, point);
   try {
-    const input = await loadInput(env, msg.videoId, spec.start, spec.end, manualCalibrations(video));
-    const identity = JSON.parse(video.identity_json) as Identity;
+    const input = await loadInput(env, video.media_id ?? msg.videoId, spec.start, spec.end, manualCalibrations(video));
+    const identity = video.identity_json ? (JSON.parse(video.identity_json) as Identity) : null; // null: general report
     const analysis = analyzePoint(input, identity, spec, optionsFor(video), video.id);
     const res = await env.DB.prepare(`UPDATE points SET status = ?, status_detail = ?, result_json = ?, rev = ?, updated_at = ?
         WHERE id = ? AND (SELECT analysis_rev FROM videos WHERE id = ?) = ?`)
@@ -290,12 +292,12 @@ export async function buildVideoReport(env: Env, videoId: string, rev: number): 
   if (!video || video.analysis_rev !== rev || !video.input_key) return;
   const pts = (await env.DB.prepare('SELECT * FROM points WHERE video_id = ? ORDER BY idx').bind(videoId).all<any>()).results ?? [];
   if (pts.some((p) => p.rev !== rev || p.status === 'pending')) return; // other points still running
-  const h = await env.MEDIA.get(keys.out(videoId, 'input.json'));
+  const h = await env.MEDIA.get(keys.out(video.media_id ?? videoId, 'input.json'));
   if (!h) return;
   const header = withManualHeader((await h.json()) as InputHeader, manualCalibrations(video));
-  const input: AnalysisInput = { ...header, tracks: [] };
+  const input: AnalysisInput = { ...header, tracks: header.tracks.map((tr) => ({ ...tr, frames: [] })) };
   const base = buildReport({
-    videoId, rev, input, opts: optionsFor(video),
+    videoId, rev, input, opts: optionsFor(video), general: !video.identity_json,
     points: pts.map((p) => ({
       spec: specOf(env, p),
       analysis: p.result_json && p.status !== 'failed' ? (JSON.parse(p.result_json) as PointAnalysis) : null,

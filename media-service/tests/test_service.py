@@ -303,3 +303,42 @@ def test_without_court_positions_nothing_is_corroborated():
         r[8] = 0
     p = corroborate([{"start": 0, "end": 10, "source": "auto"}], [tr], [{"t": t, "strength": 3} for t in (1, 2, 3, 4, 5)])[0]
     assert p["play"]["status"] == "unverified" and p["play"]["reason"] == "no_court_positions"
+
+
+# ---- clips for community posts ----------------------------------------------------------------------
+@needs_ffmpeg
+def test_clip_contains_only_the_selected_range_and_no_metadata(tmp_path):
+    from padelcv.clip import cut_clip
+    from padelcv.media import MediaError
+    # 8 s source whose audio is silent except a tone from 5 s on; location metadata as a phone would write it
+    src = synth(str(tmp_path / "src.mp4"), "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=8",
+                "-f", "lavfi", "-i", "sine=frequency=880:duration=8", "-af", "volume=enable='lt(t,5)':volume=0",
+                "-metadata", "location=+32.0853+034.7818/", "-metadata", "title=private title",
+                "-c:v", "libx264", "-g", "120", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest")
+    dst, poster = str(tmp_path / "clip.mp4"), str(tmp_path / "poster.jpg")
+    info = cut_clip(src, dst, poster, 2.0, 4.5)
+    assert abs(info["duration"] - 2.5) < 0.15, "the file itself is the selected range, not the whole video"
+    assert max(info["width"], info["height"]) == 1280
+    assert os.path.getsize(poster) > 0
+    assert os.path.getsize(dst) < os.path.getsize(src)
+    # with one keyframe every 4 s a stream copy would have started at 0 s: the tone at 5 s must not be in the clip
+    from padelcv.media import read_audio
+    assert float(np.abs(read_audio(dst)).max()) < 200, "nothing from outside the range is in the clip"
+    meta = subprocess.run([shutil.which("ffprobe"), "-v", "error", "-show_entries", "format_tags", "-of", "json", dst], capture_output=True, text=True).stdout
+    assert "32.0853" not in meta and "private title" not in meta
+    # the length cap holds whatever range is requested
+    assert cut_clip(src, dst, poster, 0.0, 8.0, max_seconds=3.0)["duration"] < 3.2
+    with pytest.raises(MediaError):
+        cut_clip(src, dst, poster, 20.0, 25.0)
+
+
+def test_clips_endpoint_requires_a_signature_and_a_valid_range(client):
+    c, server = client
+    spec = {"clip_id": "p_abc", "token": "tok1", "source_url": "http://127.0.0.1:9/x", "upload_url": "http://127.0.0.1:9/u/?sig=1",
+            "callback_url": "http://127.0.0.1:9/cb", "start": 1, "end": 3}
+    body = json.dumps(spec).encode()
+    assert c.post("/v1/clips", content=body).status_code == 401
+    bad = json.dumps({**spec, "start": 5, "end": 3}).encode()
+    assert c.post("/v1/clips", content=bad, headers={"x-mpc-signature": server.sign(bad)}).status_code == 400
+    bad = json.dumps({**spec, "clip_id": "../x"}).encode()
+    assert c.post("/v1/clips", content=bad, headers={"x-mpc-signature": server.sign(bad)}).status_code == 400

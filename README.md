@@ -25,6 +25,24 @@ findings are now issued only for points a person has confirmed as play. See `doc
 * Full match: editable point timeline, per-point analysis, re-run of a single point, repeated
   patterns with denominators ("in 3 of 5 measured points"), up to three priorities with clips.
 
+## Accounts, profile and sharing
+
+* The app opens on "המאמן שלי" (My Coach): upload, history with one clear state per analysis, level.
+* Sign-in is required: e-mail and password, with the address verified by a short mailed code.
+  Registration asks for full name, age, gender and dominant hand (private by default). Analyses made
+  before accounts existed stay with their owner. Profile with per-field visibility for the community.
+* "חשב את הרמה שלי": a five-question estimate on the 1.0-7.0 scale, with reasons and one practice
+  priority. Basis and sources: `docs/level.md`.
+* Private doubles sharing: invite a partner by link or QR code. The video is not processed again;
+  each player gets a personal report.
+* Community feed (members only): post a trimmed clip, from the device or from an analysis with the
+  findings you choose. The post holds only its own cut file; unpublishing stops playback at once and
+  leaves the private analysis untouched. Likes, comments, replies, timestamped feedback, reports.
+* Chat: direct (first contact is a request) and group conversations, sharing feed posts, blocking and
+  reports, and a "קובעים משחק" card that coordinates who is coming (it does not book a court).
+* Details, data handling and what is still missing (e-mail recovery needs a mail provider; clip
+  cutting needs the media service to be on; chat is polled, not pushed): `docs/community.md`.
+
 ## What it deliberately does not do
 
 It never states ball positions, shot types, who won the point, percentages or technique. The ball
@@ -58,6 +76,8 @@ See `docs/deploy.md`. In short: start `media-service` (`uvicorn server:app --por
 (`wrangler secret put … --env production`). `GEMINI_API_KEY` belongs to the Worker only — it is the
 only component that calls Gemini — and enables wording polish of already-validated findings. Only
 finding text is sent, never footage. Example files contain placeholders; never commit real values.
+`RESEND_API_KEY` (Worker secret, a sending-only Resend key) and `MAIL_FROM` (in `wrangler.jsonc`) send
+the verification codes and password-reset links (`docs/community.md`). Sign-up needs them in production.
 
 ## What is and isn't verified
 
@@ -65,10 +85,20 @@ Verified locally:
 
 * Both sample clips through the complete flow (upload → processing → player selection → report →
   click-to-play), with the client disconnected during processing.
-* 47 web tests (court-marking geometry and its hold-out check; engine timing/schema/gating and the active-play gate, including a scripted re-creation of
+* 63 web tests (registration, verification codes, sign-in gate, existing accounts, sharing, feed and chat permissions, game capacity under simultaneous joins; court-marking geometry and its hold-out check; engine timing/schema/gating and the active-play gate, including a scripted re-creation of
   the wide clip's sequence; Gemini guard rails; Worker integration: upload-to-report with the confirmation
-  step, permissions, duplicates, correction invalidation, cancel/retry, deletion) and 16 media-service
-  tests (timing, VFR, rotation, auth, export, startup recovery, play evidence).
+  step, permissions, duplicates, correction invalidation, cancel/retry, deletion, accounts and session revocation, profile visibility, partner sharing across three accounts) and 20 media-service
+  tests (automatic calibration with the near baseline off-screen and its hold-out rejection, timing, VFR, rotation, auth, export, startup recovery, play evidence).
+
+Automatic flow (2 Dec 2026, `docs/results.md`):
+
+* Upload -> report needs no input. Without a selected player the report is a general one about the two
+  pairs; selecting yourself once gives the personal report.
+* Automatic court calibration works on both wide samples, including the one whose near baseline and
+  near corners are outside the frame, and is checked against landmarks the fit never used. A real
+  corner camera was only tested on a rendered court.
+* Automatic rally detection is **not** validated: no cue separated play from a pause on both annotated
+  clips. Play still has to be confirmed by the user; the report asks only when that would add findings.
 
 Known wrong or unproven:
 
@@ -99,7 +129,8 @@ Not verified — blocked:
 
 ## Licences of bundled components
 
-YOLOX-s weights and code path: Apache-2.0. ONNX Runtime: MIT. OpenCV: Apache-2.0. FFmpeg is invoked
+Heebo typeface (`web/public/fonts`): SIL Open Font License 1.1, licence text alongside the font.
+qrcode-generator: MIT. YOLOX-s weights and code path: Apache-2.0. ONNX Runtime: MIT. OpenCV: Apache-2.0. FFmpeg is invoked
 as a separate program. Ultralytics YOLO was used in an early experiment only (`lab/`) and is not a
 dependency of the service because of its AGPL licence.
 

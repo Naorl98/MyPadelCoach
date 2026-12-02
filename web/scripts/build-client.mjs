@@ -1,16 +1,18 @@
 // Bundle the SPA with esbuild into dist/client (served by the Worker's static assets binding).
 import { build, context } from 'esbuild';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const watch = process.argv.includes('--watch');
 const out = 'dist/client';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/assets`, { recursive: true });
+if (existsSync('public')) cpSync('public', out, { recursive: true }); // self-hosted fonts
 
 const opts = {
   entryPoints: { app: 'src/client/main.tsx' },
   bundle: true,
+  external: ['/fonts/*'],
   format: 'esm',
   target: ['safari15', 'es2020'],
   jsx: 'automatic',

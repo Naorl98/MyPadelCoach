@@ -1,7 +1,8 @@
 export type JobMessage =
   | { type: 'ingest'; jobId: string; videoId: string }
   | { type: 'analyze'; videoId: string; rev: number; pointId: string }
-  | { type: 'report'; videoId: string; rev: number };
+  | { type: 'report'; videoId: string; rev: number }
+  | { type: 'clip'; postId: string };
 
 export interface Env {
   DB: D1Database;
@@ -26,6 +27,9 @@ export interface Env {
   LLM_POLISH?: string;
   /** "on": trust the media service's visual check to confirm points. Off by default: a person confirms. */
   AUTO_CONFIRM_POINTS?: string;
+  /** Optional mail provider for e-mail verification and password recovery (Resend). Without both, recovery is unavailable. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
   /** Max upload size in bytes (string var). */
   MAX_UPLOAD_BYTES?: string;
 }

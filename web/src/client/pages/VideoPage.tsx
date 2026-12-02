@@ -5,9 +5,12 @@ import { CourtMarker } from '../components/CourtMarker';
 import { IdentityPicker } from '../components/IdentityPicker';
 import { ReportView } from '../components/ReportView';
 import { fill, useT } from '../i18n';
+import { SharePanel } from '../components/SharePanel';
+import { useX } from '../strings';
 
 export function VideoPage({ id }: { id: string }) {
   const t = useT();
+  const x = useX();
   const [d, setD] = useState<VideoDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [fixing, setFixing] = useState(false);
@@ -98,6 +101,9 @@ export function VideoPage({ id }: { id: string }) {
       <h1 dir="auto" className="vtitle">{v.title}</h1>
       {err && <p className="notice error" role="alert">{err}</p>}
       {body}
+      {v.shared && <p className="muted small">{x.share.copyNote}</p>}
+      {!v.shared && (v.status === 'ready' || v.status === 'analyzing') && !fixing && !marking && <SharePanel videoId={id} />}
+      {!v.shared && v.status === 'ready' && !fixing && !marking && <a className="btn" href={`#/post/new/${id}`}>{x.post.shareToFeed}</a>}
       {footer}
     </div>
   );

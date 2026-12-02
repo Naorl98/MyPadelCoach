@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { assertSameOrigin, getSession } from './auth';
+import { routeAccount } from './account';
+import { routeAuth } from './authflow';
+import { routeShares, videoShares } from './shares';
+import { onVideoDeleted, routeFeed, routePostInternal } from './feed';
+import { routeChat } from './chat';
 import type { Env } from './env';
 import { bottomEdgeY, manualCalibrations, sameSpan, segmentStates, withManualSummary } from './calibration';
 import { createIngestJob, enqueueAnalysis, handleJobCallback, InputHeader, isDeleted, JobRow, keys, VideoRow, mediaServiceUrl } from './jobs';
@@ -43,18 +48,32 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   // storage=false: the R2 bucket is not bound (R2 not enabled on the account yet), so uploads are refused
   if (p === '/api/health') return json({ ok: true, env: env.ENVIRONMENT, storage: !!env.MEDIA });
 
-  const session = await getSession(req, env, p === '/api/session');
-  const withCookie = (r: Response) => {
-    if (session.setCookie) r.headers.append('set-cookie', session.setCookie);
-    return r;
-  };
-  if (p === '/api/session') return withCookie(json({ userId: session.userId }));
+  const found = await getSession(req, env);
+  // Open to everyone: who am I, registration, the verification code, sign-in and sign-out.
+  const auth = await routeAuth(req, env, p, m, found, url);
+  if (auth) return auth;
+  // Everything else needs an account whose e-mail address is verified.
+  if (!found?.account) throw new HttpError(401, 'sign_in_required');
+  if (!found.verified) throw new HttpError(403, 'email_unverified');
+  const session = found;
+  const withCookie = (r: Response) => r;
+  const handled = (await routeAccount(req, env, p, m, session, url)) ?? (await routeShares(req, env, p, m, session)) ?? (await routeFeed(req, env, p, m, session, url)) ?? (await routeChat(req, env, p, m, session, url));
+  if (handled) return withCookie(handled);
 
   if (p === '/api/videos' && m === 'GET') {
     const rows = await env.DB.prepare(`SELECT v.id, v.title, v.kind, v.mode, v.status, v.status_detail, v.duration, v.created_at,
         (SELECT status FROM jobs j WHERE j.video_id = v.id ORDER BY created_at DESC LIMIT 1) AS job_status,
-        (SELECT progress FROM jobs j WHERE j.video_id = v.id ORDER BY created_at DESC LIMIT 1) AS job_progress
-        FROM videos v WHERE v.user_id = ? AND v.status != 'deleting' ORDER BY v.created_at DESC LIMIT 100`).bind(session.userId).all();
+        (SELECT progress FROM jobs j WHERE j.video_id = v.id ORDER BY created_at DESC LIMIT 1) AS job_progress,
+        (SELECT retryable FROM jobs j WHERE j.video_id = v.id ORDER BY created_at DESC LIMIT 1) AS job_retryable,
+        json_extract(r.report_json, '$.needsConfirmation') AS needs_confirmation,
+        json_array_length(r.report_json, '$.findings') AS findings_n,
+        json_extract(r.report_json, '$.headline') AS headline,
+        json_extract(r.report_json, '$.general') AS general,
+        json_extract(r.report_json, '$.sections[0].status') AS court_status,
+        (SELECT COUNT(*) FROM points pt WHERE pt.video_id = v.id AND pt.status IN ('partial', 'skipped', 'failed')) AS points_limited,
+        CASE WHEN v.media_id IS NULL THEN NULL ELSE IFNULL((SELECT IFNULL(o.display_name, o.username) FROM users o WHERE o.id = v.shared_by), '') END AS shared_from,
+        (SELECT COUNT(*) FROM video_shares vs WHERE vs.video_id = v.id AND vs.accepted_by IS NOT NULL AND vs.revoked_at IS NULL) AS shared_with
+        FROM videos v LEFT JOIN reports r ON r.video_id = v.id AND r.rev = v.analysis_rev WHERE v.user_id = ? AND v.status != 'deleting' ORDER BY v.created_at DESC LIMIT 100`).bind(session.userId).all();
     return json({ videos: rows.results ?? [] });
   }
 
@@ -84,6 +103,8 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   const sub = vm[2] ?? '';
   const video = await env.DB.prepare('SELECT * FROM videos WHERE id = ? AND user_id = ?').bind(videoId, session.userId).first<VideoRow>();
   if (!video || video.status === 'deleting') throw new HttpError(404, 'not_found'); // also hides other users' videos
+  const mediaId = video.media_id ?? video.id; // a shared copy reads the original's processed media
+  if (sub.startsWith('/shares')) return videoShares(req, env, video, sub, m, session);
 
   // ---- upload (resumable multipart) ---------------------------------------------------------
   if (sub === '/upload' && m === 'GET') {
@@ -137,7 +158,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
     });
   }
   if (sub === '/selection' && m === 'GET') {
-    const obj = await env.MEDIA.get(keys.out(videoId, 'summary.json'));
+    const obj = await env.MEDIA.get(keys.out(mediaId, 'summary.json'));
     if (!obj) throw new HttpError(409, 'not_ready');
     return json(withManualSummary((await obj.json()) as Parameters<typeof withManualSummary>[0], manualCalibrations(video)));
   }
@@ -147,14 +168,14 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
     const out: Record<string, string> = {};
     for (const n of names) {
       if (!/^[a-z0-9_./-]+$/i.test(n) || n.includes('..')) continue;
-      out[n] = await signPath(env.URL_SIGNING_SECRET, 'GET', `/media/${videoId}/${n}`, 3600);
+      out[n] = await signPath(env.URL_SIGNING_SECRET, 'GET', `/media/${mediaId}/${n}`, 3600);
     }
     return json({ urls: out, expiresIn: 3600 });
   }
 
   // ---- manual court calibration -------------------------------------------------------------
   if (sub === '/calibration') {
-    const h = await env.MEDIA.get(keys.out(videoId, 'input.json'));
+    const h = await env.MEDIA.get(keys.out(mediaId, 'input.json'));
     if (!h) throw new HttpError(409, 'not_ready');
     const header = (await h.json()) as InputHeader;
     const manual = manualCalibrations(video);
@@ -167,7 +188,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
     if (m === 'DELETE') {
       if (!manual.length) return json(state(manual));
       await bumpRev(env, videoId, { calibration: null, resetAllPoints: true });
-      if (video.identity_json) await enqueueAnalysis(env, videoId, null);
+      await enqueueAnalysis(env, videoId, null);
       return json(state([]));
     }
     if (m === 'POST') {
@@ -194,7 +215,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
       // players and confirmed boundaries are kept; every point is recomputed under a new revision, so a
       // report built with the previous calibration (or none) can no longer be shown as current
       await bumpRev(env, videoId, { calibration: JSON.stringify(list), resetAllPoints: true });
-      if (video.identity_json) await enqueueAnalysis(env, videoId, null);
+      await enqueueAnalysis(env, videoId, null);
       logSafe('calibration.saved', { videoId, points: cal.points.length, maxHoldOutM: cal.check.maxHoldOutM });
       return json(state(list));
     }
@@ -204,7 +225,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   if (sub === '/identity' && m === 'POST') {
     const body = IdentityBody.safeParse(await readJson(req));
     if (!body.success) throw new HttpError(400, 'invalid_identity');
-    const sel = await env.MEDIA.get(keys.out(videoId, 'summary.json'));
+    const sel = await env.MEDIA.get(keys.out(mediaId, 'summary.json'));
     if (!sel) throw new HttpError(409, 'not_ready');
     const known = new Set(((await sel.json()) as { tracks: { id: number }[] }).tracks.map((t) => t.id));
     const all = [...body.data.me, ...body.data.partner, ...body.data.opp1, ...body.data.opp2];
@@ -255,7 +276,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
     // then carry unchanged points' results (identity unchanged) over to the new rev
     const [bump, ...carry] = bumpRevStmts(env, videoId, { carryOverExcept: changed });
     await env.DB.batch([bump, ...stmts, ...carry]);
-    if (video.identity_json) await enqueueAnalysis(env, videoId, changed);
+    await enqueueAnalysis(env, videoId, changed);
     return json({ ok: true, changed });
   }
   const rm = /^\/points\/(p_[a-z0-9]+)\/rerun$/.exec(sub);
@@ -303,6 +324,7 @@ function publicVideo(v: VideoRow) {
     id: v.id, title: v.title, filename: v.filename, size: v.size_bytes, kind: v.kind, mode: v.mode, level: v.level,
     focus: JSON.parse(v.focus || '[]'), status: v.status, statusDetail: v.status_detail, duration: v.duration, width: v.width, height: v.height,
     identity: v.identity_json ? JSON.parse(v.identity_json) : null, analysisRev: v.analysis_rev, quality: v.quality_json ? JSON.parse(v.quality_json) : null,
+    shared: !!v.media_id,
     createdAt: v.created_at,
   };
 }
@@ -320,9 +342,9 @@ async function bumpRev(env: Env, videoId: string, o: { identity?: string; calibr
 function bumpRevStmts(env: Env, videoId: string, o: { identity?: string; calibration?: string | null; resetAllPoints?: boolean; carryOverExcept?: string[] }): D1PreparedStatement[] {
   const t = now();
   const stmts: D1PreparedStatement[] = [];
-  if (o.calibration !== undefined) stmts.push(env.DB.prepare(`UPDATE videos SET calibration_json = ?, analysis_rev = analysis_rev + 1, status = CASE WHEN identity_json IS NULL THEN status ELSE 'analyzing' END, updated_at = ? WHERE id = ?`).bind(o.calibration, t, videoId));
+  if (o.calibration !== undefined) stmts.push(env.DB.prepare(`UPDATE videos SET calibration_json = ?, analysis_rev = analysis_rev + 1, status = CASE WHEN input_key IS NULL THEN status ELSE 'analyzing' END, updated_at = ? WHERE id = ?`).bind(o.calibration, t, videoId));
   else if (o.identity) stmts.push(env.DB.prepare(`UPDATE videos SET identity_json = ?, analysis_rev = analysis_rev + 1, status = 'analyzing', updated_at = ? WHERE id = ?`).bind(o.identity, t, videoId));
-  else stmts.push(env.DB.prepare(`UPDATE videos SET analysis_rev = analysis_rev + 1, status = CASE WHEN identity_json IS NULL THEN status ELSE 'analyzing' END, updated_at = ? WHERE id = ?`).bind(t, videoId));
+  else stmts.push(env.DB.prepare(`UPDATE videos SET analysis_rev = analysis_rev + 1, status = CASE WHEN input_key IS NULL THEN status ELSE 'analyzing' END, updated_at = ? WHERE id = ?`).bind(t, videoId));
   if (o.resetAllPoints) stmts.push(env.DB.prepare(`UPDATE points SET status = 'pending', result_json = NULL, updated_at = ? WHERE video_id = ?`).bind(t, videoId));
   if (o.carryOverExcept) {
     const ex = o.carryOverExcept;
@@ -354,15 +376,23 @@ export async function deleteVideo(env: Env, video: VideoRow) {
   ]);
   const running = await env.DB.prepare(`SELECT id FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1`).bind(video.id).first<{ id: string }>();
   if (running) await notifyServiceCancel(env, running.id);
-  if (video.upload_id) {
-    try { await env.MEDIA.resumeMultipartUpload(video.source_key, video.upload_id).abort(); } catch { /* already gone */ }
+  if (!video.media_id) {
+    // the original: partners' shared copies read this media, so they go with it
+    const copies = (await env.DB.prepare('SELECT * FROM videos WHERE media_id = ?').bind(video.id).all<VideoRow>()).results ?? [];
+    for (const c of copies) await deleteVideo(env, c);
+    if (video.upload_id) {
+      try { await env.MEDIA.resumeMultipartUpload(video.source_key, video.upload_id).abort(); } catch { /* already gone */ }
+    }
+    await purgePrefix(env, keys.prefix(video.id));
+    await onVideoDeleted(env, video.id);
   }
-  await purgePrefix(env, keys.prefix(video.id));
   await env.DB.batch([
     env.DB.prepare('DELETE FROM reports WHERE video_id = ?').bind(video.id),
     env.DB.prepare('DELETE FROM points WHERE video_id = ?').bind(video.id),
     env.DB.prepare('DELETE FROM upload_parts WHERE video_id = ?').bind(video.id),
     env.DB.prepare('DELETE FROM jobs WHERE video_id = ?').bind(video.id),
+    env.DB.prepare('DELETE FROM video_shares WHERE video_id = ?').bind(video.id),
+    env.DB.prepare('UPDATE video_shares SET revoked_at = ? WHERE accepted_video_id = ? AND revoked_at IS NULL').bind(t, video.id),
     env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(video.id),
   ]);
   logSafe('video.deleted', { videoId: video.id });
@@ -387,7 +417,7 @@ export async function routeMedia(req: Request, env: Env, url: URL): Promise<Resp
   return serveObject(req, env, keys.out(mm[1], mm[2]), 'private, max-age=3600');
 }
 
-async function serveObject(req: Request, env: Env, key: string, cache: string): Promise<Response> {
+export async function serveObject(req: Request, env: Env, key: string, cache: string): Promise<Response> {
   const range = req.headers.get('range');
   const obj = await env.MEDIA.get(key, range ? { range: req.headers } : {});
   if (!obj) throw new HttpError(404, 'not_found');
@@ -418,6 +448,8 @@ function guessType(key: string) {
 
 export async function routeInternal(req: Request, env: Env, url: URL): Promise<Response> {
   const p = url.pathname;
+  const forPost = await routePostInternal(req, env, url);
+  if (forPost) return forPost;
   // source download for the media service (signed GET URL, 6 h)
   let mm = /^\/internal\/media\/(v_[a-z0-9]+)\/source$/.exec(p);
   if (mm && req.method === 'GET') {

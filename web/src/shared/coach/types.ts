@@ -30,7 +30,7 @@ export interface AnalysisInput {
   video: { duration: number; width: number; height: number; fps: number };
   sampling_hz: number;
   camera_segments: { start: number; end: number; static: boolean }[];
-  calibrations: { start: number; end: number; calibration: { valid: boolean; visible_y_range: [number, number]; method: string; line_support: number; reproj_err_px: number; check?: { n: number; maxHoldOutM: number } } | null; error: string | null }[];
+  calibrations: { start: number; end: number; calibration: { valid: boolean; visible_y_range: [number, number]; method: string; line_support: number; reproj_err_px: number; check?: { n: number; maxHoldOutM: number | null } | null } | null; error: string | null }[];
   tracks: TrackIn[];
   audio: { has_audio: boolean; onsets: { t: number; strength: number }[] };
   points: { start: number; end: number; impacts: number; confidence: string; source: string }[];
@@ -127,6 +127,8 @@ export interface Finding {
   observationIds: string[];
   focus: Focus[];
   score: number; // ranking score (higher = more relevant)
+  /** General report only: which pair the observation is about (no player was selected). */
+  team?: 'near' | 'far';
 }
 
 export interface PointAnalysis {
@@ -139,6 +141,19 @@ export interface PointAnalysis {
   observations: Observation[];
   findings: Finding[];
   side: 'near' | 'far' | null;
+  /**
+   * Unconfirmed intervals only: how many findings this interval would yield IF a person confirmed it as play.
+   * The findings themselves are never stored or shown; the count decides whether asking for confirmation is worth it.
+   */
+  potential?: number;
+}
+
+/** One part of the analysis, with what was measured and what is missing. Shown beside the findings. */
+export interface ReportSection {
+  key: 'court' | 'players' | 'play' | 'ball';
+  status: 'ok' | 'partial' | 'missing';
+  title: string;
+  lines: string[];
 }
 
 export interface Pattern {
@@ -174,6 +189,9 @@ export interface Report {
   points: { pointId: string; idx: number; start: number; end: number; status: string; statusReason: string | null; findingCount: number; confirmed: boolean }[];
   /** Some intervals are only candidates: the user must confirm when play happened before they are analysed. */
   needsConfirmation: boolean;
+  /** True when no player was selected: observations are about the two pairs, without personal advice. */
+  general?: boolean;
+  sections?: ReportSection[];
   patterns: Pattern[];
   priorities: Priority[];
   strengths: Pattern[];

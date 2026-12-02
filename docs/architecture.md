@@ -55,10 +55,10 @@ between jobs and can be redeployed, scaled or replaced without touching user dat
 
 ## Security
 
-* **Session**: random 256-bit token in an `HttpOnly; SameSite=Lax; Secure` cookie; only its SHA-256
-  is stored. This is a device-bound account: it gives per-user isolation without collecting an
-  e-mail address. Clearing cookies loses access (listed as a limitation; add a sign-in method before
-  a public launch).
+* **Session**: sign-in with e-mail and password; the address is verified with a short mailed code
+  before any app screen or API opens (`docs/community.md`). The session is a random 256-bit token in
+  an `HttpOnly; SameSite=Lax; Secure` cookie; only its SHA-256 is stored, and it is revocable
+  server-side.
 * **CSRF**: mutations with a foreign `Origin` are rejected.
 * **Media**: the bucket is private. Playback and image URLs are HMAC-signed, bound to one method
   and one path, and expire after 1 hour. Range requests are supported for iPhone Safari playback.
@@ -114,9 +114,53 @@ The Worker is the only component that calls Gemini (`web/src/worker/llm.ts`), an
   failure, so the retry can resume from the last completed stage).
 * No automatic expiry is implemented yet (limitation: add an R2 lifecycle rule or a cron purge).
 
+## Normal flow: upload, analyse, report
+
+Nothing is asked of the user between upload and report. When processing ends the Worker analyses the
+video straight away and builds a report. Selecting yourself is optional and asked once:
+
+* **No player selected**: a *general report* about the two pairs. It contains only what does not depend
+  on who is who: the depth gap between the two players of a pair, both on one half, both at the net
+  (`buildPairSeries` takes the two on-court detections on each side of the net at every instant).
+  Movements of an individual ("went up alone", "retreated") need a consistent identity and are not
+  reported. Findings are labelled observations, carry no drill and say that no player was selected.
+* **Player selected** (the "סימון עצמי" button): the personal report with recommendations and drills.
+  Selecting bumps the analysis revision, so the general report can no longer be shown as current.
+
+Every report has a "מה נמדד ומה חסר" block with four parts - court calibration, players and positions,
+when play happened, ball and technique - each marked measured / partial / missing with the reason.
+Manual court marking and point editing are fallbacks: marking is offered only for a static segment that
+has no valid calibration, and confirmation is requested only when it would change the report (below).
+
+## Automatic court calibration
+
+`media-service/padelcv/modelfit.py` is tried first on the background image of each static camera
+segment (the median of up to 40 frames, so players do not hide the floor); the older outline method
+(`calibration.auto_calibrate`) is the second attempt. Nothing needs a corner or the full outline: the
+near baseline and both near corners can be outside the frame, and the camera can sit off-centre.
+
+* **Model**: a pinhole camera with one radial distortion term and a free optical-axis offset (court
+  cameras often deliver a crop of the sensor): position, pan, tilt, roll, focal length, k1, offset.
+  Exported as the floor homography + k1 that the rest of the system already uses.
+* **Fit evidence**: the near service line and the centre service line (painted-line pixels), and the
+  edge of the court surface (side walls and back walls, wherever they are in view). 40 000 random
+  camera poses are scored, the best 12 are refined. Evidence must also be explained: surface-edge
+  pixels have to lie on the projected outline, line pixels in the near half on a projected line.
+* **Hold-out validation**: the far service line and the top of the net (0.88-0.92 m above the floor,
+  so it also tests camera height and depth) are never shown to the fit. Afterwards their predicted
+  positions are compared with the image. The calibration is valid only if at least one of them can be
+  measured, and every measurable one agrees within 0.6 m (or 1.0 m and 3 px far from the camera, where
+  a pixel is a third of a metre). A fit that ends on a search limit is rejected. A failed result is kept
+  with `valid: false` and its reason, and is never used for positions.
+* **Partial view**: `visible_y_range` records how far the floor is in view; a detection whose feet
+  project beyond it gets no court position. A player outside the frame has no position at all.
+* **Moving crop / camera**: calibration is attempted per static segment only. Where the picture
+  moves there is no calibration and no position, automatic or manual.
+* **Cost**: about 60 s of CPU per static segment.
+
 ## Manual court calibration (fallback)
 
-When automatic calibration fails on a static camera segment, the report shows "סימון המגרש". The user
+When both automatic methods fail on a static camera segment, the report shows "סימון המגרש". The user
 picks a frame and marks floor landmarks they can actually see (any of 13: the four corners and every
 service-line / net-line intersection); nothing off-screen has to be guessed. Everything runs in the
 browser and the Worker (`web/src/shared/court.ts`, `web/src/worker/calibration.ts`); no footage leaves
@@ -149,3 +193,13 @@ unless it is true. `confirmed` is true when the user set or accepted the boundar
 editor sends `confirmed: true`, which turns the point into a `user` point and re-analyses it), or
 when `AUTO_CONFIRM_POINTS=on` and the evidence says `corroborated`. Reports carry
 `needsConfirmation` and count unconfirmed intervals separately from analysed ones.
+
+**Asking only when it matters.** For an unconfirmed interval the engine also computes what the
+interval would yield *if* it were play and stores only the count (`PointAnalysis.potential`); the
+would-be findings are discarded. The report asks for confirmation (`needsConfirmation`) only when that
+count is above zero. Otherwise it says that confirming would add nothing and does not send the user to
+the point editor.
+
+**Automatic confirmation stays off.** `AUTO_CONFIRM_POINTS` remains disabled. `lab/rally_cues.py`
+measures how well each cue separates play from not-play on the annotated clips; the results and the
+reason the bar is not met are in `docs/results.md`.

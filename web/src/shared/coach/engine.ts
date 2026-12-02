@@ -1,23 +1,38 @@
 import { observe, resetIds } from './observe';
-import { buildSeries, coverage, deriveSide, RoleSeries, round, teamSide } from './series';
+import { buildPairSeries, buildSeries, coverage, deriveSide, RoleSeries, round, teamSide } from './series';
 import { fmt, pick, S, t } from './text';
 import type {
   AnalysisInput, AnalysisOptions, Confidence, Finding, Focus, Identity, Observation, Pattern, PointAnalysis,
-  PointSpec, Priority, Report, Role,
+  PointSpec, Priority, Report, ReportSection, Role,
 } from './types';
 import { validateFinding } from './schema';
 
-export const ENGINE_VERSION = 'coach-1.0.0';
+export const ENGINE_VERSION = 'coach-1.1.0';
 const MIN_PAIR_COVERAGE = 0.5;
 const HZ = 10;
 
-export function analyzePoint(input: AnalysisInput, identity: Identity, point: PointSpec, opts: AnalysisOptions, videoId: string): PointAnalysis {
+/**
+ * Analyze one interval. `identity` is null when the user has not selected themselves: the result is then a
+ * general one about the two pairs (see analyzeGeneral), with no personal advice.
+ */
+export function analyzePoint(input: AnalysisInput, identity: Identity | null, point: PointSpec, opts: AnalysisOptions, videoId: string): PointAnalysis {
+  const L = S(opts.locale);
+  // No tactical feedback on an interval nobody has established as play: positions measured while someone
+  // collects a ball or walks to the bench look exactly like "went to the net alone".
+  if (!point.confirmed) {
+    // Would confirming it change anything? Count what it would yield and keep only the count: asking a person to
+    // confirm an interval is worth their time only when feedback depends on the answer.
+    const whatIf = analyzeConfirmed(input, identity, { ...point, confirmed: true }, opts, videoId);
+    return { ...skipped(point, L.limitations.unconfirmed), status: 'unconfirmed', potential: whatIf.findings.length };
+  }
+  return analyzeConfirmed(input, identity, point, opts, videoId);
+}
+
+function analyzeConfirmed(input: AnalysisInput, identity: Identity | null, point: PointSpec, opts: AnalysisOptions, videoId: string): PointAnalysis {
+  if (!identity?.me?.length) return analyzeGeneral(input, point, opts, videoId);
   resetIds();
   const L = S(opts.locale);
   const start = Math.max(0, point.start), end = Math.min(input.video.duration, point.end);
-  // No tactical feedback on an interval nobody has established as play: positions measured while someone
-  // collects a ball or walks to the bench look exactly like "went to the net alone".
-  if (!point.confirmed) return { ...skipped(point, L.limitations.unconfirmed), status: 'unconfirmed' };
   const series: Partial<Record<Role, RoleSeries>> = {};
   for (const r of ['me', 'partner', 'opp1', 'opp2'] as Role[]) if (identity[r]?.length) series[r] = buildSeries(input, identity[r], start, end, HZ, r);
   const me = series.me;
@@ -59,6 +74,79 @@ export function analyzePoint(input: AnalysisInput, identity: Identity, point: Po
     pointId: point.id, start, end, status, statusReason: reason,
     coverage: { me: round(cMe, 2), partner: round(cPa, 2), pair: round(cPair, 2) },
     observations, findings: valid, side,
+  };
+}
+
+/**
+ * No player selected: observations about each pair that do not depend on who is who - the depth gap between
+ * the two players, both on one half, both at the net. Movements of an individual ("went up alone", "retreated")
+ * need a consistent identity and are not reported here.
+ */
+function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOptions, videoId: string): PointAnalysis {
+  resetIds();
+  const L = S(opts.locale);
+  const G = L.general;
+  const start = Math.max(0, point.start), end = Math.min(input.video.duration, point.end);
+  const onsets = input.audio.onsets.map((o) => o.t).filter((x) => x >= start && x <= end);
+  const observations: Observation[] = [];
+  const findings: Finding[] = [];
+  let best = 0;
+  const reasons: string[] = [];
+  for (const side of ['near', 'far'] as const) {
+    const [a, b] = buildPairSeries(input, side, start, end, HZ);
+    // left/right is given as seen in the picture for both pairs: nobody's own perspective is known here
+    deriveSide(a, 'near');
+    deriveSide(b, 'near');
+    let k = 0;
+    for (let i = 0; i < a.samples.length; i++) if (a.samples[i].d !== null && b.samples[i].d !== null) k++;
+    const cov = a.samples.length ? k / a.samples.length : 0;
+    best = Math.max(best, cov);
+    const team = G.team[side];
+    if (cov < MIN_PAIR_COVERAGE) { reasons.push(t(opts.locale, G.teamNotMeasured, { team, pct: Math.round(cov * 100) })); continue; }
+    const obs = observe({ me: a, partner: b }, HZ, `${point.id}:${side}`).filter((o) => o.type === 'depth_gap' || o.type === 'same_half' || o.type === 'net_pair');
+    observations.push(...obs);
+    const ctx: Ctx = { input, opts, videoId, point, observations: obs, onsets, cov: { me: cov, partner: cov, pair: cov }, L, start, end };
+    for (const o of obs) {
+      const dur = o.values.duration_s as number;
+      const common = {
+        ...base(ctx, `team_${o.type}`, 'context', ['me', 'partner'], o.start, o.end, [o]),
+        id: `${point.id}:${side}:${o.type}:${Math.round(o.start * 10)}`, team: side, alternative: null as string | null,
+        action: G.action, drill: null, missingEvidence: [L.ballNotTracked, G.noIdentity],
+      };
+      if (o.type === 'depth_gap') {
+        // standing one-up-one-back from the first second is a serve or return formation, chosen on purpose
+        if (o.start - start <= 1.0) continue;
+        const gap = o.values.max_gap_m as number;
+        findings.push({
+          ...common, title: t(opts.locale, G.gapTitle, { team }),
+          moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, G.gapMoment, { gap, dur }) }],
+          interpretation: G.gapInterpretation, alternative: G.gapAlternative, confidence: confidenceFrom(cov, gap >= 4.5 ? 1 : 0.5),
+          focus: ['coordination', 'positioning'], score: 1 + Math.min(dur, 10) / 5 + (gap - 3) / 3,
+        });
+      } else if (o.type === 'same_half') {
+        const half = G.half[o.values.half as string], open = G.half[o.values.open_half as string];
+        findings.push({
+          ...common, title: t(opts.locale, G.halfTitle, { team, half, open }),
+          moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, G.halfMoment, { dur, half }) }],
+          interpretation: L.sameHalf.interpretation, alternative: G.halfAlternative, confidence: confidenceFrom(cov, dur >= 2 ? 1 : 0.5),
+          focus: ['coordination', 'positioning'], score: 0.9 + Math.min(dur, 6) / 4,
+        });
+      } else {
+        findings.push({
+          ...common, title: t(opts.locale, G.netTitle, { team }),
+          moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, G.netMoment, { dur }) }],
+          interpretation: G.netInterpretation, confidence: confidenceFrom(cov, 1),
+          focus: ['positioning', 'coordination'], score: 0.8 + Math.min(dur, 8) / 8,
+        });
+      }
+    }
+  }
+  const valid = findings.filter((f) => validateFinding(f, input.video.duration, observations).ok);
+  const measured = best >= MIN_PAIR_COVERAGE;
+  return {
+    pointId: point.id, start, end, status: measured ? (reasons.length ? 'partial' : 'analyzed') : 'skipped',
+    statusReason: reasons.length ? reasons.join(' ') : null,
+    coverage: { me: 0, partner: 0, pair: round(best, 2) }, observations, findings: valid, side: null,
   };
 }
 
@@ -283,6 +371,8 @@ function positiveFindings(ctx: Ctx): Finding[] {
 // Report assembly
 
 export function selectFindings(all: Finding[], mode: AnalysisOptions['mode'], max = 6): Finding[] {
+  const general = all.filter((f) => f.kind === 'context').sort((a, b) => b.score - a.score);
+  if (general.length) return dedupeOverlaps(general).slice(0, max).sort((a, b) => a.start - b.start);
   const adj = all.filter((f) => f.kind === 'adjustment').sort((a, b) => b.score - a.score);
   const pos = all.filter((f) => f.kind === 'positive').sort((a, b) => b.score - a.score);
   let sel: Finding[];
@@ -305,15 +395,18 @@ export function selectFindings(all: Finding[], mode: AnalysisOptions['mode'], ma
 
 function dedupeOverlaps(f: Finding[]): Finding[] {
   const out: Finding[] = [];
-  for (const x of f) if (!out.some((y) => y.type === x.type && y.pointId === x.pointId && x.start < y.end && y.start < x.end)) out.push(x);
+  for (const x of f) if (!out.some((y) => y.type === x.type && y.team === x.team && y.pointId === x.pointId && x.start < y.end && y.start < x.end)) out.push(x);
   return out;
 }
 
 export function buildReport(args: {
   videoId: string; rev: number; input: AnalysisInput; opts: AnalysisOptions;
   points: { spec: PointSpec; analysis: PointAnalysis | null; failed?: boolean }[];
+  /** No player selected: a general report about the two pairs. */
+  general?: boolean;
 }): Report {
   const { videoId, rev, input, opts } = args;
+  const general = !!args.general;
   const L = S(opts.locale);
   const analyses = args.points.map((p) => p.analysis).filter(Boolean) as PointAnalysis[];
   const all = analyses.flatMap((a) => a.findings);
@@ -348,13 +441,14 @@ export function buildReport(args: {
       };
     });
   const strengths = patterns.filter((p) => p.kind === 'positive');
+  if (general) patterns.length = 0; // patterns and priorities are personal coaching, not part of a general report
 
   const sec = (s: PointAnalysis['status']) => analyses.filter((a) => a.status === s).reduce((x, a) => x + (a.end - a.start), 0);
   const limitations: string[] = [L.limitations.ball, L.limitations.technique];
   const visMax = input.calibrations.find((c) => c.calibration?.valid)?.calibration?.visible_y_range?.[1];
   if (visMax !== undefined && visMax < 19.5) limitations.push(t(opts.locale, L.limitations.nearBack, { m: round(20 - visMax, 1) }));
   const manual = input.calibrations.find((c) => c.calibration?.valid && c.calibration.method === 'manual')?.calibration;
-  if (manual?.check) limitations.push(t(opts.locale, L.limitations.manualCalibration, { n: manual.check.n, m: manual.check.maxHoldOutM.toFixed(1) }));
+  if (manual?.check) limitations.push(t(opts.locale, L.limitations.manualCalibration, { n: manual.check.n, m: (manual.check.maxHoldOutM ?? 0).toFixed(1) }));
   const staticFrac = Number(input.quality.static_camera_frac ?? 1);
   if (staticFrac < 0.95) limitations.push(t(opts.locale, L.limitations.crop, { pct: Math.round((1 - staticFrac) * 100) }));
   if (!input.calibrations.some((c) => c.calibration?.valid)) limitations.push(L.limitations.noCalibration);
@@ -368,7 +462,12 @@ export function buildReport(args: {
   if (opts.mode === 'good') summary.push(L.modeGood);
   const unconfirmed = analyses.filter((a) => a.status === 'unconfirmed').length;
   const judged = analyses.length - unconfirmed;
-  if (unconfirmed) summary.push(unconfirmed === 1 ? L.confirmPointsOne : t(opts.locale, L.confirmPoints, { n: unconfirmed }));
+  // Ask for confirmation only where the answer matters: an interval that would yield nothing even if it were
+  // play is reported as such, and the user is not sent to mark boundaries for no gain.
+  const worthAsking = analyses.filter((a) => a.status === 'unconfirmed' && (a.potential ?? 1) > 0).length;
+  if (general) summary.push(L.general.intro);
+  if (worthAsking) summary.push(worthAsking === 1 ? L.confirmPointsOne : t(opts.locale, L.confirmPoints, { n: worthAsking }));
+  else if (unconfirmed) summary.push(L.confirmNotNeeded);
   // An empty report must say why it is empty. "Nothing met the evidence threshold" is true only when
   // positions were actually measured; when no confirmed point could be measured, give that reason instead.
   const measured = analyses.filter((a) => a.status === 'analyzed' || a.status === 'partial').length;
@@ -381,8 +480,10 @@ export function buildReport(args: {
       if (reasons.length) summary.push(L.noFindingsWhy, ...reasons);
     }
   }
-  const headline = unconfirmed && !judged ? L.headlineConfirm
+  const headline = worthAsking && !judged ? L.headlineConfirm
+    : unconfirmed && !judged ? L.headlineNoPlay
     : judged > 0 && !measured ? L.headlineNotMeasured
+    : general ? (findings.length ? t(opts.locale, L.general.headline, { n: findings.length }) : L.general.headlineNone)
     : findings.length === 0 ? L.headlineNone
     : findings.length === 1 ? L.headlineOne : t(opts.locale, L.headlineReady, { n: findings.length });
 
@@ -395,8 +496,10 @@ export function buildReport(args: {
       status: p.failed ? 'failed' : p.analysis?.status ?? 'pending', statusReason: p.analysis?.statusReason ?? null,
       findingCount: p.analysis?.findings.length ?? 0, confirmed: p.spec.confirmed,
     })),
-    needsConfirmation: unconfirmed > 0,
-    patterns, priorities: priorities.slice(0, 3), strengths,
+    needsConfirmation: worthAsking > 0,
+    general,
+    sections: buildSections(input, opts, args.points, general),
+    patterns, priorities: general ? [] : priorities.slice(0, 3), strengths: general ? [] : strengths,
     coverage: {
       totalSeconds: round(input.video.duration, 1),
       analyzedSeconds: round(sec('analyzed'), 1), partialSeconds: round(sec('partial'), 1), skippedSeconds: round(sec('skipped'), 1),
@@ -411,6 +514,64 @@ export function buildReport(args: {
     limitations: [...new Set(limitations)],
     engine: { version: ENGINE_VERSION, llm: false },
   };
+}
+
+/**
+ * What was measured and what is missing, part by part. A report with few or no findings must still say what the
+ * analysis could see: which evidence exists, which does not, and what the missing part prevents.
+ */
+function buildSections(input: AnalysisInput, opts: AnalysisOptions, points: { spec: PointSpec; analysis: PointAnalysis | null }[], general: boolean): ReportSection[] {
+  const L = S(opts.locale), X = L.sections, loc = opts.locale;
+  const out: ReportSection[] = [];
+  const dur = input.video.duration || 0;
+  const analyses = points.map((p) => p.analysis).filter(Boolean) as PointAnalysis[];
+  // court
+  const cals = input.calibrations.filter((c) => c.calibration?.valid);
+  const calSec = cals.reduce((s, c) => s + (c.end - c.start), 0);
+  const staticSec = input.camera_segments.filter((s) => s.static).reduce((s, c) => s + (c.end - c.start), 0);
+  const court: string[] = [];
+  for (const c of cals) {
+    const k = c.calibration!;
+    const span = `${fmt(c.start)}–${fmt(c.end)}`;
+    const m = k.check?.maxHoldOutM;
+    if (k.method === 'manual') court.push(t(loc, X.courtManual, { span, n: k.check?.n ?? 0, m: (m ?? 0).toFixed(1) }));
+    else if (k.check && m !== null && m !== undefined) court.push(t(loc, X.courtAutoChecked, { span, n: k.check.n, m: m.toFixed(1) }));
+    else court.push(t(loc, X.courtAuto, { span }));
+    if (k.visible_y_range[1] < 19.5) court.push(t(loc, L.limitations.nearBack, { m: round(20 - k.visible_y_range[1], 1) }));
+  }
+  if (dur && staticSec < 0.95 * dur) court.push(t(loc, X.courtMoving, { pct: Math.round((1 - staticSec / dur) * 100) }));
+  if (cals.length && calSec < staticSec - 1) court.push(X.courtUncalibrated);
+  if (!cals.length) court.push(X.courtNone);
+  out.push({ key: 'court', title: X.court, status: !cals.length ? 'missing' : dur && calSec >= 0.95 * dur ? 'ok' : 'partial', lines: court });
+  // players
+  // tracks are fragments of people, so their number says little; the most that are present at one moment does
+  const long = input.tracks.filter((tr) => tr.end - tr.start >= 3);
+  const people = long.reduce((mx, tr) => Math.max(mx, long.filter((o) => o.start <= tr.start && o.end >= tr.start).length), 0);
+  const players: string[] = [t(loc, X.people, { n: people })];
+  const done = analyses.filter((a) => a.status === 'analyzed' || a.status === 'partial');
+  const weighted = (f: (a: PointAnalysis) => number) => {
+    const w = done.reduce((s, a) => s + (a.end - a.start), 0);
+    return w ? Math.round((done.reduce((s, a) => s + f(a) * (a.end - a.start), 0) / w) * 100) : 0;
+  };
+  if (general) players.push(X.noIdentity);
+  else if (done.length) players.push(t(loc, X.coverageMe, { me: weighted((a) => a.coverage.me), pair: weighted((a) => a.coverage.pair) }));
+  if (!cals.length) players.push(X.playersNoCourt);
+  const pairLow = done.some((a) => a.coverage.pair < MIN_PAIR_COVERAGE);
+  out.push({ key: 'players', title: X.players, status: !cals.length || !people ? 'missing' : general || pairLow ? 'partial' : 'ok', lines: players });
+  // play
+  const conf = points.filter((p) => p.spec.confirmed), cand = points.filter((p) => !p.spec.confirmed);
+  const play: string[] = [];
+  if (conf.length) play.push(t(loc, X.playConfirmed, { n: conf.length, s: round(conf.reduce((s, p) => s + (p.spec.end - p.spec.start), 0), 1) }));
+  for (const p of cand) {
+    const span = `${fmt(p.spec.start)}–${fmt(p.spec.end)}`;
+    const ev = p.spec.play;
+    const why = ev?.status === 'corroborated' ? X.playWhyChecked : ev?.reason === 'one_sided_motion' ? X.playWhyOneSided : ev?.reason === 'no_court_positions' ? X.playWhyNoCourt : X.playWhyAudio;
+    play.push(t(loc, (p.analysis?.potential ?? 1) > 0 ? X.playCandidateAsk : X.playCandidateEmpty, { span, why }));
+  }
+  if (!points.length) play.push(X.playNone);
+  out.push({ key: 'play', title: X.play, status: conf.length && !cand.length ? 'ok' : conf.length ? 'partial' : 'missing', lines: play });
+  out.push({ key: 'ball', title: X.ball, status: 'missing', lines: [L.limitations.ball, L.limitations.technique] });
+  return out;
 }
 
 /** For an adjustment pattern, find a point where the same decision type was handled the positive way. */

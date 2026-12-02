@@ -109,3 +109,24 @@ export async function uploadVideo(file: File, o: UploadOptions): Promise<string>
   forgetUpload(file);
   return videoId;
 }
+
+/** Upload for a feed post: same parts and retries, without cross-session resume (feed files are small). */
+export async function uploadPostFile(file: File, postId: string, partSize: number, onSent: (bytes: number) => void): Promise<void> {
+  const total = Math.ceil(file.size / partSize);
+  let base = 0;
+  for (let n = 1; n <= total; n++) {
+    const blob = file.slice((n - 1) * partSize, Math.min(file.size, n * partSize));
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await putPart(`/api/posts/${postId}/parts/${n}`, blob, (b) => onSent(base + b));
+        break;
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0;
+        if (!(status === 0 || status >= 500 || status === 429) || attempt >= 5) throw e;
+        await sleep(1000 * 2 ** (attempt - 1));
+      }
+    }
+    base += blob.size;
+    onSent(base);
+  }
+}

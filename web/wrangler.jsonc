@@ -9,7 +9,7 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/media/*", "/internal/*"]
+    "run_worker_first": ["/api/*", "/media/*", "/internal/*", "/pm/*"]
   },
   "vars": {
     "ENVIRONMENT": "local",
@@ -43,6 +43,9 @@
         "ENVIRONMENT": "production",
         "MEDIA_SERVICE_URL": "https://REPLACE-WITH-MEDIA-SERVICE-URL",
         "PUBLIC_BASE_URL": "https://my-padel-coach.naorlad98.workers.dev",
+      // Sender for verification codes and password resets. The domain is verified in the Resend account;
+      // the key (RESEND_API_KEY, a Worker secret) is a sending-only key scoped to this domain.
+      "MAIL_FROM": "MyPadelCoach <no-reply@nakama-software.com>",
         "MAX_UPLOAD_BYTES": "8589934592"
       },
       "d1_databases": [

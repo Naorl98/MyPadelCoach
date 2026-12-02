@@ -117,6 +117,12 @@ Migration `0002_manual_calibration.sql` is applied to the production D1
 the live site in a 390 px browser: calibration-failure card → "סימון המגרש" → 9 landmarks marked →
 projected lines shown → saved → report recomputed. Results are in `docs/results.md`.
 
+### Automatic flow (2 Dec 2026)
+
+Worker version `a6a21108`. No migration. The media service must be restarted after a code change
+(`start-beta.ps1` starts it when it is not running); it was reloaded while idle and the tunnel address
+did not change. Live results are in `docs/results.md`.
+
 ## What runs on the current account without any billing
 
 Checked on 27 Nov 2026 against the Workers limits documentation and, read-only, against the Free
@@ -170,6 +176,7 @@ npm run db:migrate:production
 openssl rand -hex 32 | npx wrangler secret put SERVICE_SECRET --env production
 openssl rand -hex 32 | npx wrangler secret put URL_SIGNING_SECRET --env production
 npx wrangler secret put GEMINI_API_KEY --env production    # optional; paste the key when prompted
+npx wrangler secret put RESEND_API_KEY --env production    # sending-only Resend key for sign-in mail; sender is MAIL_FROM in wrangler.jsonc
 ```
 
 Deploy the media service (any container host; image built from `media-service/Dockerfile`) with

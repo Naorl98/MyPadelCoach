@@ -7,6 +7,96 @@ All numbers below were measured on the development laptop (CPU only) on 2026-11-
 > below for the record, marked as superseded) was wrong, and the three findings built on it were
 > never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
 
+## Automatic flow: calibration without the near baseline, rally cues, general report (2 Dec 2026)
+
+Priority change: upload → analyse → report with no step in between. Manual court marking and point
+editing are fallbacks. Method details are in `docs/architecture.md`.
+
+### Why the red-court clip failed before (recorded baseline, build b7bf894)
+
+`pushit_clip_clip_8184336_original.mp4`, 31.4 s, fixed camera behind the near baseline.
+
+| Stage | What happened | Why |
+| --- | --- | --- |
+| Camera | one static segment, 0–31 s | correct |
+| Court calibration | fit found, **rejected**: reprojection 6.9 px (limit 6), line support 0.67 | the old method fits the four-sided outline of the court surface. The near baseline and both near corners are outside the frame, so the bottom side of the outline is the frame edge, not a court line |
+| Positions | none; every track has no side | follows from the rejected calibration |
+| Point segmentation | **one** interval, 0–29.97 s, 22 impacts, "unverified / no court positions" | proposals come from audio only. Impacts continue through the 18 s pause (balls being hit back, neighbouring courts), so no silence splits the interval. The real play is 0–1.4 s and 19.2–24.3 s |
+
+The blue-court wide clip (`8088277_original`): one interval 0.48–24.4 s, of which only 19.4–23 s is
+play; the rest is a player collecting a ball. Its calibration worked with the old method.
+
+### Automatic calibration, measured
+
+| Clip | Result | Hold-out landmarks (never used in the fit) | Cross-check |
+| --- | --- | --- | --- |
+| Red court (near baseline off-screen) | **valid** | far service line 0.40 m / 3 px off (33 of 34 samples); net top not measurable (scatter 0.3 m) | vs. the hand marking of 1 Dec: median 0.37 m, max 0.69 m |
+| Blue court wide | **valid** | far service line −0.35 m / −3 px; net top 0.02 m | vs. the old outline calibration: median 0.16 m, max 0.58 m |
+| Rendered court, camera behind the baseline, near baseline + corners off-screen | valid, floor error < 0.35 m against the true camera | both | test |
+| Rendered court, camera at a near **corner** | valid, floor error < 0.35 m | both | test |
+| Rendered court with the far service line painted about a metre off | **rejected** by the hold-out check | far service line | test |
+
+* Three random seeds per real clip give the same camera (≤ 0.04 m apart on the red court, ≤ 0.01 m on the blue).
+* The hand marking of 1 Dec had put the three far-service-line landmarks on a fence shadow about 5 px
+  below the painted line; the automatic ridge detector first made the same mistake and was corrected.
+* **Not verified on footage: a real corner camera.** Both real samples are filmed from behind the
+  middle of the near baseline. The corner case is covered only by a rendered court.
+* A far service line that is 3 px wide leaves the hold-out check with about 0.4 m of resolution at
+  that depth. Positions near the far back wall carry that uncertainty.
+
+### Which cues separate play from not-play (`lab/rally_cues.py`)
+
+Scored per half second against the hand annotation; AUC 0.5 = useless, 1.0 = perfect.
+
+| Cue | Red court (7.0 s play / 24.5 s not) | Blue court (3.5 s / 28.0 s) |
+| --- | --- | --- |
+| fastest near-side player | 0.80 | 0.15 |
+| fastest far-side player | 0.42 | 0.62 |
+| both sides moving (the slower side's fastest player) | 0.57 | 0.24 |
+| total player speed | 0.66 | 0.47 |
+| audio impacts within ±1.5 s | 0.67 | 0.93 |
+| both sides moving, gated by an impact | 0.57 | 0.32 |
+| visible ball motion | not usable: the earlier lab run detected the ball in 1.7 % of frames |
+
+A threshold chosen on one clip and applied to the other: precision 0.00 / recall 0.00 one way,
+precision 0.24 / recall 1.00 the other. **No cue or combination transfers between the two clips.**
+During the blue clip's exchange the near player stands still and the partner is out of frame; during
+both pauses people walk faster than they move in play. With the new calibration the existing
+"both sides moved around impacts" check labels the whole 0–30 s interval of the red clip
+"corroborated" although 18 s of it is a pause — it would have been wrong to trust it.
+
+Consequence: automatic confirmation is **not** enabled (`AUTO_CONFIRM_POINTS` stays off). Validation
+needs separately annotated clips with real rallies; the available footage holds 10.5 s of play in
+two clips, which is also the data any rule would have been tuned on. What changed instead: the
+report asks for confirmation only when the interval would yield a finding if it were play.
+
+### Engine results on the red clip (local, real tracking data, new calibration)
+
+| Run | Result |
+| --- | --- |
+| No input at all (general, automatic interval) | no findings; "one interval awaits confirmation — confirming would add findings" (5 would-be observations about the far pair, at 0, 2.8, 10.9, 13.3 and 23.6 s - four of the five start inside the pause or after the point; none is shown) |
+| General, play confirmed as 0–1.4 s and 19.2–24.3 s | empty report. Measured: the far pair 3.6 m apart in depth for 3.7 s from 19.2 s — the serve-return formation, which is correctly not reported |
+| Four viewpoints, same confirmed play (near-left, near-right, far-left, far-right as "me") | empty report in all four; coverage of the selected player 0.77–1.0 |
+
+The empty report is the correct answer for 6.5 s of play made of the end of one rally and one served
+point. **No positive coaching finding has been verified on real footage.**
+
+### Live beta, 2 Dec 2026 (Worker version a6a21108, media service on the laptop, 390 px Hebrew UI)
+
+| Clip | Ran automatically | User had to intervene | Result |
+| --- | --- | --- | --- |
+| Red court, near baseline off-screen | upload -> general report in 3 min 14 s; court calibrated (0.4 m against the held-out far service line) | to get tactical analysis: mark when play happened (0-1.4 s, 19.2-24.3 s). For a personal report: select yourself, including joining the broken tracks of one player (11 tracks for 4 players) | no findings before confirmation; after it, empty general report and empty personal report from each of the four viewpoints (selected player measured 84-100 % of the confirmed time) |
+| Blue court, ball collection | upload -> general report; court calibrated (0.3 m against two held-out landmarks) | none taken | no tactical finding; the interval is shown as "impacts heard but only one side moved - possibly ball collection" and awaits confirmation |
+| Vertical moving crop (`8088267_ai`) | upload -> general report | none; no court marking is offered because the picture moves, and no confirmation is requested because it would add nothing | no positions, no findings; the report says the crop moves 100 % of the time |
+
+The three uploads were deleted afterwards. Nothing was sent to Gemini.
+
+**Verified useful finding: none.** The footage holds 10.5 s of play in total and its correct report is
+empty. What is verified is the negative side: no finding is produced for a pause, ball collection or a
+moving crop. One weakness remains visible: for the ball-collection clip the report still says that
+confirming the interval would add findings; a user who confirms it unchanged would get observations
+about a pause.
+
 ## Red-court clip with manual court calibration (1 Dec 2026)
 
 `pushit_clip_clip_8184336_original.mp4` (31.4 s, fixed high camera, private, git-ignored). Automatic

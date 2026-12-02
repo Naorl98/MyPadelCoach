@@ -20,6 +20,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, 'network');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && (data as any).error === 'sign_in_required') dispatchEvent(new Event('mpc-signed-out'));
   if (!res.ok) throw new ApiError(res.status, (data as any).error ?? 'error', (data as any).message, data);
   return data as T;
 }
@@ -30,6 +31,8 @@ export type Mode = 'good' | 'bad' | 'open' | 'points' | 'match';
 export interface VideoListItem {
   id: string; title: string; kind: 'clip' | 'match'; mode: Mode; status: VideoStatus; status_detail: string | null;
   duration: number | null; created_at: number; job_status: string | null; job_progress: number | null;
+  job_retryable: number | null; needs_confirmation: number | null; findings_n: number | null; headline: string | null; general: number | null;
+  court_status: 'ok' | 'partial' | 'missing' | null; points_limited: number; shared_from: string | null; shared_with: number;
 }
 export interface PointRow {
   id: string; idx: number; start_s: number; end_s: number; source: 'auto' | 'user'; confidence: string | null;
@@ -40,7 +43,7 @@ export interface VideoDetail {
   video: {
     id: string; title: string; filename: string; size: number; kind: 'clip' | 'match'; mode: Mode; level: string; focus: string[];
     status: VideoStatus; statusDetail: string | null; duration: number | null; width: number | null; height: number | null;
-    identity: Identity | null; analysisRev: number; quality: Record<string, any> | null; createdAt: number;
+    identity: Identity | null; analysisRev: number; quality: Record<string, any> | null; createdAt: number; shared?: boolean;
   };
   job: { id: string; type: string; status: string; stage: string | null; progress: number; attempts: number; maxAttempts: number; error: string | null; retryable: boolean; updatedAt: number } | null;
   points: PointRow[];
@@ -66,14 +69,98 @@ export interface CalibrationState {
   manual: { start: number; end: number; t: number; points: MarkedPoint[]; check: CalibrationCheck; support: [number, number] }[];
 }
 
-let sessionReady: Promise<unknown> | null = null;
-/** Make sure the device session cookie exists before the first authenticated call. */
-export function ensureSession() {
-  sessionReady ??= request('GET', '/api/session').catch((e) => { sessionReady = null; throw e; });
-  return sessionReady;
+/** Sessions are created only by signing in; kept so callers need not change. */
+export const ensureSession = () => Promise.resolve();
+
+export interface Court { id: string; name: string; city: string | null; status?: 'active' | 'suggested' }
+export interface Level { level: number; bySkill: Record<string, number>; priority: string; strengths: string[]; source: 'questionnaire'; clips: number; assessedAt: number }
+export interface Me {
+  id: string; registered: boolean; username: string | null; displayName: string | null; email: string | null; emailVerified: boolean; mailAvailable: boolean; pendingEmail: string | null;
+  city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null; visibility: Record<string, boolean>;
+  level: Level | null; courts: Court[]; videoCount: number;
 }
+/** Who is looking at the app: nobody signed in, an account that still has to verify its address, or a member. */
+export type Who =
+  | { state: 'none'; deviceAnalyses: number; mailAvailable: boolean }
+  | { state: 'unverified'; email: string | null; displayName: string | null; mailAvailable: boolean; codeSent: boolean; resendIn: number }
+  | ({ state: 'verified' } & Me);
+export interface PublicProfile {
+  username: string; displayName: string; isMe: boolean; city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null;
+  level: { level: number; source: string } | null; courts: Court[] | null; videoCount: number | null;
+}
+export interface PostFinding { type: string; title: string; interpretation: string; action: string; confidence: string; start: number; end: number }
+export interface Post {
+  id: string; mine: boolean; status: 'uploading' | 'processing' | 'draft' | 'published' | 'unpublished' | 'failed'; statusDetail: string | null;
+  author: { username: string; name: string }; caption: string; court: Court | null; duration: number | null; width: number | null; height: number | null;
+  findings: PostFinding[]; likes: number; liked: boolean; comments: number; createdAt: number; publishedAt: number | null; clipUrl: string | null; posterUrl: string | null;
+}
+export interface Comment { id: string; parentId: string | null; kind: 'comment' | 'feedback'; atS: number | null; body: string; deleted: boolean; createdAt: number; mine: boolean; author: { username: string; name: string } }
+export interface ShareItem { id: string; created_at: number; expires_at: number; accepted_at: number | null; partner: string | null }
+
+export interface ChatUser { username: string; name: string }
+export interface ConvItem { id: string; kind: 'direct' | 'group'; title: string; peer: ChatUser | null; state: 'active' | 'requested' | 'invited'; role: string; unread: number; inviter: string | null; members: number | null; last: { kind: string; body: string; mine: boolean } | null; at: number }
+export interface ConvInfo { id: string; kind: 'direct' | 'group'; title: string; state: 'active' | 'requested' | 'invited'; role: 'owner' | 'member'; inviter: string | null; peer: (ChatUser & { state: string; blocked: boolean }) | null; members: (ChatUser & { role: string; state: string; me: boolean })[]; membersCount: number }
+export interface SharedPost { id?: string; caption?: string; duration?: number | null; author?: string; posterUrl?: string; unavailable?: boolean }
+export interface Msg { id: number; kind: 'text' | 'post' | 'game' | 'system'; body: string; hidden: boolean; at: number; mine: boolean; author: ChatUser; post?: SharedPost; gameId?: string }
+export interface Game { id: string; court: { id: string; name: string; city: string | null }; startsAt: number; capacity: number; note: string; status: 'open' | 'cancelled'; organizer: ChatUser; isOrganizer: boolean; players: ChatUser[]; joined: boolean; left: number; updatedAt: number }
+export interface MsgPage { messages: Msg[]; games: Game[]; more: boolean; state: string; peerState: string | null; now: number }
+export interface GameIn { courtId: string; startsAt: string; capacity: number; note: string }
 
 export const api = {
+  unread: () => request<{ unread: number; requests: number }>('GET', '/api/chat/unread'),
+  chats: () => request<{ conversations: ConvItem[] }>('GET', '/api/chat'),
+  chat: (id: string) => request<ConvInfo>('GET', `/api/chat/${id}`),
+  chatDirect: (username: string, body?: string, postId?: string) => request<{ id: string }>('POST', '/api/chat/direct', { username, body, postId }),
+  chatGroup: (title: string, usernames: string[]) => request<{ id: string; skipped: string[] }>('POST', '/api/chat/groups', { title, usernames }),
+  chatMessages: (id: string, q: string) => request<MsgPage>('GET', `/api/chat/${id}/messages${q}`),
+  chatSend: (id: string, b: { body?: string; postId?: string }) => request<{ id: number }>('POST', `/api/chat/${id}/messages`, b),
+  chatRead: (id: string, upTo: number) => request<{ ok: true }>('POST', `/api/chat/${id}/read`, { upTo }),
+  chatAnswer: (id: string, accept: boolean) => request<{ state: string }>('POST', `/api/chat/${id}/${accept ? 'accept' : 'decline'}`),
+  chatLeave: (id: string) => request<{ state: string }>('POST', `/api/chat/${id}/leave`),
+  chatRename: (id: string, title: string) => request<{ title: string }>('PATCH', `/api/chat/${id}`, { title }),
+  chatInvite: (id: string, usernames: string[]) => request<{ skipped: string[] }>('POST', `/api/chat/${id}/members`, { usernames }),
+  chatRemove: (id: string, username: string) => request<{ ok: true }>('DELETE', `/api/chat/${id}/members/${encodeURIComponent(username)}`),
+  block: (username: string, on: boolean) => (on ? request<{ ok: true }>('POST', '/api/blocks', { username }) : request<{ ok: true }>('DELETE', `/api/blocks/${encodeURIComponent(username)}`)),
+  report: (targetType: 'message' | 'user', targetId: string, reason: string) => request<{ ok: true }>('POST', '/api/reports', { targetType, targetId, reason }),
+  gameCreate: (conv: string, g: GameIn) => request<{ game: Game }>('POST', `/api/chat/${conv}/games`, g),
+  gameEdit: (id: string, g: GameIn) => request<{ game: Game }>('PATCH', `/api/games/${id}`, g),
+  gameAct: (id: string, act: 'join' | 'leave' | 'cancel') => request<{ game: Game }>('POST', `/api/games/${id}/${act}`),
+  feed: (cursor: string | null, user?: string) => request<{ posts: Post[]; next: string | null }>('GET', `/api/feed?${cursor ? `cursor=${cursor}&` : ''}${user ? `user=${encodeURIComponent(user)}` : ''}`),
+  myPosts: () => request<{ posts: Post[] }>('GET', '/api/posts/mine'),
+  post: (id: string) => request<{ post: Post }>('GET', `/api/posts/${id}`),
+  createPost: (b: Record<string, unknown>) => request<{ id: string; partSize?: number; parts?: number }>('POST', '/api/posts', b),
+  completePost: (id: string) => request<{ status: string }>('POST', `/api/posts/${id}/complete`),
+  patchPost: (id: string, b: { caption?: string; courtId?: string | null }) => request<{ post: Post }>('PATCH', `/api/posts/${id}`, b),
+  publishPost: (id: string) => request<{ status: string }>('POST', `/api/posts/${id}/publish`, { confirmRights: true }),
+  unpublishPost: (id: string) => request<{ status: string }>('POST', `/api/posts/${id}/unpublish`),
+  retryPost: (id: string) => request<{ status: string }>('POST', `/api/posts/${id}/retry`),
+  deletePost: (id: string) => request<{ ok: true }>('DELETE', `/api/posts/${id}`),
+  like: (id: string, on: boolean) => request<{ liked: boolean; likes: number }>(on ? 'PUT' : 'DELETE', `/api/posts/${id}/like`),
+  comments: (id: string, after: number) => request<{ comments: Comment[]; next: number | null }>('GET', `/api/posts/${id}/comments?after=${after}`),
+  addComment: (id: string, b: { body: string; parentId: string | null; kind: 'comment' | 'feedback'; atS: number | null }) => request<{ id: string }>('POST', `/api/posts/${id}/comments`, b),
+  deleteComment: (id: string) => request<{ ok: true }>('DELETE', `/api/comments/${id}`),
+  flag: (targetType: 'post' | 'comment', targetId: string, reason: string) => request<{ ok: true }>('POST', '/api/flags', { targetType, targetId, reason }),
+  who: () => request<Who>('GET', '/api/me'),
+  register: (b: { email: string; password: string; fullName: string; age: number; gender: string; hand: string }) => request<Who>('POST', '/api/auth/register', b),
+  login: (b: { email: string; password: string; claim: boolean }) => request<Who & { claimed: number }>('POST', '/api/auth/login', b),
+  logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
+  verifyCode: (code: string) => request<Who>('POST', '/api/auth/code', { code }),
+  resendCode: () => request<Who>('POST', '/api/auth/code/resend'),
+  cancelEmailChange: () => request<{ ok: true }>('POST', '/api/auth/email/cancel'),
+  recover: (email: string) => request<{ ok: true }>('POST', '/api/auth/recover', { email }),
+  resetPassword: (token: string, password: string) => request<{ ok: true }>('POST', '/api/auth/reset', { token, password }),
+  setEmail: (email: string, password?: string) => request<Who>('POST', '/api/auth/email', { email, password }),
+  changePassword: (current: string, next: string) => request<{ ok: true }>('POST', '/api/auth/password', { current, next }),
+  saveProfile: (b: Record<string, unknown>) => request<Me>('PUT', '/api/profile', b),
+  publicProfile: (username: string) => request<PublicProfile>('GET', `/api/users/${encodeURIComponent(username)}`),
+  courts: (q: string) => request<{ courts: Court[] }>('GET', `/api/courts?q=${encodeURIComponent(q)}`),
+  suggestCourt: (name: string, city?: string) => request<{ court: Court }>('POST', '/api/courts/suggest', { name, city }),
+  saveLevel: (answers: Record<string, number>) => request<{ level: Level }>('POST', '/api/level', { answers }),
+  shares: (id: string) => request<{ shares: ShareItem[] }>('GET', `/api/videos/${id}/shares`),
+  createShare: (id: string) => request<{ id: string; token: string; url: string; expiresAt: number }>('POST', `/api/videos/${id}/shares`),
+  revokeShare: (id: string, shareId: string) => request<{ ok: true }>('DELETE', `/api/videos/${id}/shares/${shareId}`),
+  invite: async (token: string) => (await ensureSession(), request<{ ownerName: string | null; duration: number | null; createdAt: number; own: boolean; acceptedVideoId: string | null }>('GET', `/api/shares/${token}`)),
+  acceptInvite: (token: string) => request<{ videoId: string }>('POST', `/api/shares/${token}/accept`),
   health: () => request<{ ok: boolean; env: string; storage: boolean }>('GET', '/api/health'),
   listVideos: async () => (await ensureSession(), request<{ videos: VideoListItem[] }>('GET', '/api/videos')),
   createVideo: async (b: { filename: string; size: number; contentType: string; mode: Mode; focus: string[]; level: string }) =>

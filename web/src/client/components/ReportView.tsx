@@ -112,7 +112,16 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
 
       {analyzing && <p className="notice" role="status" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
 
-      {!analyzing && points.some((p) => p.status === 'unconfirmed') && (
+      {!analyzing && r && !v.identity && (
+        <section className="card stack tight notice" role="status">
+          <h3>{t.personalTitle}</h3>
+          <p>{t.personalBody}</p>
+          <button className="btn primary" onClick={onFixIdentity}>{t.personalCta}</button>
+        </section>
+      )}
+
+      {/* asked only when confirming would add something to the report */}
+      {!analyzing && (r ? r.needsConfirmation : points.some((p) => p.status === 'unconfirmed')) && (
         <section className="card stack tight notice" role="status">
           <h3>{t.confirmTitle}</h3>
           <p>{t.confirmBody}</p>
@@ -178,6 +187,18 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
             </section>
           )}
 
+          {r.sections && r.sections.length > 0 && (
+            <section className="card stack tight">
+              <h3>{t.measuredTitle}</h3>
+              {r.sections.map((s) => (
+                <div key={s.key} className="stack tight sect">
+                  <div className="row"><strong className="grow">{s.title}</strong><span className={`pill m-${s.status}`}>{t.sectionStatus[s.status]}</span></div>
+                  <ul className="plain small">{s.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                </div>
+              ))}
+            </section>
+          )}
+
           <section className="card stack tight">
             <h3>{t.coverage}</h3>
             <p className="muted small">{fill(t.coverageLine, { a: r.coverage.points.analyzed, p: r.coverage.points.partial, s: r.coverage.points.skipped, f: r.coverage.points.failed })} · <span dir="ltr">{clock(r.coverage.analyzedSeconds + r.coverage.partialSeconds)} / {clock(r.coverage.totalSeconds)}</span></p>
@@ -212,7 +233,7 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
         {!editing && points.some((p) => p.source === 'auto') && <p className="muted small">{t.proposed}</p>}
         {!editing && points.filter((p) => p.status_detail).map((p) => <p key={p.id} className="muted small">{fill(t.point, { n: p.idx + 1 })}: {p.status_detail}</p>)}
       </section>
-      <button className="btn" onClick={onFixIdentity}>{t.changeIdentity}</button>
+      <button className="btn" onClick={onFixIdentity}>{v.identity ? t.changeIdentity : t.personalCta}</button>
       {cal?.manual.length ? <div className="row"><span className="muted small grow">{t.court.manualNote}</span><button className="btn small" onClick={onMarkCourt}>{t.court.edit}</button></div> : null}
     </div>
   );
@@ -223,7 +244,7 @@ function FindingCard({ f, active, pointLabel, onPlay }: { f: Finding; active: bo
   return (
     <article className={`card stack tight finding k-${f.kind} ${active ? 'active' : ''}`}>
       <div className="row">
-        <span className={`pill k-${f.kind}`}>{f.kind === 'positive' ? t.positive : t.adjustment}</span>
+        <span className={`pill k-${f.kind}`}>{f.kind === 'positive' ? t.positive : f.kind === 'context' ? t.observation : t.adjustment}</span>
         {pointLabel && <span className="muted small">{pointLabel}</span>}
         <span className="grow" />
         <span className="muted small">{t.confidence[f.confidence]}</span>
@@ -239,7 +260,7 @@ function FindingCard({ f, active, pointLabel, onPlay }: { f: Finding; active: bo
         </ul>
       </div>
       <p><strong>{t.meaning}: </strong>{f.interpretation}</p>
-      <p className="action"><strong>{t.tryNext}: </strong>{f.action}</p>
+      <p className="action">{f.kind !== 'context' && <strong>{t.tryNext}: </strong>}{f.action}</p>
       {f.drill && <p><strong>{t.drill}: </strong>{f.drill}</p>}
       {(f.alternative || f.missingEvidence.length > 0) && (
         <details>

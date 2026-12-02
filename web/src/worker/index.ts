@@ -2,6 +2,8 @@ import { routeApi, routeInternal, routeMedia } from './api';
 import type { Env, JobMessage } from './env';
 import { buildVideoReport, dispatchIngest, runPointAnalysis, sweepStaleJobs } from './jobs';
 import { errorResponse, logSafe } from './lib';
+import { dispatchClip, routePostMedia, sweepPosts } from './feed';
+import { sweepPendingRegistrations } from './authflow';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
@@ -17,6 +19,7 @@ export default {
     try {
       if (url.pathname.startsWith('/api/')) res = await routeApi(req, env, url);
       else if (url.pathname.startsWith('/media/')) res = await routeMedia(req, env, url);
+      else if (url.pathname.startsWith('/pm/')) res = await routePostMedia(req, env, url);
       else if (url.pathname.startsWith('/internal/')) res = await routeInternal(req, env, url);
       else res = await env.ASSETS.fetch(req);
     } catch (e) {
@@ -38,6 +41,10 @@ export default {
         } else if (body.type === 'analyze') {
           await runPointAnalysis(env, body, msg.attempts >= 3);
           msg.ack();
+        } else if (body.type === 'clip') {
+          const r = await dispatchClip(env, body.postId);
+          if (r === 'retry') msg.retry({ delaySeconds: Math.min(300, 15 * 2 ** Math.min(msg.attempts, 4)) });
+          else msg.ack();
         } else if (body.type === 'report') {
           await buildVideoReport(env, body.videoId, body.rev);
           msg.ack();
@@ -53,5 +60,7 @@ export default {
 
   async scheduled(_c: ScheduledController, env: Env): Promise<void> {
     await sweepStaleJobs(env);
+    await sweepPosts(env);
+    await sweepPendingRegistrations(env).catch((e) => logSafe('sweep.pending_failed', { error: String(e).slice(0, 120) }));
   },
 } satisfies ExportedHandler<Env, JobMessage>;

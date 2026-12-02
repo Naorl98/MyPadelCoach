@@ -1,4 +1,5 @@
 // Integration tests: the real Worker (workerd, local D1 / R2 / Queues) talking to an in-process fake
+import { israelToUtc, utcToIsrael } from '../src/shared/time';
 // media service that speaks the same signed protocol as media-service/server.py.
 // The fixture is synthetic tracking data — no real footage is used or committed.
 import assert from 'node:assert/strict';
@@ -23,7 +24,8 @@ interface JobSpec { job_id: string; lease: string; video_id: string; kind: strin
 let worker: Unstable_DevWorker;
 let service: Server;
 let persist: string;
-const svc = { mode: 'auto' as 'auto' | 'hold', jobs: [] as JobSpec[], badSignatures: 0, sourceHashes: new Map<string, string>(), scenarios: ['staggered', 'together', 'staggered'] as const, input: null as (() => AnalysisInput) | null };
+interface ClipSpec { clip_id: string; token: string; source_url: string; upload_url: string; callback_url: string; start: number; end: number }
+const svc = { clipMode: 'auto' as 'auto' | 'hold' | 'fail', clips: [] as ClipSpec[], mode: 'auto' as 'auto' | 'hold', jobs: [] as JobSpec[], badSignatures: 0, sourceHashes: new Map<string, string>(), scenarios: ['staggered', 'together', 'staggered'] as const, input: null as (() => AnalysisInput) | null };
 
 const sign = (body: string, ts = Math.floor(Date.now() / 1000)) => `t=${ts},v1=${createHmac('sha256', SERVICE_SECRET).update(`${ts}.${body}`).digest('hex')}`;
 const readBody = (req: IncomingMessage) => new Promise<string>((res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => res(b)); });
@@ -37,6 +39,21 @@ async function putArtifact(spec: JobSpec, rel: string, content: string) {
   const [base, query] = spec.upload_url.split('?');
   return fetch(`${base}${rel}?${query}`, { method: 'PUT', body: content });
 }
+const putClip = (spec: ClipSpec, rel: string, content: string) => { const [base, query] = spec.upload_url.split('?'); return fetch(`${base}${rel}?${query}`, { method: 'PUT', body: content }); };
+const clipDone = (spec: ClipSpec, payload: object) => { const body = JSON.stringify({ token: spec.token, ...payload }); return fetch(spec.callback_url, { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-mpc-signature': sign(body) } }); };
+/** Stand-in for ffmpeg: the "clip" is a short marker plus a few source bytes, so tests can tell it from the full source. */
+async function deliverClip(spec: ClipSpec) {
+  const src = await fetch(spec.source_url, { headers: { range: 'bytes=0-39' } });
+  assert.ok(src.status === 206 || src.status === 200, 'the service can read the source with its signed URL');
+  const head = Buffer.from(await src.arrayBuffer()).subarray(0, 40).toString('latin1');
+  assert.equal((await putClip(spec, 'clip.mp4', `CLIP[${spec.start}-${spec.end}]${head}`)).status, 200);
+  assert.equal((await putClip(spec, 'poster.jpg', 'POSTER')).status, 200);
+  return clipDone(spec, { ok: true, duration: spec.end - spec.start, width: 1280, height: 720 });
+}
+const waitClip = async (pred: (s: ClipSpec) => boolean) => {
+  for (let i = 0; i < 130; i++) { const c = [...svc.clips].reverse().find(pred); if (c) return c; await sleep(300); }
+  throw new Error('clip was never dispatched to the media service');
+};
 /** What the real service does: download the source, upload artifacts, report progress, complete. */
 async function deliver(spec: JobSpec) {
   const src = await fetch(spec.source_url);
@@ -49,10 +66,11 @@ async function deliver(spec: JobSpec) {
 
 class Client {
   cookie = '';
+  ip = `10.${randomBytes(1)[0]}.${randomBytes(1)[0]}.${randomBytes(1)[0]}`;
   async req(method: string, path: string, body?: unknown, raw?: Buffer) {
     const res = await fetch(BASE + path, {
       method,
-      headers: { ...(this.cookie ? { cookie: this.cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { 'x-test-ip': this.ip, ...(this.cookie ? { cookie: this.cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: (raw as unknown as BodyInit) ?? (body !== undefined ? JSON.stringify(body) : undefined),
     });
     const sc = res.headers.get('set-cookie');
@@ -64,7 +82,8 @@ class Client {
     assert.ok(r.status >= 200 && r.status < 300, `${method} ${path} -> ${r.status} ${JSON.stringify(r.data)}`);
     return r.data;
   }
-  static async create() { const c = new Client(); await c.ok('GET', '/api/session'); return c; }
+  /** A signed-in, verified member. */
+  static async create(): Promise<Client> { return (await account('T')).c; }
   detail(id: string) { return this.ok('GET', `/api/videos/${id}`); }
   async upload(mode = 'points', bytes?: Buffer) {
     const buf = bytes ?? randomBytes(4096);
@@ -85,9 +104,10 @@ class Client {
   }
   async toReport(mode = 'points') {
     const up = await this.upload(mode);
-    await this.waitFor(up.id, (d) => d.video.status === 'needs_identity', 'needs_identity');
+    // upload -> analyze -> report: a general report arrives without any input from the user
+    const g = await this.waitFor(up.id, (d) => d.video.status === 'ready' && d.report?.current, 'general report');
     await this.ok('POST', `/api/videos/${up.id}/identity`, { me: [1], partner: [2], opp1: [3], opp2: [4] });
-    await this.waitFor(up.id, (x) => x.video.status === 'ready' && x.report?.current, 'first report (awaiting confirmation)');
+    await this.waitFor(up.id, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > g.report.rev, 'first personal report (awaiting confirmation)');
     const d = await this.confirmPoints(up.id);
     return { ...up, d };
   }
@@ -118,6 +138,14 @@ before(async () => {
       if (svc.mode === 'auto') deliver(spec).catch((e) => console.error('fake service', e));
       return;
     }
+    if (req.method === 'POST' && req.url === '/v1/clips') {
+      const spec = JSON.parse(body) as ClipSpec;
+      svc.clips.push(spec);
+      res.writeHead(202, { 'content-type': 'application/json' }).end('{"accepted":true}');
+      if (svc.clipMode === 'auto') deliverClip(spec).catch((e) => console.error('fake clip service', e));
+      if (svc.clipMode === 'fail') clipDone(spec, { ok: false, error: 'ffmpeg clip failed', retryable: false }).catch(() => undefined);
+      return;
+    }
     res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
   }).listen(SERVICE_PORT, '127.0.0.1');
   worker = await unstable_dev('src/worker/index.ts', {
@@ -146,10 +174,15 @@ test('upload to report: resumable multipart, processing, identity, report, signe
   await c.ok('PUT', `/api/videos/${v.videoId}/parts/2`, undefined, buf.subarray(PART));
   await c.ok('POST', `/api/videos/${v.videoId}/complete`);
 
-  const ni = await c.waitFor(v.videoId, (d) => d.video.status === 'needs_identity', 'needs_identity');
+  // the normal flow needs nothing from the user: a general report (no player selected) is built automatically
+  const ni = await c.waitFor(v.videoId, (d) => d.video.status === 'ready' && d.report?.current, 'general report');
   assert.equal(svc.sourceHashes.get(v.videoId), createHash('sha256').update(buf).digest('hex'), 'the service received exactly the uploaded bytes');
   assert.equal(ni.points.length, 3, 'point proposals are stored');
-  assert.equal(ni.report, null, 'no report before the player is identified');
+  assert.equal(ni.video.identity, null);
+  assert.equal(ni.report.data.general, true, 'without a selected player the report is a general one');
+  assert.equal(ni.report.data.findings.length + ni.report.data.priorities.length, 0, 'nothing tactical: no interval is confirmed play');
+  assert.deepEqual(ni.report.data.sections.map((s: any) => s.key), ['court', 'players', 'play', 'ball'], 'the report says what was measured and what is missing');
+  assert.equal(ni.report.data.sections.find((s: any) => s.key === 'play').status, 'missing');
   const sel = await c.ok('GET', `/api/videos/${v.videoId}/selection`);
   assert.equal(sel.tracks.length, 4);
   assert.equal((await c.req('POST', `/api/videos/${v.videoId}/identity`, { me: [1], partner: [99] })).status, 400, 'unknown track rejected');
@@ -157,7 +190,8 @@ test('upload to report: resumable multipart, processing, identity, report, signe
   await c.ok('POST', `/api/videos/${v.videoId}/identity`, { me: [1], partner: [2], opp1: [3], opp2: [4] });
 
   // audio-proposed intervals are only candidates: the first report coaches nothing and asks for confirmation
-  const d0 = await c.waitFor(v.videoId, (x) => x.video.status === 'ready' && x.report?.current, 'report');
+  const d0 = await c.waitFor(v.videoId, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > ni.report.rev, 'personal report');
+  assert.equal(d0.report.data.general, false);
   assert.equal(d0.report.data.needsConfirmation, true);
   assert.equal(d0.report.data.findings.length + d0.report.data.patterns.length + d0.report.data.priorities.length, 0, 'no tactical feedback before play is confirmed');
   assert.ok(d0.points.every((p: any) => p.source === 'auto' && p.status === 'unconfirmed'));
@@ -306,7 +340,7 @@ test('cancel and retry: a cancelled or superseded run cannot write anything; the
   assert.notEqual(second.lease, first.lease);
   assert.equal((await callback({ ...second, lease: first.lease }, 'complete', { result: {} })).status, 409, 'old lease on the new job');
   assert.equal((await deliver(second)).status, 200);
-  assert.equal((await c.detail(up.id)).video.status, 'needs_identity');
+  assert.ok(['analyzing', 'ready'].includes((await c.detail(up.id)).video.status), 'analysis starts without waiting for a player selection');
   svc.mode = 'auto';
 });
 
@@ -442,4 +476,834 @@ test('validation: bad uploads are rejected up front', async () => {
   assert.equal((await mk({ mode: 'whatever' })).status, 400);
   assert.equal((await mk({ size: 0 })).status, 400);
   assert.equal(svc.badSignatures, 0, 'every request the Worker sent to the service was correctly signed');
+});
+
+// ---- accounts: e-mail sign-in, verification codes, profile, level, private doubles sharing -------------
+const uname = (base: string) => `${base}_${randomBytes(3).toString('hex')}`;
+const PW = 'correct horse 1';
+const mailsTo = async (to: string) => (await new Client().ok('GET', `/api/_local/outbox?to=${encodeURIComponent(to)}`)).mails as { subject: string; body: string }[];
+/** The code in the newest mail to this address, or null when that mail carries no code. */
+const lastCode = async (to: string) => { const m = await mailsTo(to); assert.ok(m.length, `a mail was written for ${to}`); return /(?<!\d)(\d{6})(?!\d)/.exec(m[0].body)?.[1] ?? null; };
+const lastMailToken = async (to: string) => /#\/account\/reset\/([\w-]+)/.exec((await mailsTo(to))[0].body)![1];
+const details = (fullName: string, email: string) => ({ email, password: PW, fullName, age: 30, gender: 'male', hand: 'right' });
+/** A member: registered and verified with the code from the mail. */
+async function account(base: string, displayName?: string, c = new Client()) {
+  const handle = uname(base);
+  const email = `${handle.toLowerCase()}@example.test`;
+  const reg = await c.ok('POST', '/api/auth/register', details(handle, email));
+  assert.equal(reg.state, 'unverified');
+  let me = await c.ok('POST', '/api/auth/code', { code: await lastCode(email) });
+  assert.equal(me.state, 'verified');
+  if (displayName) me = await c.ok('PUT', '/api/profile', { displayName, city: null, age: 30, gender: 'male', hand: 'right', style: null, visibility: me.visibility, courtIds: [] });
+  return { c, username: me.username as string, me, email };
+}
+/** A device as it exists from before accounts were required: an anonymous cookie that owns the given videos. */
+async function legacyDevice(videoIds: string[] = []) { const c = new Client(); await c.ok('POST', '/api/_local/legacy', { videoIds }); return c; }
+
+test('sign-in gate: no session and unverified sessions reach nothing but the sign-in flow', async () => {
+  const out = new Client();
+  assert.deepEqual(await out.ok('GET', '/api/me'), { state: 'none', deviceAnalyses: 0, mailAvailable: true });
+  assert.equal(out.cookie, '', 'looking at the entry screen creates no session');
+  const gated: [string, string, unknown?][] = [
+    ['GET', '/api/videos'], ['POST', '/api/videos', { filename: 'a.mp4', size: 10, contentType: 'video/mp4', mode: 'points', focus: [], level: 'beginner' }],
+    ['GET', '/api/profile'], ['PUT', '/api/profile', {}], ['GET', '/api/courts?q=a'], ['POST', '/api/level', { answers: {} }], ['GET', '/api/users/someone'],
+    ['GET', '/api/feed'], ['POST', '/api/posts', {}], ['GET', '/api/chat'], ['GET', '/api/chat/unread'], ['GET', '/api/blocks'], ['GET', '/api/shares/abc'], ['POST', '/api/shares/abc/accept'],
+  ];
+  for (const [m, p, b] of gated) { const r = await out.req(m, p, b); assert.equal(r.status, 401, `${m} ${p} signed out`); assert.equal(r.data.error, 'sign_in_required'); }
+  for (const p of ['/api/auth/code', '/api/auth/code/resend', '/api/auth/email', '/api/auth/password']) assert.equal((await out.req('POST', p, { code: '123456', email: 'a@example.test' })).status, 401, p);
+
+  const c = new Client();
+  const email = `${uname('gate').toLowerCase()}@example.test`;
+  await c.ok('POST', '/api/auth/register', details('Gate Keeper', email));
+  for (const [m, p, b] of gated) { const r = await c.req(m, p, b); assert.equal(r.status, 403, `${m} ${p} before verification`); assert.equal(r.data.error, 'email_unverified'); }
+  await c.ok('POST', '/api/auth/code', { code: await lastCode(email) });
+  assert.equal((await c.req('GET', '/api/videos')).status, 200);
+  assert.equal((await c.req('GET', '/api/feed')).status, 200);
+});
+
+test('registration: required details, a mailed code, wrong, expired and replaced codes, single use', async () => {
+  const c = new Client();
+  const email = `${uname('reg').toLowerCase()}@example.test`;
+  const good = details('דנה כהן', email);
+  for (const [bad, error] of [
+    [{ ...good, password: 'short' }, 'weak_password'], [{ ...good, email: 'not-an-address' }, 'invalid_email'], [{ ...good, fullName: ' ' }, 'invalid_details'],
+    [{ ...good, age: 5 }, 'invalid_details'], [{ ...good, age: undefined }, 'invalid_details'], [{ ...good, gender: 'other' }, 'invalid_details'],
+    [{ ...good, gender: undefined }, 'invalid_details'], [{ ...good, hand: 'both' }, 'invalid_details'], [{ ...good, hand: undefined }, 'invalid_details'],
+  ] as [object, string][]) {
+    const r = await c.req('POST', '/api/auth/register', bad);
+    assert.equal(r.status, 400); assert.equal(r.data.error, error);
+  }
+  assert.equal((await mailsTo(email)).length, 0, 'a rejected form sends nothing');
+
+  const reg = await c.req('POST', '/api/auth/register', { ...good, email: email.toUpperCase() });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.data.state, 'unverified');
+  assert.equal(reg.data.email, email, 'the address is stored in lower case');
+  assert.equal(reg.data.codeSent, true);
+  assert.ok(reg.data.resendIn > 50 && reg.data.resendIn <= 60);
+  assert.ok(!('id' in reg.data) && !JSON.stringify(reg.data).includes(PW));
+  const [mail] = await mailsTo(email);
+  const code1 = (await lastCode(email))!;
+  assert.match(mail.subject, /MyPadelCoach/);
+  assert.ok(mail.subject.includes(code1) && /[֐-׿]/.test(mail.subject), 'a Hebrew, branded mail carrying the code');
+  assert.equal((await c.ok('GET', '/api/me')).state, 'unverified', 'registering alone grants nothing');
+
+  // wrong code: rejected, and counted
+  const wrong = code1 === '000000' ? '000001' : '000000';
+  const w = await c.req('POST', '/api/auth/code', { code: wrong });
+  assert.equal(w.status, 400); assert.equal(w.data.error, 'wrong_code');
+  assert.equal((await c.req('POST', '/api/auth/code', { code: '12' })).data.error, 'wrong_code');
+  // resend is limited to once a minute
+  const early = await c.req('POST', '/api/auth/code/resend');
+  assert.equal(early.status, 429); assert.equal(early.data.error, 'resend_wait');
+  assert.equal((await mailsTo(email)).length, 1);
+  // expired: the right code no longer works
+  await c.ok('POST', '/api/_local/expire-code');
+  const exp = await c.req('POST', '/api/auth/code', { code: code1 });
+  assert.equal(exp.status, 400); assert.equal(exp.data.error, 'code_expired');
+  assert.equal((await c.ok('GET', '/api/me')).codeSent, false);
+  // resend: a new code, and only the new one works
+  const again = await c.ok('POST', '/api/auth/code/resend');
+  assert.equal(again.codeSent, true);
+  const code2 = (await lastCode(email))!;
+  assert.equal((await mailsTo(email)).length, 2);
+  if (code2 !== code1) assert.equal((await c.req('POST', '/api/auth/code', { code: code1 })).data.error, 'wrong_code', 'the previous code was invalidated');
+  // a code belongs to its account: another unverified account cannot redeem it
+  const thief = new Client();
+  await thief.ok('POST', '/api/auth/register', details('Other Person', `${uname('thief').toLowerCase()}@example.test`));
+  assert.equal((await thief.req('POST', '/api/auth/code', { code: code2 })).data.error, 'wrong_code');
+
+  const me = await c.ok('POST', '/api/auth/code', { code: code2 });
+  assert.equal(me.state, 'verified');
+  assert.equal(me.email, email); assert.equal(me.emailVerified, true);
+  assert.equal(me.displayName, 'דנה כהן'); assert.equal(me.age, 30); assert.equal(me.gender, 'male'); assert.equal(me.hand, 'right');
+  assert.match(me.username, /^player\d{4,}$/, 'the community handle is not derived from the address');
+  assert.equal((await c.req('POST', '/api/auth/code', { code: code2 })).data.error, 'code_expired', 'a code works once');
+  assert.equal((await c.req('POST', '/api/auth/register', good)).status, 409, 'a signed-in member cannot register again');
+
+  // required details are private by default
+  const { c: viewer } = await account('Viewer');
+  const pub = await viewer.ok('GET', `/api/users/${encodeURIComponent(me.username)}`);
+  assert.equal(pub.displayName, 'דנה כהן');
+  assert.equal(pub.age, null); assert.equal(pub.gender, null); assert.equal(pub.hand, null);
+  assert.ok(!JSON.stringify(pub).includes('example.test') && !('email' in pub));
+  await c.ok('PUT', '/api/profile', { displayName: 'דנה כהן', city: null, age: 30, gender: 'male', hand: 'right', style: null, visibility: { hand: true }, courtIds: [] });
+  assert.equal((await viewer.ok('GET', `/api/users/${encodeURIComponent(me.username)}`)).hand, 'right', 'shown once the owner chooses to');
+});
+
+test('codes: attempts are limited, resends are limited, the address can be corrected', async () => {
+  const c = new Client();
+  const email = `${uname('lim').toLowerCase()}@example.test`;
+  await c.ok('POST', '/api/auth/register', details('Limit Tester', email));
+  const code = (await lastCode(email))!;
+  const wrong = code === '111111' ? '222222' : '111111';
+  const seen: string[] = [];
+  for (let i = 0; i < 5; i++) seen.push((await c.req('POST', '/api/auth/code', { code: wrong })).data.error);
+  assert.deepEqual(seen, ['wrong_code', 'wrong_code', 'wrong_code', 'wrong_code', 'code_locked']);
+  const locked = await c.req('POST', '/api/auth/code', { code });
+  assert.equal(locked.status, 429); assert.equal(locked.data.error, 'code_locked', 'after five wrong guesses even the right code is refused');
+  assert.equal((await c.ok('GET', '/api/me')).state, 'unverified');
+  // parallel guesses cannot get past the limit either
+  await c.ok('POST', '/api/_local/expire-code');
+  await c.ok('POST', '/api/auth/code/resend');
+  const burst = await Promise.all(Array.from({ length: 12 }, () => c.req('POST', '/api/auth/code', { code: wrong })));
+  assert.equal(burst.filter((r) => r.data.error === 'wrong_code').length <= 5, true);
+  assert.equal((await c.req('POST', '/api/auth/code', { code: (await lastCode(email))! })).status, 429);
+
+  // five codes an hour for one account
+  let last = 200, sent = 2;
+  for (let i = 0; i < 6 && last === 200; i++) { await c.ok('POST', '/api/_local/expire-code'); const r = await c.req('POST', '/api/auth/code/resend'); last = r.status; if (r.status === 200) sent++; else assert.equal(r.data.error, 'too_many_codes'); }
+  assert.equal(last, 429);
+  assert.equal(sent, 5);
+
+  // a mistyped address is corrected without waiting; the code sent to the first address stops working
+  const d = new Client();
+  const typo = `${uname('typo').toLowerCase()}@example.test`, right = `${uname('right').toLowerCase()}@example.test`;
+  await d.ok('POST', '/api/auth/register', details('Typo Fixer', typo));
+  const oldCode = (await lastCode(typo))!;
+  assert.equal((await d.req('POST', '/api/auth/email', { email: 'nope' })).data.error, 'invalid_email');
+  const ch = await d.ok('POST', '/api/auth/email', { email: right });
+  assert.equal(ch.state, 'unverified'); assert.equal(ch.email, right);
+  const newCode = (await lastCode(right))!;
+  if (oldCode !== newCode) assert.equal((await d.req('POST', '/api/auth/code', { code: oldCode })).data.error, 'wrong_code');
+  const me = await d.ok('POST', '/api/auth/code', { code: newCode });
+  assert.equal(me.email, right);
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email: typo, password: PW })).status, 401, 'the mistyped address is not a sign-in name');
+
+  // registrations from one network address are limited
+  const ip = `10.9.${randomBytes(1)[0]}.${randomBytes(1)[0]}`;
+  let st = 0;
+  for (let i = 0; i < 11; i++) { const x = new Client(); x.ip = ip; st = (await x.req('POST', '/api/auth/register', details('Flood', `${uname('flood').toLowerCase()}@example.test`))).status; }
+  assert.equal(st, 429);
+});
+
+test('an address has one account: no enumeration at registration, first verification wins', async () => {
+  const { email, c: owner } = await account('Owner1');
+  const before = (await mailsTo(email)).length;
+  const dup = new Client();
+  const r = await dup.req('POST', '/api/auth/register', { ...details('Someone Else', email), password: 'another password 9' });
+  assert.equal(r.status, 201);
+  assert.deepEqual(Object.keys(r.data).sort(), ['codeSent', 'displayName', 'email', 'mailAvailable', 'resendIn', 'state'], 'the same answer as for a free address');
+  assert.equal(r.data.state, 'unverified');
+  const mails = await mailsTo(email);
+  assert.equal(mails.length, before + 1);
+  assert.equal(await lastCode(email), null, 'the owner gets a notice, not a code');
+  for (const code of ['000000', '123456']) assert.ok((await dup.req('POST', '/api/auth/code', { code })).status >= 400);
+  assert.equal((await dup.req('GET', '/api/videos')).status, 403);
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email, password: 'another password 9' })).status, 401, 'the second password never opens the first account');
+  assert.equal((await owner.ok('GET', '/api/me')).email, email);
+
+  // two unfinished registrations for one address: whoever proves the mailbox first owns it
+  const shared = `${uname('race').toLowerCase()}@example.test`;
+  const a = new Client(), b = new Client();
+  await a.ok('POST', '/api/auth/register', details('First', shared));
+  const codeA = (await lastCode(shared))!;
+  await b.ok('POST', '/api/auth/register', details('Second', shared));
+  const codeB = (await lastCode(shared))!;
+  assert.equal((await a.ok('POST', '/api/auth/code', { code: codeA })).state, 'verified');
+  assert.ok((await b.req('POST', '/api/auth/code', { code: codeB })).status >= 400);
+  assert.equal((await b.ok('GET', '/api/me')).state, 'unverified');
+});
+
+test('sessions: sign-in with e-mail and password, a second device, sign-out, password reset and change', async () => {
+  svc.mode = 'auto';
+  const { c: a, email, me } = await account('Dana');
+  const up = await a.upload();
+  // a second device signs in with the same address and sees the same account
+  const b = new Client();
+  const bad = await b.req('POST', '/api/auth/login', { email, password: 'wrong password' });
+  assert.equal(bad.status, 401); assert.equal(bad.data.error, 'bad_credentials');
+  assert.equal((await b.req('POST', '/api/auth/login', { email: 'nobody@example.test', password: PW })).data.error, 'bad_credentials', 'the same answer for an unknown address');
+  const lb = await b.ok('POST', '/api/auth/login', { email: ` ${email.toUpperCase()} `, password: PW });
+  assert.equal(lb.state, 'verified'); assert.equal(lb.username, me.username);
+  assert.ok((await b.ok('GET', '/api/videos')).videos.some((v: any) => v.id === up.id));
+  assert.notEqual(a.cookie, b.cookie, 'each device has its own session');
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email: me.username, password: PW })).status, 401, 'a verified account signs in with its address, not its handle');
+
+  // sign-out ends that session on the server; the other device stays signed in
+  const live = b.cookie;
+  await b.ok('POST', '/api/auth/logout');
+  const replay = new Client(); replay.cookie = live;
+  assert.equal((await replay.ok('GET', '/api/me')).state, 'none');
+  assert.equal((await replay.req('GET', '/api/videos')).status, 401, 'a signed-out session token is dead');
+  assert.equal((await a.req('GET', '/api/videos')).status, 200);
+
+  // an unverified registration that signs in again is still held at the code screen
+  const u = new Client();
+  const pending = `${uname('pend').toLowerCase()}@example.test`;
+  await u.ok('POST', '/api/auth/register', details('Pending Person', pending));
+  const u2 = new Client();
+  assert.equal((await u2.ok('POST', '/api/auth/login', { email: pending, password: PW })).state, 'unverified');
+  assert.equal((await u2.req('GET', '/api/videos')).status, 403);
+  assert.equal((await u2.ok('POST', '/api/auth/code', { code: await lastCode(pending) })).state, 'verified', 'the code can be entered on another device');
+
+  // recovery: a single-use link to the verified address; it signs every device out
+  const guest = new Client();
+  await guest.ok('POST', '/api/auth/recover', { email });
+  await guest.ok('POST', '/api/auth/recover', { email: 'nobody@example.test' });
+  const reset = await lastMailToken(email);
+  assert.equal((await guest.req('POST', '/api/auth/reset', { token: reset, password: 'short' })).status, 400);
+  await guest.ok('POST', '/api/auth/reset', { token: reset, password: 'new password 22' });
+  assert.equal((await guest.req('POST', '/api/auth/reset', { token: reset, password: 'another pass 33' })).status, 400, 'a reset link works once');
+  assert.equal((await a.req('GET', '/api/videos')).status, 401, 'a reset signs every device out');
+  assert.equal((await guest.req('POST', '/api/auth/login', { email, password: PW })).status, 401);
+  assert.equal((await guest.ok('POST', '/api/auth/login', { email, password: 'new password 22' })).state, 'verified');
+
+  // changing the password keeps this device and signs the others out
+  const d2 = new Client();
+  await d2.ok('POST', '/api/auth/login', { email, password: 'new password 22' });
+  assert.equal((await guest.req('POST', '/api/auth/password', { current: 'nope', next: 'third password 4' })).status, 401);
+  await guest.ok('POST', '/api/auth/password', { current: 'new password 22', next: 'third password 4' });
+  assert.equal((await d2.req('GET', '/api/videos')).status, 401);
+  assert.equal((await guest.req('GET', '/api/videos')).status, 200);
+
+  // a member changes the address: password again, and the old address stays until the new one is verified
+  const next = `${uname('moved').toLowerCase()}@example.test`;
+  assert.equal((await guest.req('POST', '/api/auth/email', { email: next, password: 'nope' })).status, 401);
+  assert.equal((await guest.req('POST', '/api/auth/email', { email, password: 'third password 4' })).data.error, 'same_email');
+  const ch = await guest.ok('POST', '/api/auth/email', { email: next, password: 'third password 4' });
+  assert.equal(ch.state, 'verified'); assert.equal(ch.email, email); assert.equal(ch.pendingEmail, next);
+  assert.equal((await guest.req('GET', '/api/videos')).status, 200, 'still a member while the new address waits');
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email: next, password: 'third password 4' })).status, 401);
+  const moved = await guest.ok('POST', '/api/auth/code', { code: await lastCode(next) });
+  assert.equal(moved.email, next); assert.equal(moved.pendingEmail, null);
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email, password: 'third password 4' })).status, 401, 'the old address no longer signs in');
+  assert.equal((await new Client().ok('POST', '/api/auth/login', { email: next, password: 'third password 4' })).state, 'verified');
+  // and a started change can be cancelled
+  await guest.ok('POST', '/api/auth/email', { email: `${uname('never').toLowerCase()}@example.test`, password: 'third password 4' });
+  await guest.ok('POST', '/api/auth/email/cancel');
+  assert.equal((await guest.ok('GET', '/api/me')).pendingEmail, null);
+
+  // repeated wrong passwords are throttled
+  const { email: victim } = await account('Lock');
+  const att = new Client();
+  let st = 0;
+  for (let i = 0; i < 9; i++) st = (await att.req('POST', '/api/auth/login', { email: victim, password: `guess ${i}` })).status;
+  assert.equal(st, 429);
+  assert.equal((await att.req('POST', '/api/auth/login', { email: victim, password: PW })).status, 429);
+});
+
+test('existing accounts: a username-only account adds and verifies an address; device analyses are kept', async () => {
+  svc.mode = 'auto';
+  // a video that exists from before; the hook hands it to a row shaped like production's older accounts
+  const { c: seed } = await account('Seed');
+  const v1 = (await seed.upload()).id, v2 = (await seed.upload()).id, v3 = (await seed.upload()).id;
+  const username = uname('Old');
+  await new Client().ok('POST', '/api/_local/legacy', { username, password: 'old password 1', videoIds: [v1] });
+
+  const c = new Client();
+  assert.equal((await c.req('POST', '/api/auth/login', { email: username, password: 'wrong' })).status, 401);
+  const li = await c.ok('POST', '/api/auth/login', { email: username.toUpperCase(), password: 'old password 1' });
+  assert.equal(li.state, 'unverified'); assert.equal(li.email, null); assert.equal(li.displayName, username);
+  assert.equal((await c.req('GET', '/api/videos')).status, 403, 'its analyses wait behind the verified address');
+  assert.equal((await c.req('POST', '/api/auth/code/resend')).data.error, 'no_email');
+  const email = `${username.toLowerCase()}@example.test`;
+  const st = await c.ok('POST', '/api/auth/email', { email });
+  assert.equal(st.state, 'unverified'); assert.equal(st.email, email); assert.equal(st.codeSent, true);
+  const me = await c.ok('POST', '/api/auth/code', { code: await lastCode(email) });
+  assert.equal(me.state, 'verified'); assert.equal(me.username, username); assert.equal(me.email, email);
+  assert.deepEqual((await c.ok('GET', '/api/videos')).videos.map((v: any) => v.id), [v1], 'the account and its analyses are unchanged');
+  assert.equal((await new Client().req('POST', '/api/auth/login', { email: username, password: 'old password 1' })).status, 401, 'from now on it signs in with the address');
+  assert.equal((await new Client().ok('POST', '/api/auth/login', { email, password: 'old password 1' })).state, 'verified');
+  // an address that already belongs to a member cannot be taken over this way
+  const other = uname('Old2');
+  await new Client().ok('POST', '/api/_local/legacy', { username: other, password: 'old password 2' });
+  const o = new Client();
+  await o.ok('POST', '/api/auth/login', { email: other, password: 'old password 2' });
+  await o.ok('POST', '/api/auth/email', { email });
+  assert.equal(await lastCode(email), null);
+  assert.ok((await o.req('POST', '/api/auth/code', { code: '123456' })).status >= 400);
+
+  // a device that analysed videos before accounts were required: registering from it keeps them
+  const dev = await legacyDevice([v2]);
+  const cookie = dev.cookie;
+  assert.deepEqual(await dev.ok('GET', '/api/me'), { state: 'none', deviceAnalyses: 1, mailAvailable: true });
+  assert.equal((await dev.req('GET', '/api/videos')).status, 401, 'the device cookie alone opens nothing');
+  assert.equal((await dev.req('GET', `/api/videos/${v2}`)).status, 401);
+  const devMail = `${uname('dev').toLowerCase()}@example.test`;
+  await dev.ok('POST', '/api/auth/register', details('Device Owner', devMail));
+  assert.notEqual(dev.cookie, cookie);
+  await dev.ok('POST', '/api/auth/code', { code: await lastCode(devMail) });
+  assert.deepEqual((await dev.ok('GET', '/api/videos')).videos.map((v: any) => v.id), [v2]);
+  const stale = new Client(); stale.cookie = cookie;
+  assert.equal((await stale.ok('GET', '/api/me')).deviceAnalyses, 0, 'the old device token is no longer tied to anything');
+  // ...and signing in to an existing account from such a device moves them only when asked
+  const dev2 = await legacyDevice([v3]);
+  const li2 = await dev2.ok('POST', '/api/auth/login', { email, password: 'old password 1', claim: true });
+  assert.equal(li2.claimed, 1);
+  assert.deepEqual((await dev2.ok('GET', '/api/videos')).videos.map((v: any) => v.id).sort(), [v1, v3].sort());
+  assert.ok(!(await seed.ok('GET', '/api/videos')).videos.length);
+});
+
+test('profile, courts and level: members see only what the owner shows', async () => {
+  const { c: a, username } = await account('Noa', 'נועה');
+  const { c: b } = await account('Tal');
+  const anon = new Client();
+  const courts = (await a.ok('GET', '/api/courts?q=padel')).courts;
+  assert.ok(courts.length >= 2 && courts.every((x: any) => x.status === 'active'));
+  const sug = (await a.ok('POST', '/api/courts/suggest', { name: `Court ${username}` })).court;
+  assert.equal(sug.status, 'suggested');
+  assert.ok(!(await b.ok('GET', `/api/courts?q=${encodeURIComponent(username)}`)).courts.length, 'a suggestion is not in the shared directory until approved');
+  assert.equal((await anon.req('POST', '/api/courts/suggest', { name: 'Somewhere' })).status, 401);
+  const profile = { displayName: 'נועה', city: 'חיפה', age: 31, gender: 'female', hand: 'left', style: 'defense', visibility: {}, courtIds: [courts[0].id, sug.id] };
+  assert.equal((await b.req('PUT', '/api/profile', { ...profile, courtIds: [sug.id] })).status, 400, 'a pending suggestion of another member cannot be used');
+  assert.equal((await a.req('PUT', '/api/profile', { ...profile, age: 3 })).status, 400);
+  assert.equal((await anon.req('PUT', '/api/profile', profile)).status, 401);
+  const me = await a.ok('PUT', '/api/profile', profile);
+  assert.equal(me.courts.length, 2);
+
+  assert.equal((await a.req('POST', '/api/level', { answers: { experience: 2, consistency: 9, glass: 0, net: 1, pair: 2 } })).status, 400);
+  const lvl = (await a.ok('POST', '/api/level', { answers: { experience: 2, consistency: 2, glass: 0, net: 1, pair: 2 } })).level;
+  assert.equal(lvl.level, 2);
+  assert.equal(lvl.priority, 'glass');
+  assert.equal(lvl.clips, 0);
+
+  const pub = await b.ok('GET', `/api/users/${username}`);
+  assert.equal(pub.displayName, 'נועה');
+  assert.equal(pub.city, 'חיפה');
+  assert.equal(pub.hand, null, 'dominant hand is hidden unless the owner shows it');
+  assert.equal(pub.age, null, 'age is hidden unless the owner shows it');
+  assert.equal(pub.gender, null);
+  assert.equal(pub.videoCount, null);
+  assert.equal(pub.level.level, 2);
+  assert.deepEqual(Object.keys(pub.level).sort(), ['level', 'source'], 'no questionnaire answers in the community profile');
+  assert.ok(!JSON.stringify(pub).includes('example.test') && !('email' in pub) && !('id' in pub), 'no contact or account details');
+  assert.equal((await anon.req('GET', `/api/users/${username}`)).status, 401, 'community profiles are for members');
+
+  await a.ok('PUT', '/api/profile', { ...profile, visibility: { age: true, city: false, level: false, courts: false } });
+  const pub2 = await b.ok('GET', `/api/users/${username}`);
+  assert.equal(pub2.age, 31);
+  assert.equal(pub2.city, null);
+  assert.equal(pub2.level, null);
+  assert.equal(pub2.courts, null);
+  // reassessment replaces the estimate
+  assert.equal((await a.ok('POST', '/api/level', { answers: { experience: 4, consistency: 4, glass: 4, net: 4, pair: 4 } })).level.level, 5, 'a questionnaire alone stops at 5.0');
+  assert.equal((await a.ok('GET', '/api/me')).level.level, 5);
+});
+
+test('doubles sharing: one invite, one partner, a personal report each, no access for anyone else', async () => {
+  svc.mode = 'auto';
+  const { c: owner } = await account('Owner', 'עומר');
+  const { c: partner } = await account('Partner');
+  const { c: third } = await account('Third');
+  const v = await owner.toReport();
+  const jobsBefore = svc.jobs.length;
+  const ownerReport = v.d.report.data;
+  assert.equal((await third.req('POST', `/api/videos/${v.id}/shares`)).status, 404, 'only the owner can invite');
+  const sh = await owner.ok('POST', `/api/videos/${v.id}/shares`);
+  assert.match(sh.url, /#\/join\/[\w-]{20,}$/);
+  const inv = await partner.ok('GET', `/api/shares/${sh.token}`);
+  assert.equal(inv.ownerName, 'עומר');
+  assert.deepEqual(Object.keys(inv).sort(), ['acceptedVideoId', 'createdAt', 'duration', 'own', 'ownerName'], 'the invite preview exposes no video id, report or media');
+  assert.equal((await owner.req('POST', `/api/shares/${sh.token}/accept`)).status, 409, 'the owner cannot join their own invite');
+  assert.equal((await partner.req('GET', `/api/videos/${v.id}`)).status, 404, 'an invite alone gives no access to the original');
+
+  // two people racing for the same link: exactly one gets in
+  const race = await Promise.all([partner.req('POST', `/api/shares/${sh.token}/accept`), third.req('POST', `/api/shares/${sh.token}/accept`)]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 410]);
+  const [win, lose] = race[0].status === 201 ? [partner, third] : [third, partner];
+  const copyId = (race[0].status === 201 ? race[0] : race[1]).data.videoId as string;
+  assert.equal((await lose.req('GET', `/api/shares/${sh.token}`)).status, 410);
+  assert.equal((await lose.req('GET', `/api/videos/${copyId}`)).status, 404);
+  assert.equal((await win.ok('POST', `/api/shares/${sh.token}/accept`)).videoId, copyId, 'opening the link again returns the same analysis');
+
+  // the partner gets their own analysis of the same processed media, without a second processing job
+  const g = await win.waitFor(copyId, (d) => d.video.status === 'ready' && d.report?.current, 'partner general report');
+  assert.equal(g.video.shared, true);
+  assert.equal(g.video.identity, null, 'the player selection of the owner does not carry over');
+  assert.equal(g.report.data.general, true);
+  assert.equal(g.points.length, v.d.points.length);
+  assert.equal(svc.jobs.length, jobsBefore, 'the video is not processed again');
+  assert.equal((await win.ok('GET', `/api/videos/${copyId}/selection`)).tracks.length, 4);
+  await win.ok('POST', `/api/videos/${copyId}/identity`, { me: [2], partner: [1], opp1: [3], opp2: [4] });
+  await win.waitFor(copyId, (x) => x.video.status === 'ready' && x.report?.current && x.report.rev > g.report.rev, 'partner personal report');
+  const pd = await win.confirmPoints(copyId);
+  assert.equal(pd.report.data.general, false);
+  assert.deepEqual(pd.video.identity.me, [2]);
+  const od = await owner.detail(v.id);
+  assert.deepEqual(od.video.identity.me, [1], 'the choices of the partner never change the analysis of the owner');
+  assert.deepEqual(od.report.data.findings.map((f: any) => f.type), ownerReport.findings.map((f: any) => f.type));
+  // shared pair findings appear for both players
+  const pair = (r: any) => r.patterns.filter((p: any) => p.type === 'staggered_advance').map((p: any) => p.occurrences);
+  assert.deepEqual(pair(pd.report.data), pair(od.report.data));
+
+  const { urls } = await win.ok('GET', `/api/videos/${copyId}/media-urls?names=playback.mp4`);
+  assert.equal((await fetch(BASE + urls['playback.mp4'], { headers: { range: 'bytes=0-9' } })).status, 206, 'the partner plays the video through their own signed URL');
+  assert.equal((await win.req('POST', `/api/videos/${copyId}/shares`)).status, 403, 'a shared analysis cannot be shared onward');
+  assert.equal((await win.ok('GET', '/api/me')).videoCount, 0, 'a shared analysis is not an upload');
+  const mine = (await win.ok('GET', '/api/videos')).videos.find((x: any) => x.id === copyId);
+  assert.equal(mine.shared_from, 'עומר');
+  assert.equal((await owner.ok('GET', '/api/videos')).videos.find((x: any) => x.id === v.id).shared_with, 1);
+  const list = (await owner.ok('GET', `/api/videos/${v.id}/shares`)).shares;
+  assert.equal(list.length, 1);
+  assert.ok(list[0].accepted_at && !('token' in list[0]) && !('token_hash' in list[0]));
+
+  // the partner deleting their copy leaves the video and media of the owner intact
+  await win.ok('DELETE', `/api/videos/${copyId}`);
+  const ou = await owner.ok('GET', `/api/videos/${v.id}/media-urls?names=playback.mp4`);
+  assert.equal((await fetch(BASE + ou.urls['playback.mp4'], { headers: { range: 'bytes=0-9' } })).status, 206);
+  assert.equal((await owner.ok('GET', `/api/videos/${v.id}/shares`)).shares.length, 0);
+
+  // revoking removes the access and report of the partner; the original is untouched
+  const sh2 = await owner.ok('POST', `/api/videos/${v.id}/shares`);
+  const c2 = (await lose.ok('POST', `/api/shares/${sh2.token}/accept`)).videoId;
+  await lose.waitFor(c2, (d) => d.video.status === 'ready' && d.report?.current, 'second partner report');
+  assert.equal((await win.req('DELETE', `/api/videos/${v.id}/shares/${sh2.id}`)).status, 404, 'only the owner can revoke');
+  await owner.ok('DELETE', `/api/videos/${v.id}/shares/${sh2.id}`);
+  assert.equal((await lose.req('GET', `/api/videos/${c2}`)).status, 404);
+  assert.equal((await lose.req('GET', `/api/shares/${sh2.token}`)).status, 404);
+  assert.equal((await lose.req('GET', `/api/videos/${c2}/media-urls?names=playback.mp4`)).status, 404, 'no new playback URLs after revocation');
+  assert.equal((await owner.detail(v.id)).report.current, true);
+
+  // an unaccepted link can be revoked; deleting the original removes every copy
+  const sh3 = await owner.ok('POST', `/api/videos/${v.id}/shares`);
+  await owner.ok('DELETE', `/api/videos/${v.id}/shares/${sh3.id}`);
+  assert.equal((await win.req('POST', `/api/shares/${sh3.token}/accept`)).status, 404);
+  const sh4 = await owner.ok('POST', `/api/videos/${v.id}/shares`);
+  const c4 = (await win.ok('POST', `/api/shares/${sh4.token}/accept`)).videoId;
+  await owner.ok('DELETE', `/api/videos/${v.id}`);
+  assert.equal((await win.req('GET', `/api/videos/${c4}`)).status, 404);
+  assert.equal((await win.req('GET', `/api/shares/${sh4.token}`)).status, 404);
+});
+
+// ---- phase 3: community feed -------------------------------------------------------------------------
+const waitPost = async (c: Client, id: string, pred: (p: any) => boolean, what: string) => {
+  let p: any;
+  for (let i = 0; i < 120; i++) { p = (await c.ok('GET', `/api/posts/${id}`)).post; if (pred(p)) return p; await sleep(250); }
+  throw new Error(`timeout waiting for ${what}; last status ${p?.status}`);
+};
+const getBytes = async (path: string, headers: Record<string, string> = {}) => { const r = await fetch(BASE + path, { headers }); return { status: r.status, text: r.status < 300 ? await r.text() : '' }; };
+
+test('feed: a post serves only its own trimmed clip, and only while it is published', async () => {
+  svc.mode = 'auto'; svc.clipMode = 'auto';
+  const { c: author, username: authorName } = await account('Maya', 'מאיה');
+  const { c: viewer } = await account('Viewer');
+  const { c: third } = await account('Third');
+  const anon = new Client();
+  const v = await author.toReport();
+  const finding = v.d.report.data.findings[0];
+  const start = Math.max(0, Math.floor(finding.evidence.start) - 1), end = start + 6;
+  const body = { origin: 'analysis', videoId: v.id, start, end, findingIds: [finding.id], caption: 'עלייה לרשת', courtId: 'c_padeltime' };
+
+  assert.equal((await anon.req('GET', '/api/feed')).status, 401, 'the feed is for members');
+  assert.equal((await viewer.req('POST', '/api/posts', body)).status, 404, "someone else's analysis cannot be posted");
+  assert.equal((await author.req('POST', '/api/posts', { ...body, end: start + 61 })).data.error, 'clip_too_long');
+  assert.equal((await author.req('POST', '/api/posts', { ...body, end: start + 1 })).data.error, 'clip_too_short');
+  assert.equal((await author.req('POST', '/api/posts', { ...body, courtId: 'c_nope' })).data.error, 'unknown_court');
+  const far = v.d.report.data.findings.find((f: any) => f.evidence.start >= end || f.evidence.end <= start);
+  if (far) assert.equal((await author.req('POST', '/api/posts', { ...body, findingIds: [far.id] })).data.error, 'finding_outside_clip');
+  // a partner with a shared copy did not upload the footage and cannot publish from it
+  const sh = await author.ok('POST', `/api/videos/${v.id}/shares`);
+  const copyId = (await third.ok('POST', `/api/shares/${sh.token}/accept`)).videoId;
+  await third.waitFor(copyId, (d) => d.video.status === 'ready', 'copy ready');
+  assert.equal((await third.req('POST', '/api/posts', { ...body, videoId: copyId, findingIds: [] })).data.error, 'not_owner');
+
+  // the media service is held: the post is "processing" and has nothing playable
+  svc.clipMode = 'hold';
+  const { id } = await author.ok('POST', '/api/posts', body);
+  const spec = await waitClip((s) => s.clip_id === id);
+  assert.equal((await author.ok('GET', `/api/posts/${id}`)).post.status, 'processing');
+  assert.equal((await author.ok('GET', `/api/posts/${id}`)).post.clipUrl, null);
+  assert.equal(spec.start, start);
+  assert.equal(spec.end, end);
+  // callbacks and uploads of another run are ignored
+  assert.equal((await clipDone({ ...spec, token: 'stale-token' }, { ok: true, duration: 6 })).status, 200);
+  assert.equal((await author.ok('GET', `/api/posts/${id}`)).post.status, 'processing');
+  assert.notEqual((await putClip({ ...spec, upload_url: spec.upload_url.replace(spec.token, 'stale-token') }, 'clip.mp4', 'x')).status, 200);
+  assert.equal((await fetch(spec.callback_url, { method: 'POST', body: '{"token":"x","ok":true}', headers: { 'x-mpc-signature': 't=1,v1=00' } })).status, 401);
+  await deliverClip(spec);
+  const draft = await waitPost(author, id, (p) => p.status === 'draft', 'draft');
+  assert.equal(draft.duration, 6);
+  assert.deepEqual(draft.findings.map((f: any) => f.type), [finding.type], 'only the selected finding is attached');
+  assert.ok(draft.findings[0].start >= 0 && draft.findings[0].end <= 6, 'finding times are relative to the clip');
+  assert.ok(!JSON.stringify(draft).includes(v.id), 'the post does not reveal which analysis it came from');
+
+  // a draft is visible to its author only
+  assert.equal((await viewer.req('GET', `/api/posts/${id}`)).status, 404);
+  assert.ok(!(await viewer.ok('GET', '/api/feed')).posts.some((p: any) => p.id === id));
+  const authorClip = await getBytes(draft.clipUrl);
+  assert.equal(authorClip.status, 200);
+  assert.match(authorClip.text, new RegExp(`^CLIP\\[${start}-${end}\\]`), 'the served object is the trimmed clip the service produced');
+  assert.ok(authorClip.text.length < 200 && !authorClip.text.includes('x'.repeat(500)), 'not the full analysis video');
+  assert.equal((await getBytes(draft.clipUrl.replace('/a/clip.mp4', '/clip.mp4'))).status, 403, 'the author preview URL cannot be turned into a public one');
+  assert.equal((await getBytes(`/pm/${id}/clip.mp4`)).status, 403);
+
+  // publishing needs the explicit permission confirmation
+  assert.equal((await author.req('POST', `/api/posts/${id}/publish`, {})).data.error, 'rights_not_confirmed');
+  assert.equal((await viewer.req('POST', `/api/posts/${id}/publish`, { confirmRights: true })).status, 404);
+  await author.ok('POST', `/api/posts/${id}/publish`, { confirmRights: true });
+  const seen = (await viewer.ok('GET', '/api/feed')).posts.find((p: any) => p.id === id);
+  assert.ok(seen, 'published posts are in the feed');
+  assert.equal(seen.author.name, 'מאיה');
+  assert.equal(seen.court.name, 'Padel Time');
+  assert.equal(seen.mine, false);
+  assert.ok(!('origin' in seen && seen.origin) && !JSON.stringify(seen).includes(v.id) && !JSON.stringify(seen).includes('u_'), 'no source, analysis or user ids for other members');
+  const pub = await getBytes(seen.clipUrl, { range: 'bytes=0-3' });
+  assert.equal(pub.status, 206);
+  assert.equal(pub.text, 'CLIP');
+  assert.equal((await getBytes(seen.posterUrl)).status, 200);
+  assert.equal((await getBytes(seen.clipUrl.replace('clip.mp4', 'source'))).status, 403);
+  assert.equal((await viewer.req('GET', `/api/videos/${v.id}`)).status, 404, 'the private analysis stays private');
+  assert.equal((await viewer.req('GET', `/api/videos/${v.id}/media-urls?names=playback.mp4`)).status, 404);
+
+  // likes
+  assert.equal((await third.ok('PUT', `/api/posts/${id}/like`)).likes, 1);
+  assert.equal((await third.ok('PUT', `/api/posts/${id}/like`)).likes, 1, 'liking twice counts once');
+  assert.equal((await viewer.ok('PUT', `/api/posts/${id}/like`)).likes, 2);
+  assert.equal((await third.ok('DELETE', `/api/posts/${id}/like`)).likes, 1);
+  assert.equal((await third.ok('GET', `/api/posts/${id}`)).post.liked, false);
+  assert.equal((await viewer.ok('GET', `/api/posts/${id}`)).post.liked, true);
+
+  // comments, one level of replies, timestamped feedback
+  const c1 = (await viewer.ok('POST', `/api/posts/${id}/comments`, { body: 'יפה מאוד' })).id;
+  const r1 = (await third.ok('POST', `/api/posts/${id}/comments`, { body: 'מסכים', parentId: c1 })).id;
+  assert.equal((await viewer.req('POST', `/api/posts/${id}/comments`, { body: 'x', parentId: r1 })).data.error, 'bad_parent');
+  assert.equal((await viewer.req('POST', `/api/posts/${id}/comments`, { body: '   ' })).status, 400);
+  assert.equal((await viewer.req('POST', `/api/posts/${id}/comments`, { body: 'late', kind: 'feedback', atS: 30 })).data.error, 'bad_timestamp');
+  const fb = (await third.ok('POST', `/api/posts/${id}/comments`, { body: 'כאן השותף נשאר מאחור', kind: 'feedback', atS: 2.5 })).id;
+  let cs = (await author.ok('GET', `/api/posts/${id}/comments?after=0`)).comments;
+  assert.deepEqual(cs.map((c: any) => [c.kind, c.atS, c.parentId]), [['comment', null, null], ['comment', null, c1], ['feedback', 2.5, null]]);
+  assert.equal((await anon.req('GET', `/api/posts/${id}/comments?after=0`)).status, 401);
+  assert.equal((await third.req('DELETE', `/api/comments/${c1}`)).status, 403, "a member cannot delete someone else's comment");
+  await third.ok('DELETE', `/api/comments/${r1}`);
+  await author.ok('DELETE', `/api/comments/${c1}`); // the post owner can remove comments on their post
+  cs = (await viewer.ok('GET', `/api/posts/${id}/comments?after=0`)).comments;
+  assert.deepEqual(cs.map((c: any) => [c.deleted, c.body]), [[true, ''], [true, ''], [false, 'כאן השותף נשאר מאחור']]);
+  assert.equal((await viewer.ok('GET', `/api/posts/${id}`)).post.comments, 1);
+
+  // caption edit by the author only
+  assert.equal((await viewer.req('PATCH', `/api/posts/${id}`, { caption: 'hijack' })).status, 404);
+  assert.equal((await author.ok('PATCH', `/api/posts/${id}`, { caption: 'תיאור חדש' })).post.caption, 'תיאור חדש');
+
+  // reporting: stored, and the reporter stops seeing the post in their feed
+  await third.ok('POST', '/api/flags', { targetType: 'comment', targetId: fb, reason: 'abuse' });
+  await third.ok('POST', '/api/flags', { targetType: 'post', targetId: id, reason: 'privacy', note: 'filmed without asking' });
+  await third.ok('POST', '/api/flags', { targetType: 'post', targetId: id, reason: 'privacy' }); // repeat is a no-op
+  assert.equal((await third.req('POST', '/api/flags', { targetType: 'post', targetId: 'p_missing', reason: 'spam' })).status, 404);
+  assert.ok(!(await third.ok('GET', '/api/feed')).posts.some((p: any) => p.id === id));
+  assert.ok((await viewer.ok('GET', '/api/feed')).posts.some((p: any) => p.id === id));
+
+  // unpublishing cuts access at once, including URLs that were already handed out
+  const before = (await viewer.ok('GET', `/api/posts/${id}`)).post;
+  assert.equal((await viewer.req('POST', `/api/posts/${id}/unpublish`)).status, 404);
+  await author.ok('POST', `/api/posts/${id}/unpublish`);
+  assert.equal((await getBytes(before.clipUrl)).status, 404, 'a playback URL issued before unpublishing stops working');
+  assert.equal((await getBytes(before.posterUrl)).status, 404);
+  assert.equal((await viewer.req('GET', `/api/posts/${id}`)).status, 404);
+  assert.equal((await viewer.req('GET', `/api/posts/${id}/comments?after=0`)).status, 404);
+  assert.equal((await viewer.req('PUT', `/api/posts/${id}/like`)).status, 404);
+  assert.ok(!(await viewer.ok('GET', '/api/feed')).posts.some((p: any) => p.id === id));
+  const mineNow = (await author.ok('GET', '/api/posts/mine')).posts.find((p: any) => p.id === id);
+  assert.equal(mineNow.status, 'unpublished');
+  assert.equal((await getBytes(mineNow.clipUrl)).status, 200, 'the author can still preview it');
+  const analysis = await author.detail(v.id);
+  assert.ok(analysis.report.current && analysis.video.status === 'ready', 'the private analysis is preserved');
+  const au = await author.ok('GET', `/api/videos/${v.id}/media-urls?names=playback.mp4`);
+  assert.equal((await fetch(BASE + au.urls['playback.mp4'], { headers: { range: 'bytes=0-9' } })).status, 206);
+  await author.ok('POST', `/api/posts/${id}/publish`, { confirmRights: true });
+  assert.equal((await getBytes((await viewer.ok('GET', `/api/posts/${id}`)).post.clipUrl)).status, 200);
+
+  // a failed cut is reported and can be retried
+  svc.clipMode = 'fail';
+  const bad = (await author.ok('POST', '/api/posts', { ...body, findingIds: [] })).id;
+  assert.equal((await waitPost(author, bad, (p) => p.status === 'failed', 'failed post')).clipUrl, null);
+  assert.equal((await author.req('POST', `/api/posts/${bad}/publish`, { confirmRights: true })).status, 409);
+  svc.clipMode = 'auto';
+  await author.ok('POST', `/api/posts/${bad}/retry`);
+  await waitPost(author, bad, (p) => p.status === 'draft', 'draft after retry');
+  await author.ok('DELETE', `/api/posts/${bad}`);
+  assert.equal((await author.req('GET', `/api/posts/${bad}`)).status, 404);
+
+  // direct upload to the feed: the full file is the source, the post keeps only the cut
+  const file = randomBytes(9000);
+  const up = await author.ok('POST', '/api/posts', { origin: 'upload', filename: 'rally.mov', size: file.length, contentType: 'video/quicktime', start: 3, end: 12, caption: '' });
+  assert.equal((await viewer.req('PUT', `/api/posts/${up.id}/parts/1`, undefined, file)).status, 404);
+  assert.equal((await author.req('POST', `/api/posts/${up.id}/complete`)).status, 409, 'cannot complete before the bytes arrive');
+  await author.ok('PUT', `/api/posts/${up.id}/parts/1`, undefined, file);
+  await author.ok('POST', `/api/posts/${up.id}/complete`);
+  const upSpec = await waitClip((s) => s.clip_id === up.id);
+  const d2 = await waitPost(author, up.id, (p) => p.status === 'draft', 'upload draft');
+  assert.match((await getBytes(d2.clipUrl)).text, /^CLIP\[3-12\]/);
+  assert.equal((await fetch(upSpec.source_url)).status, 200);
+  await author.ok('POST', `/api/posts/${up.id}/publish`, { confirmRights: true });
+  assert.equal((await fetch(upSpec.source_url)).status, 404, 'after publishing, the uploaded original is gone; only the clip remains');
+  assert.equal((await author.req('POST', '/api/posts', { origin: 'upload', filename: 'big.mp4', size: 400 * 1024 * 1024, start: 0, end: 5 })).status, 413);
+  assert.equal((await author.req('POST', '/api/posts', { origin: 'upload', filename: 'a.pdf', size: 10, contentType: 'application/pdf', start: 0, end: 5 })).status, 415);
+
+  // pagination: newest first, no repeats, a cursor until the end
+  for (let i = 0; i < 9; i++) {
+    const p = (await author.ok('POST', '/api/posts', { ...body, findingIds: [], caption: `clip ${i}` })).id;
+    await waitPost(author, p, (x) => x.status === 'draft', `draft ${i}`);
+    await author.ok('POST', `/api/posts/${p}/publish`, { confirmRights: true });
+  }
+  const p1 = await viewer.ok('GET', `/api/feed?user=${authorName}`);
+  assert.equal(p1.posts.length, 8);
+  assert.ok(p1.next);
+  const p2 = await viewer.ok('GET', `/api/feed?user=${authorName}&cursor=${p1.next}`);
+  const ids = [...p1.posts, ...p2.posts].map((p: any) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.length, 11);
+  assert.equal(p2.next, null);
+  assert.deepEqual([...p1.posts, ...p2.posts].map((p: any) => p.publishedAt), [...p1.posts, ...p2.posts].map((p: any) => p.publishedAt).sort((a, b) => b - a));
+
+  // deleting the analysis leaves a published clip playable (it is a separate object); deleting the post removes it
+  await author.ok('DELETE', `/api/videos/${v.id}`);
+  const still = (await viewer.ok('GET', `/api/posts/${id}`)).post;
+  assert.equal((await getBytes(still.clipUrl)).status, 200);
+  await author.ok('DELETE', `/api/posts/${id}`);
+  assert.equal((await getBytes(still.clipUrl)).status, 404);
+  assert.equal((await viewer.req('GET', `/api/posts/${id}`)).status, 404);
+  assert.equal(svc.badSignatures, 0);
+});
+
+// ---- phase 4: chat and game coordination ----------------------------------------------------------------
+const convIn = async (c: Client, id: string) => (await c.ok('GET', '/api/chat')).conversations.find((x: any) => x.id === id);
+
+test('time: game times are read as Israel time in summer and winter', () => {
+  assert.equal(israelToUtc('2027-07-01T20:00'), Date.UTC(2027, 6, 1, 17, 0));
+  assert.equal(israelToUtc('2027-01-15T20:00'), Date.UTC(2027, 0, 15, 18, 0));
+  assert.equal(utcToIsrael(Date.UTC(2027, 6, 1, 17, 0)), '2027-07-01T20:00');
+  assert.equal(israelToUtc('2027-02-30T20:00'), null);
+  assert.equal(israelToUtc('tomorrow'), null);
+});
+
+test('chat: only participants can read or write; first contact is a request', async () => {
+  svc.mode = 'auto'; svc.clipMode = 'auto';
+  const { c: a, username: an } = await account('Chata', 'עומר');
+  const { c: b, username: bn } = await account('Chatb', 'דנה');
+  const { c: x, username: xn } = await account('Chatc', 'יואב');
+  const anon = new Client();
+  for (const path of ['/api/chat', '/api/chat/unread', '/api/blocks']) assert.equal((await anon.req('GET', path)).status, 401);
+  assert.equal((await a.req('POST', '/api/chat/direct', { username: an, body: 'hi' })).status, 400);
+  assert.equal((await a.req('POST', '/api/chat/direct', { username: 'nobody_here_x', body: 'hi' })).status, 404);
+
+  // message request
+  const t = (await a.ok('POST', '/api/chat/direct', { username: bn, body: 'היי, משחקים ביום חמישי?' })).id;
+  assert.equal((await a.ok('POST', '/api/chat/direct', { username: bn })).id, t, 'a pair has one conversation');
+  assert.equal((await b.ok('POST', '/api/chat/direct', { username: an.toUpperCase() })).id, t);
+  // (b opening the conversation from their side accepted it; start a second pair to check a pending request)
+  const t2 = (await a.ok('POST', '/api/chat/direct', { username: xn, body: 'first' })).id;
+  assert.deepEqual(await b.ok('GET', '/api/chat/unread'), { unread: 1, requests: 0 });
+  assert.deepEqual(await x.ok('GET', '/api/chat/unread'), { unread: 0, requests: 1 });
+  const req = await convIn(x, t2);
+  assert.equal(req.state, 'requested');
+  assert.equal(req.unread, 0);
+  assert.equal((await x.ok('GET', `/api/chat/${t2}/messages`)).messages[0].body, 'first', 'the recipient can read a request to decide');
+  assert.equal((await x.req('POST', `/api/chat/${t2}/messages`, { body: 'reply without accepting' })).status, 404);
+  await a.ok('POST', `/api/chat/${t2}/messages`, { body: 'second' });
+  await a.ok('POST', `/api/chat/${t2}/messages`, { body: 'third' });
+  assert.equal((await a.req('POST', `/api/chat/${t2}/messages`, { body: 'fourth' })).data.error, 'request_pending');
+  await x.ok('POST', `/api/chat/${t2}/decline`);
+  assert.equal((await x.req('GET', `/api/chat/${t2}/messages`)).status, 404);
+  assert.equal(await convIn(x, t2), undefined);
+  assert.equal((await a.req('POST', `/api/chat/${t2}/messages`, { body: 'again' })).data.error, 'cannot_message');
+  assert.deepEqual(await x.ok('GET', '/api/chat/unread'), { unread: 0, requests: 0 });
+
+  // someone who is not in the conversation gets nothing from any endpoint
+  for (const [m, p, body] of [['GET', ''], ['GET', '/messages'], ['POST', '/messages', { body: 'x' }], ['POST', '/read', { upTo: 99 }], ['POST', '/accept'], ['POST', '/decline'],
+    ['POST', '/games', { courtId: 'c_padeltime', startsAt: '2027-07-01T20:00', capacity: 4 }], ['POST', '/leave'], ['POST', '/members', { usernames: [xn] }], ['PATCH', '', { title: 'x' }], ['DELETE', `/members/${an}`]] as const) {
+    assert.equal((await x.req(m, `/api/chat/${t}${p}`, body)).status, 404, `${m} ${p} for a non-participant`);
+    assert.equal((await anon.req(m, `/api/chat/${t}${p}`, body)).status, 401);
+  }
+  assert.equal((await x.req('GET', '/api/chat/t_doesnotexist/messages')).status, 404);
+
+  // unread and read
+  await b.ok('POST', `/api/chat/${t}/messages`, { body: 'כן, ב-20:00' });
+  assert.equal((await convIn(a, t)).unread, 1);
+  assert.equal((await convIn(a, t)).last.body, 'כן, ב-20:00');
+  const msgs = (await a.ok('GET', `/api/chat/${t}/messages`)).messages;
+  assert.deepEqual(msgs.map((k: any) => [k.mine, k.body]), [[true, 'היי, משחקים ביום חמישי?'], [false, 'כן, ב-20:00']]);
+  await a.ok('POST', `/api/chat/${t}/read`, { upTo: msgs[1].id });
+  assert.deepEqual(await a.ok('GET', '/api/chat/unread'), { unread: 0, requests: 0 });
+  assert.equal((await a.ok('GET', `/api/chat/${t}/messages?after=${msgs[1].id}`)).messages.length, 0);
+  assert.equal((await a.req('POST', `/api/chat/${t}/messages`, { body: '   ' })).status, 400);
+  assert.equal((await a.req('POST', `/api/chat/${t}/messages`, { body: 'y'.repeat(2001) })).status, 400);
+
+  // reports: only for a message the reporter can read
+  assert.equal((await x.req('POST', '/api/reports', { targetType: 'message', targetId: String(msgs[0].id), reason: 'abuse' })).status, 404);
+  assert.equal((await b.req('POST', '/api/reports', { targetType: 'message', targetId: String(msgs[0].id), reason: 'abuse' })).status, 201);
+  assert.equal((await b.req('POST', '/api/reports', { targetType: 'user', targetId: an, reason: 'spam' })).status, 201);
+
+  // blocking
+  await b.ok('POST', '/api/blocks', { username: an });
+  assert.deepEqual((await b.ok('GET', '/api/blocks')).blocked.map((u: any) => u.username), [an]);
+  assert.equal((await a.req('POST', `/api/chat/${t}/messages`, { body: 'hello?' })).data.error, 'cannot_message');
+  assert.equal((await a.req('POST', '/api/chat/direct', { username: bn, body: 'hello?' })).data.error, 'cannot_message');
+  assert.equal(await convIn(b, t), undefined, 'a conversation with a blocked member is hidden');
+  assert.equal((await b.ok('GET', '/api/chat/unread')).unread, 0);
+  await b.ok('DELETE', `/api/blocks/${an}`);
+  await a.ok('POST', `/api/chat/${t}/messages`, { body: 'back' });
+  assert.equal((await convIn(b, t)).unread, 1);
+});
+
+test('chat: groups, invitations, membership, shared posts and game capacity', async () => {
+  svc.mode = 'auto'; svc.clipMode = 'auto';
+  const { c: a } = await account('Grpa', 'עומר');
+  const { c: b, username: bn } = await account('Grpb', 'דנה');
+  const { c: x, username: xn } = await account('Grpc', 'יואב');
+  const { c: out } = await account('Grpd', 'אורח');
+  const g = (await a.ok('POST', '/api/chat/groups', { title: 'חמישי בערב', usernames: [bn, xn, 'nobody_here_x'] }));
+  assert.deepEqual(g.skipped, ['nobody_here_x']);
+  const t = g.id;
+
+  // an invitation shows who invited and nothing of the conversation
+  const inv = await convIn(x, t);
+  assert.deepEqual([inv.state, inv.inviter, inv.last, inv.unread], ['invited', 'עומר', null, 0]);
+  assert.equal((await x.req('GET', `/api/chat/${t}/messages`)).status, 404);
+  assert.equal((await x.req('POST', `/api/chat/${t}/messages`, { body: 'x' })).status, 404);
+  assert.deepEqual((await x.ok('GET', `/api/chat/${t}`)).members, []);
+  await b.ok('POST', `/api/chat/${t}/accept`);
+  await x.ok('POST', `/api/chat/${t}/decline`);
+  assert.equal((await x.req('GET', `/api/chat/${t}`)).status, 404);
+  assert.equal((await x.req('POST', `/api/chat/${t}/accept`)).status, 404, 'a declined invitation cannot be accepted later');
+
+  // membership controls belong to the owner
+  assert.equal((await b.req('POST', `/api/chat/${t}/members`, { usernames: [xn] })).data.error, 'not_owner');
+  assert.equal((await b.req('PATCH', `/api/chat/${t}`, { title: 'mine now' })).data.error, 'not_owner');
+  assert.equal((await b.req('DELETE', `/api/chat/${t}/members/${xn}`)).data.error, 'not_owner');
+  await a.ok('POST', `/api/chat/${t}/members`, { usernames: [xn] });
+  await x.ok('POST', `/api/chat/${t}/accept`);
+  assert.equal((await a.ok('PATCH', `/api/chat/${t}`, { title: 'חמישי 20:00' })).title, 'חמישי 20:00');
+  const info = await b.ok('GET', `/api/chat/${t}`);
+  assert.equal(info.membersCount, 3);
+  assert.deepEqual(info.members.map((u: any) => u.role).sort(), ['member', 'member', 'owner']);
+  assert.ok(!JSON.stringify(info).includes('u_'), 'no internal user ids');
+
+  // pagination by id cursor
+  for (let i = 0; i < 12; i++) for (const c of [a, b, x]) await c.ok('POST', `/api/chat/${t}/messages`, { body: `m${i}` });
+  const p1 = await a.ok('GET', `/api/chat/${t}/messages`);
+  assert.equal(p1.messages.length, 30);
+  assert.equal(p1.more, true);
+  const p2 = await a.ok('GET', `/api/chat/${t}/messages?before=${p1.messages[0].id}`);
+  assert.ok(p2.messages.length >= 6 && p2.more === false);
+  assert.ok(p2.messages.at(-1).id < p1.messages[0].id);
+  const all = [...p2.messages, ...p1.messages].map((k: any) => k.id);
+  assert.deepEqual(all, [...all].sort((m, n) => m - n));
+  assert.equal(new Set(all).size, all.length);
+  assert.equal((await b.ok('GET', '/api/chat/unread')).unread, 1, 'writing in a conversation marks what came before as read');
+  assert.equal((await a.ok('GET', '/api/chat/unread')).unread, 2);
+  await b.ok('POST', `/api/chat/${t}/read`, { upTo: 1e12 });
+  assert.equal((await b.ok('GET', '/api/chat/unread')).unread, 0);
+
+  // a shared post follows the post's own permissions
+  const file = randomBytes(6000);
+  const up = await a.ok('POST', '/api/posts', { origin: 'upload', filename: 'r.mp4', size: file.length, contentType: 'video/mp4', start: 0, end: 5, caption: 'ווליי' });
+  await a.ok('PUT', `/api/posts/${up.id}/parts/1`, undefined, file);
+  await a.ok('POST', `/api/posts/${up.id}/complete`);
+  await waitPost(a, up.id, (p) => p.status === 'draft', 'draft');
+  assert.equal((await a.req('POST', `/api/chat/${t}/messages`, { postId: up.id })).data.error, 'post_not_found', 'a draft cannot be shared');
+  await a.ok('POST', `/api/posts/${up.id}/publish`, { confirmRights: true });
+  assert.equal((await out.req('POST', `/api/chat/${t}/messages`, { postId: up.id })).status, 404);
+  const sm = (await a.ok('POST', `/api/chat/${t}/messages`, { postId: up.id, body: 'תראו את זה' })).id;
+  const shared = (await b.ok('GET', `/api/chat/${t}/messages?after=${sm - 1}`)).messages[0];
+  assert.deepEqual([shared.kind, shared.post.id, shared.post.caption, shared.post.author], ['post', up.id, 'ווליי', 'עומר']);
+  assert.equal((await fetch(BASE + shared.post.posterUrl)).status, 200);
+  await a.ok('POST', `/api/posts/${up.id}/unpublish`);
+  const gone = (await b.ok('GET', `/api/chat/${t}/messages?after=${sm - 1}`)).messages[0];
+  assert.deepEqual(gone.post, { unavailable: true }, 'unpublishing also withdraws the post from chats');
+  assert.equal((await fetch(BASE + shared.post.posterUrl)).status, 404);
+  assert.equal((await b.req('GET', `/api/posts/${up.id}`)).status, 404);
+
+  // קובעים משחק
+  const game = { courtId: 'c_padeltime', startsAt: '2027-07-01T20:00', capacity: 2, note: 'מביאים כדורים' };
+  assert.equal((await out.req('POST', `/api/chat/${t}/games`, game)).status, 404);
+  assert.equal((await a.req('POST', `/api/chat/${t}/games`, { ...game, startsAt: '2020-01-01T10:00' })).data.error, 'bad_time');
+  assert.equal((await a.req('POST', `/api/chat/${t}/games`, { ...game, courtId: 'c_nope' })).data.error, 'unknown_court');
+  assert.equal((await a.req('POST', `/api/chat/${t}/games`, { ...game, capacity: 1 })).status, 400);
+  const gm = (await a.ok('POST', `/api/chat/${t}/games`, game)).game;
+  assert.equal(gm.startsAt, Date.UTC(2027, 6, 1, 17, 0), '20:00 in Israel in July is 17:00 UTC');
+  assert.deepEqual([gm.left, gm.joined, gm.isOrganizer, gm.players.length, gm.court.name], [1, true, true, 1, 'Padel Time']);
+  assert.equal((await out.req('POST', `/api/games/${gm.id}/join`)).status, 404, 'only chat members can join');
+  // two members confirm at the same moment for the last place: exactly one gets it, every time
+  for (let round = 0; round < 6; round++) {
+    const res = await Promise.all([b.req('POST', `/api/games/${gm.id}/join`), x.req('POST', `/api/games/${gm.id}/join`)]);
+    assert.deepEqual(res.map((r) => r.status).sort(), [200, 409], `round ${round}`);
+    assert.equal(res.find((r) => r.status === 409)!.data.error, 'game_full');
+    const winner = res[0].status === 200 ? b : x;
+    const view = (await a.ok('GET', `/api/chat/${t}/messages?after=999999999&gsince=0`)).games.find((k: any) => k.id === gm.id);
+    assert.deepEqual([view.players.length, view.left], [2, 0]);
+    assert.equal((await winner.ok('POST', `/api/games/${gm.id}/join`)).game.players.length, 2, 'confirming twice keeps one place');
+    assert.equal((await winner.ok('POST', `/api/games/${gm.id}/leave`)).game.left, 1);
+  }
+  // organizer controls
+  assert.equal((await b.req('PATCH', `/api/games/${gm.id}`, { ...game, capacity: 4 })).data.error, 'not_organizer');
+  assert.equal((await b.req('POST', `/api/games/${gm.id}/cancel`)).data.error, 'not_organizer');
+  const ed = (await a.ok('PATCH', `/api/games/${gm.id}`, { ...game, capacity: 3, startsAt: '2027-01-15T21:30' })).game;
+  assert.deepEqual([ed.capacity, ed.left, ed.startsAt], [3, 2, Date.UTC(2027, 0, 15, 19, 30)]);
+  await b.ok('POST', `/api/games/${gm.id}/join`);
+  await x.ok('POST', `/api/games/${gm.id}/join`);
+  assert.equal((await a.req('PATCH', `/api/games/${gm.id}`, { ...game, capacity: 2 })).data.error, 'capacity_below_players');
+  // removing a member ends their access and frees their place
+  await a.ok('DELETE', `/api/chat/${t}/members/${xn}`);
+  for (const [m, p] of [['GET', `/api/chat/${t}/messages`], ['GET', `/api/chat/${t}`], ['POST', `/api/games/${gm.id}/join`], ['POST', `/api/games/${gm.id}/leave`]] as const) assert.equal((await x.req(m, p)).status, 404, `${p} after removal`);
+  assert.equal(await convIn(x, t), undefined);
+  const after = (await b.ok('GET', `/api/chat/${t}/messages?after=999999999&gsince=0`)).games.find((k: any) => k.id === gm.id);
+  assert.deepEqual([after.players.length, after.left], [2, 1]);
+  // leaving: the place is freed, the group keeps an owner
+  await a.ok('POST', `/api/games/${gm.id}/cancel`);
+  assert.equal((await b.req('POST', `/api/games/${gm.id}/join`)).data.error, 'game_cancelled');
+  assert.equal((await a.req('PATCH', `/api/games/${gm.id}`, game)).data.error, 'game_cancelled');
+  await a.ok('POST', `/api/chat/${t}/leave`);
+  assert.equal((await a.req('GET', `/api/chat/${t}/messages`)).status, 404);
+  assert.equal((await b.ok('GET', `/api/chat/${t}`)).role, 'owner');
 });

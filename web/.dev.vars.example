@@ -14,3 +14,8 @@ GEMINI_API_KEY=your-gemini-api-key-here
 # GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 # Leave off: lets an unvalidated visual check confirm points without a person.
 # AUTO_CONFIRM_POINTS=on
+
+# Sign-in mail (verification codes, password resets) is sent with Resend. Server-side only (Worker secret);
+# use a sending-only key scoped to the sender domain. Not needed locally: local mail goes to the outbox table.
+#   npx wrangler secret put RESEND_API_KEY --env production
+# RESEND_API_KEY=your-resend-sending-key-here

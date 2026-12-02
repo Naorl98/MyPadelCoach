@@ -1,6 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, Me, Who } from './api';
+import { AuthFlow } from './pages/Auth';
+import { MeCtx } from './me';
+import { Join, Recover, ResetPassword } from './pages/AccountLinks';
+import { LevelPage } from './pages/Level';
+import { ChatHome, Conversation, NewChat, SharePick } from './pages/Chat';
+import { Compose } from './pages/Compose';
+import { Feed } from './pages/Feed';
+import { PostPage } from './pages/PostPage';
+import { Profile, UserPage } from './pages/Profile';
 import { applyLocale, detectLocale, DICTS, I18n } from './i18n';
-import { Home } from './pages/Home';
+import { Nav, Tab, TABS } from './components/Nav';
+import { Coach } from './pages/Coach';
 import { NewAnalysis } from './pages/NewAnalysis';
 import { VideoPage } from './pages/VideoPage';
 
@@ -13,7 +24,17 @@ function useRoute() {
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
-  return h.replace(/^#/, '') || '/';
+  return h.replace(/^#/, '').replace(/\?.*$/, '') || '/';
+}
+
+/** Which tab a route belongs to; inner pages keep their tab selected. */
+function tabOf(route: string): Tab | null {
+  const seg = route.split('/')[1] ?? '';
+  if (seg === '' || seg === 'new' || seg === 'v' || seg === 'level' || seg === 'join') return 'coach';
+  if (seg === 'profile' || seg === 'account' || seg === 'u') return 'profile';
+  if (seg === 'feed' || seg === 'p' || seg === 'post') return 'feed';
+  if (seg === 'chat') return 'chat';
+  return null;
 }
 
 export function App() {
@@ -21,16 +42,92 @@ export function App() {
   useEffect(() => applyLocale(locale), [locale]);
   const route = useRoute();
   const t = DICTS[locale];
+  const tab = tabOf(route);
   const vm = /^\/v\/(v_[a-z0-9]+)$/.exec(route);
+  const [who, setWho] = useState<Who | null>(null);
+  const [offline, setOffline] = useState(false);
+  const me: Me | null = who?.state === 'verified' ? who : null;
+  const reload = useCallback(() => api.who().then((w) => { setWho(w); setOffline(false); return w.state === 'verified' ? (w as Me) : null; }).catch(() => { setOffline(true); return null; }), []);
+  useEffect(() => { reload(); }, [reload]);
+  // the server ended the session (signed out elsewhere, expired): back to the entry screen
+  useEffect(() => { const f = () => { reload(); }; addEventListener('mpc-signed-out', f); return () => removeEventListener('mpc-signed-out', f); }, [reload]);
+  // an on-screen keyboard is open: the tab bar steps aside so the field being typed in is not squeezed
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const f = () => setKeyboard(window.innerHeight - vv.height > 150 && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? ''));
+    vv.addEventListener('resize', f);
+    return () => vv.removeEventListener('resize', f);
+  }, []);
+  const one = (re: RegExp) => re.exec(route)?.[1];
+  // unread badge: asked for when the app opens, when it becomes visible again, on navigation, and at a slow interval while visible
+  const [unread, setUnread] = useState(0);
+  const registered = !!me;
+  const refreshUnread = useCallback(() => { if (registered && document.visibilityState === 'visible') api.unread().then((r) => setUnread(r.unread + r.requests)).catch(() => undefined); }, [registered]);
+  useEffect(() => {
+    if (!registered) { setUnread(0); return; }
+    refreshUnread();
+    const timer = setInterval(refreshUnread, 60_000);
+    document.addEventListener('visibilitychange', refreshUnread);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refreshUnread); };
+  }, [registered, refreshUnread]);
+  useEffect(() => { if (!route.startsWith('/chat')) refreshUnread(); }, [route, refreshUnread]);
+  const convId = one(/^\/chat\/(t_[a-z0-9]+)$/), chatTo = one(/^\/chat\/to\/([^/]+)$/), sharePost = one(/^\/chat\/share\/(p_[a-z0-9]+)$/);
+  const composeFrom = /^\/post\/new\/(v_[a-z0-9]+)(?:\/([\d.]+)-([\d.]+))?$/.exec(route);
+  const postId = one(/^\/p\/(p_[a-z0-9]+)$/);
+  const resetTok = one(/^\/account\/reset\/([\w-]+)$/), joinTok = one(/^\/join\/([\w-]+)$/), uname = one(/^\/u\/([^/]+)$/);
+  const top = route === '/' || (TABS.length > 1 && ['/profile', '/feed', '/chat'].includes(route));
+  let page;
+  if (vm) page = <VideoPage key={vm[1]} id={vm[1]} />;
+  else if (route === '/new') page = <NewAnalysis />;
+  else if (route === '/profile') page = <Profile />;
+  else if (route === '/level') page = <LevelPage />;
+  else if (route === '/feed') page = <Feed />;
+  else if (route === '/post/new') page = <Compose />;
+  else if (composeFrom) page = <Compose videoId={composeFrom[1]} initial={composeFrom[2] ? { start: Number(composeFrom[2]), end: Number(composeFrom[3]) } : undefined} />;
+  else if (postId) page = <PostPage id={postId} />;
+  else if (route === '/chat') page = <ChatHome onSeen={refreshUnread} />;
+  else if (route === '/chat/new') page = <NewChat />;
+  else if (chatTo) page = <NewChat to={decodeURIComponent(chatTo)} />;
+  else if (sharePost) page = <SharePick postId={sharePost} />;
+  else if (convId) page = <Conversation key={convId} id={convId} onSeen={refreshUnread} />;
+  else if (route === '/account/recover') page = <Recover />;
+  else if (resetTok) page = <ResetPassword token={resetTok} />;
+  else if (joinTok) page = <Join token={joinTok} />;
+  else if (uname) page = <UserPage username={decodeURIComponent(uname)} />;
+  else page = <Coach />;
+  // Signed out, or the address is not verified yet: only the entry, sign-in, registration and code screens exist.
+  // The address bar keeps the page that was asked for (for example a private invitation), so it opens after sign-in.
+  if (!me) {
+    const signedOutPage = route === '/account/recover' ? <Recover /> : resetTok ? <ResetPassword token={resetTok} /> : null;
+    const onAuth = (w: Who) => { setWho(w); if (w.state === 'verified' && !joinTok) navigate('/'); };
+    return (
+      <I18n.Provider value={{ t, locale }}>
+        {!who
+          ? <div className="auth"><main className="authbody">{offline ? <><p className="notice error" role="alert">{t.errors.network}</p><button className="btn" onClick={() => reload()}>{t.retry}</button></> : <p className="muted">{t.loading}</p>}</main></div>
+          : signedOutPage && who.state === 'none'
+            ? <div className="auth"><header className="authtop"><a className="backbtn" href="#/">{t.back}</a><span className="brand"><span className="ball" aria-hidden />{t.appName}</span></header><main className="authbody">{signedOutPage}</main></div>
+            : <AuthFlow who={who as Exclude<Who, { state: 'verified' }>} invited={!!joinTok} onChange={onAuth} />}
+      </I18n.Provider>
+    );
+  }
   return (
     <I18n.Provider value={{ t, locale }}>
-      <header className="topbar">
-        <a className="brand" href="#/"><span className="ball" aria-hidden />{t.appName}</a>
-        {route !== '/' && <a className="link" href="#/">{t.history}</a>}
-      </header>
-      <main className="page">
-        {vm ? <VideoPage key={vm[1]} id={vm[1]} /> : route === '/new' ? <NewAnalysis /> : <Home />}
-      </main>
+      <MeCtx.Provider value={{ me, reload }}>
+      <div className={`shell ${TABS.length > 1 ? 'has-tabs' : ''} ${keyboard ? 'kbd' : ''}`}>
+        <header className="topbar">
+          {top
+            ? <a className="brand" href="#/"><span className="ball" aria-hidden />{t.appName}</a>
+            : <button className="backbtn" onClick={() => (history.length > 1 ? history.back() : navigate('/'))}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 5l7 7-7 7" /></svg>
+                {t.back}
+              </button>}
+        </header>
+        <main className="page">{page}</main>
+        <Nav active={tab} unread={unread} />
+      </div>
+      </MeCtx.Provider>
     </I18n.Provider>
   );
 }
