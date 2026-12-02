@@ -125,7 +125,7 @@ export function Gallery({ shots, name, shape = null }: { shots: Shot[]; name: st
   const [mode, setMode] = useState<'photos' | '3d'>('photos');
   const [Viewer, setViewer] = useState<ComponentType<ViewerProps> | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
-  const unavailable = (reason: string) => { setMode('photos'); setFallback(reason.startsWith('front_') || reason === 'failed' ? m.v3.failPhotos : reason === 'photo_load_failed' ? m.v3.failLoad : m.v3.failDevice); };
+  const unavailable = (reason: string) => { setMode('photos'); setFallback(reason.startsWith('front_') || reason === 'failed' ? m.v3.failPhotos : reason === 'photo_load_failed' ? m.v3.failLoad : reason === 'context_lost' ? m.v3.failLost : m.v3.failDevice); };
   const open3d = () => {
     setFallback(null); setMode('3d');
     if (!Viewer) import('../racket3d/Viewer').then((mod) => setViewer(() => mod.default)).catch(() => unavailable('photo_load_failed'));

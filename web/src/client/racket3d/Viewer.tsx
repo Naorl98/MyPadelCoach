@@ -7,7 +7,7 @@ import { createRenderer, type Renderer } from './gl';
 import { prepare, PreviewUnavailable, type Prepared } from './prepare';
 
 export interface ViewerStrings {
-  title: string; loading: string; approx: string; checkPhotos: string; hatch: string; outlineGeneric: string; unmapped: string;
+  title: string; loading: string; approx: string; checkPhotos: string; hatch: string; outlineGeneric: string; gripHidden: string; unmapped: string;
   canvasLabel: string; hint: string; hintMouse: string; reset: string; zoomIn: string; zoomOut: string; views: string; openSource: string; angles: Record<Angle, string>;
 }
 export interface ViewerProps {
@@ -152,6 +152,7 @@ export default function Viewer({ urls, shape, s, reduceMotion, onOpenPhoto, onUn
             <li><b>{s.checkPhotos}</b></li>
             <li><span className="v3hatch" aria-hidden /> {s.hatch}</li>
             {ready.outline === 'generic' && <li>{s.outlineGeneric}</li>}
+            {ready.gripHidden && <li>{s.gripHidden}</li>}
             {ready.unmapped.length > 0 && <li>{fillIn(s.unmapped, { list: ready.unmapped.map((a) => s.angles[a]).join(', ') })}</li>}
           </ul>
         </>
