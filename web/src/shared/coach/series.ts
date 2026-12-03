@@ -64,7 +64,9 @@ export function buildPairSeries(input: AnalysisInput, side: 'near' | 'far', star
   const n = Math.max(0, Math.floor((end - start) * hz + 1e-6) + 1);
   const onSide = (r: TrackRow) => (r[8] & 4) !== 0 && r[6] !== null && r[7] !== null && r[6] >= -0.5 && r[6] <= 10.5
     && (side === 'near' ? r[7] >= NET_Y && r[7] <= 20.5 : r[7] < NET_Y && r[7] >= -0.5);
-  const per: TrackRow[][] = input.tracks.map((tr) => tr.frames.filter((r) => r[0] >= start - 0.5 && r[0] <= end + 0.5));
+  // players of the filmed court only: somebody on the next court can project onto this one for a moment
+  const known = input.tracks.some((tr) => tr.member !== undefined);
+  const per: TrackRow[][] = input.tracks.filter((tr) => !known || tr.member === true).map((tr) => tr.frames.filter((r) => r[0] >= start - 0.5 && r[0] <= end + 0.5));
   const idx = per.map(() => 0);
   const L: Sample[] = [], R: Sample[] = [];
   const empty = (t: number): Sample => ({ t, x: null, y: null, d: null, lat: null, seen: false, cut: false });

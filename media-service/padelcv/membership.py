@@ -69,46 +69,42 @@ def _overlap(a: dict, b: dict) -> float:
     return min(a["end"], b["end"]) - max(a["start"], b["start"])
 
 
+def _link_cost(chain: list[dict], tr: dict) -> float | None:
+    """How well `tr` continues `chain` (lower is better); None when it cannot be the same person."""
+    if any(_overlap(tr, o) >= TOGETHER_S for o in chain):
+        return None
+    first, _ = _ends(tr)
+    _, last = _ends(chain[-1])
+    if first is None or last is None:
+        return 3.0
+    gap = max(0.0, first[0] - last[0])
+    d = ((first[1] - last[1]) ** 2 + (first[2] - last[2]) ** 2) ** 0.5
+    # positions at the far wall jitter by a metre or two, so an immediate hand-over gets a second of slack
+    if d / max(1.0, gap) > MAX_SPEED:
+        return None
+    return d + 0.3 * gap  # metres, plus a preference for the chain that was seen most recently
+
+
 def assign_players(tracks: list[dict]) -> list[dict]:
-    """[{"slot": "near1", "side": "near", "tracks": [ids], "seconds": float}], at most two per side."""
+    """[{"slot": "near1", "side": "near", "tracks": [ids], "seconds": float}], at most two per side.
+
+    Fragments are chained in time order: each continues the chain whose player was last seen nearest and is
+    not in view at the same moment, or starts a new chain. The two chains seen longest are the two players of
+    that side; a further chain (a third person, a stray detection) is left out rather than squeezed in."""
     out = []
     for side in ("near", "far"):
-        mem = sorted([t for t in tracks if t.get("member") and t.get("side") == side], key=lambda t: -t["n"])
-        slots: list[list[dict]] = [[], []]
+        mem = sorted([t for t in tracks if t.get("member") and t.get("side") == side], key=lambda t: t["start"])
+        chains: list[list[dict]] = []
         for tr in mem:
-            first, last = _ends(tr)
-            costs = []
-            for k, slot in enumerate(slots):
-                if any(_overlap(tr, o) >= TOGETHER_S for o in slot):
-                    continue
-                if not slot:
-                    costs.append((2.0 + k * 0.01, k))
-                    continue
-                cost = None
-                for o in slot:
-                    of, ol = _ends(o)
-                    pairs = [(ol, first), (last, of)]  # o before tr, tr before o
-                    for a, b in pairs:
-                        if a is None or b is None or b[0] < a[0] - TOGETHER_S:
-                            continue
-                        gap = max(0.3, b[0] - a[0])
-                        d = ((a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) ** 0.5
-                        if d / gap > MAX_SPEED:
-                            c = 99.0
-                        else:
-                            c = d / (1.0 + gap)
-                        cost = c if cost is None else min(cost, c)
-                if cost is None:
-                    cost = 3.0
-                if cost < 99.0:
-                    costs.append((cost, k))
+            costs = [(c, k) for k, ch in enumerate(chains) if (c := _link_cost(ch, tr)) is not None]
             if costs:
-                slots[min(costs)[1]].append(tr)
-        for k, slot in enumerate(sorted(slots, key=lambda s: -sum(t["n"] for t in s))):
-            if slot:
-                slot.sort(key=lambda t: t["start"])
-                out.append({"slot": f"{side}{k + 1}", "side": side, "tracks": [t["id"] for t in slot],
-                            "seconds": round(sum(t["end"] - t["start"] for t in slot), 1)})
+                chains[min(costs)[1]].append(tr)
+            else:
+                chains.append([tr])
+        chains.sort(key=lambda ch: -sum(t["end"] - t["start"] for t in ch))
+        for k, ch in enumerate(chains[:2]):
+            out.append({"slot": f"{side}{k + 1}", "side": side, "tracks": [t["id"] for t in ch],
+                        "seconds": round(sum(t["end"] - t["start"] for t in ch), 1)})
     return out
 
 

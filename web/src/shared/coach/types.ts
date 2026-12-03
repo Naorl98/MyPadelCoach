@@ -21,6 +21,8 @@ export interface TrackIn {
   median_court: [number, number] | null;
   on_court_frac: number;
   side: 'near' | 'far' | null;
+  /** Is this a player of the filmed court? false: another court, a passer-by. null: could not be decided. Absent on old inputs. */
+  member?: boolean | null;
   thumb?: { file: string; t: number; box: number[] } | null;
   frames: TrackRow[];
 }
@@ -36,7 +38,16 @@ export interface AnalysisInput {
   points: { start: number; end: number; impacts: number; confidence: string; source: string }[];
   quality: Record<string, unknown>;
   keyframes?: { t: number; file: string }[];
+  /** Schema 2: the whole clip as states. Exchanges are also in `points`. */
+  timeline?: TimelineSpan[];
+  /** Schema 2: the people of the filmed court, each owning the track fragments that are them (at most two per side). */
+  players?: PlayerSlot[];
+  picker_t?: number | null;
 }
+
+export type TimelineState = 'play' | 'uncertain' | 'pause' | 'preparation' | 'ball_collection';
+export interface TimelineSpan { start: number; end: number; state: TimelineState; inferred?: boolean }
+export interface PlayerSlot { slot: string; side: 'near' | 'far'; tracks: number[]; seconds: number }
 
 /** Which tracks belong to which person. A person can own several tracks (fragmentation, side changes). */
 export interface Identity {
@@ -48,10 +59,16 @@ export interface Identity {
 
 /** What the media service could tell about whether a candidate interval is play. Evidence, not proof. */
 export interface PlayEvidence {
-  status: 'corroborated' | 'unverified';
+  /** v2 (exchange detector): 'supported' | 'uncertain'. v1 (movement check): 'corroborated' | 'unverified'. */
+  status: 'corroborated' | 'unverified' | 'supported' | 'uncertain';
   reason: string | null;
   impacts: number;
   both_sides: number;
+  v?: number;
+  strong?: number;
+  presence?: number;
+  /** The exchange touches the start or end of the file and may be cut off. */
+  partial?: 'start' | 'end' | 'both' | null;
 }
 
 export interface PointSpec {
@@ -65,6 +82,11 @@ export interface PointSpec {
    * for confirmed points only — an audio-proposed interval can be a pause between points.
    */
   confirmed: boolean;
+  /**
+   * Confirmed by the automatic evidence alone, not by a person. Only the finding categories that were checked
+   * against real footage are issued for such a point (AUTO_VALIDATED in engine.ts).
+   */
+  auto?: boolean;
   play?: PlayEvidence | null;
 }
 
@@ -186,7 +208,11 @@ export interface Report {
   headline: string;
   summary: string[];
   findings: Finding[]; // the selected findings to display, ranked
-  points: { pointId: string; idx: number; start: number; end: number; status: string; statusReason: string | null; findingCount: number; confirmed: boolean }[];
+  points: { pointId: string; idx: number; start: number; end: number; status: string; statusReason: string | null; findingCount: number; confirmed: boolean; auto?: boolean; partial?: 'start' | 'end' | 'both' | null }[];
+  /** The exchange to open first: the last one established as play. Absent on reports built before it existed. */
+  featured?: { pointId: string; idx: number; start: number; end: number; reason: 'last_supported' | 'later_uncertain' | 'cut_off'; partial: 'start' | 'end' | 'both' | null; note: string } | null;
+  /** The whole clip in order: play, uncertain, pause, preparation, ball collection. */
+  timeline?: TimelineSpan[];
   /** Some intervals are only candidates: the user must confirm when play happened before they are analysed. */
   needsConfirmation: boolean;
   /** True when no player was selected: observations are about the two pairs, without personal advice. */

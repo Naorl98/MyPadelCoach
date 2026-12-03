@@ -153,7 +153,8 @@ export async function handleJobCallback(env: Env, jobId: string, action: string,
     // point proposals: only when the user has not edited boundaries yet (retries must not duplicate points)
     const existing = await env.DB.prepare(`SELECT COUNT(*) AS n FROM points WHERE video_id = ?`).bind(job.video_id).first<{ n: number }>();
     if (!existing?.n) {
-      const proposals = input.points.length ? input.points : [{ start: 0, end: input.video.duration, confidence: 'low', source: 'auto' }];
+      // no exchange found means no point: the whole file is never offered as one
+      const proposals = input.points;
       proposals.forEach((p, i) => stmts.push(env.DB.prepare(`INSERT INTO points (id, video_id, idx, start_s, end_s, source, confidence, play_json, status, rev, updated_at) VALUES (?, ?, ?, ?, ?, 'auto', ?, ?, 'pending', 0, ?)`)
         .bind(newId('p_'), job.video_id, i, p.start, p.end, p.confidence ?? null, (p as { play?: unknown }).play ? JSON.stringify((p as { play?: unknown }).play) : null, t)));
     }
@@ -257,8 +258,11 @@ export function mediaServiceUrl(env: Pick<Env, 'MEDIA_SERVICE_URL' | 'MEDIA_SERV
 export function specOf(env: Pick<Env, 'AUTO_CONFIRM_POINTS'>, p: { id: string; idx: number; start_s: number; end_s: number; source: string; play_json?: string | null }): PointSpec {
   let play: PlayEvidence | null = null;
   try { play = p.play_json ? (JSON.parse(p.play_json) as PlayEvidence) : null; } catch { play = null; }
-  const confirmed = p.source === 'user' || (env.AUTO_CONFIRM_POINTS === 'on' && play?.status === 'corroborated');
-  return { id: p.id, idx: p.idx, start: p.start_s, end: p.end_s, confirmed, play };
+  // v2 evidence (the exchange detector) establishes play on its own, for the validated finding categories only.
+  // AUTO_CONFIRM_POINTS is the older operator switch for the v1 movement check and stays off.
+  const byEvidence = play?.v === 2 && play.status === 'supported';
+  const confirmed = p.source === 'user' || byEvidence || (env.AUTO_CONFIRM_POINTS === 'on' && play?.status === 'corroborated');
+  return { id: p.id, idx: p.idx, start: p.start_s, end: p.end_s, confirmed, auto: confirmed && p.source !== 'user', play };
 }
 
 /** Analyze one point. Writes only if the video's analysis_rev is unchanged (stale results are discarded). */

@@ -30,7 +30,7 @@ ATTACH_GAP_S = 1.5  # hits this close together join a quieter stretch to the exc
 MIN_HITS, MIN_STRONG = 3, 2
 EDGE_S = 1.0  # an exchange this close to the start or end of the file may be cut off
 PREP_S = 1.5
-MIN_PRESENCE = 0.5  # share of an exchange with at least two players of the filmed court in view
+MIN_PRESENCE = 0.5  # share of an exchange with a player of the filmed court in view (a ball-following crop shows one)
 
 
 def hit_levels(x: np.ndarray, onsets: list[dict], sr: int = 16000) -> list[dict]:
@@ -83,7 +83,7 @@ def _runs(onsets: list[dict], duration: float) -> list[tuple[float, float, bool]
 
 
 def presence(members: list[dict], a: float, b: float, hz: float = 10.0) -> float:
-    """Share of [a, b] in which at least two players of the filmed court have a detection."""
+    """Share of [a, b] in which a player of the filmed court has a detection."""
     n = max(1, int(round((b - a) * hz)))
     cnt = np.zeros(n + 1)
     for tr in members:
@@ -92,7 +92,7 @@ def presence(members: list[dict], a: float, b: float, hz: float = 10.0) -> float
             if a <= r[0] <= b:
                 seen[min(n, int(round((r[0] - a) * hz)))] = True
         cnt += seen
-    return float((cnt >= 2).mean())
+    return float((cnt >= 1).mean())
 
 
 def _walk(members: list[dict], a: float, b: float) -> list[float]:
@@ -128,11 +128,10 @@ def find_exchanges(onsets: list[dict], duration: float, members: list[dict]) -> 
             strong = [o for o in g if _level(o) >= STRONG_DB]
             if not strong:
                 continue
-            # boundaries: first to last strong hit, widened to the weaker hits directly attached to them
+            # boundaries: first strong hit (soft sounds before it are the server bouncing the ball) to the last
+            # strong hit, plus a weaker one right after it (the ball dying on the floor or the glass)
             s, e = strong[0]["t"], strong[-1]["t"]
             for o in g:
-                if o["t"] < s and s - o["t"] <= 1.2:
-                    s = o["t"]
                 if o["t"] > e and o["t"] - e <= 1.2:
                     e = o["t"]
             inside = [o for o in g if s <= o["t"] <= e]

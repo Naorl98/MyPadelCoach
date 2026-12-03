@@ -23,9 +23,54 @@ export function analyzePoint(input: AnalysisInput, identity: Identity | null, po
     // Would confirming it change anything? Count what it would yield and keep only the count: asking a person to
     // confirm an interval is worth their time only when feedback depends on the answer.
     const whatIf = analyzeConfirmed(input, identity, { ...point, confirmed: true }, opts, videoId);
-    return { ...skipped(point, L.limitations.unconfirmed), status: 'unconfirmed', potential: whatIf.findings.length };
+    return { ...skipped(point, point.play?.v === 2 ? L.auto.uncertain : L.limitations.unconfirmed), status: 'unconfirmed', potential: whatIf.findings.length };
   }
-  return analyzeConfirmed(input, identity, point, opts, videoId);
+  const res = analyzeConfirmed(input, identity, point, opts, videoId);
+  return point.auto ? autoOnly(res, point, input, L) : res;
+}
+
+/**
+ * What may be said about an exchange nobody confirmed by hand. The automatic evidence establishes that a
+ * rally was played; it does not make every reading of the positions safe. Only categories that were checked
+ * against real footage are issued, under the conditions they were checked in (docs/analysis-decisions.md):
+ *   - the depth gap between partners, and both partners at the net;
+ *   - not in the first two seconds of a served point, where one-up-one-back is the formation;
+ *   - on the far side of the net only when the court fit passed its own check on far landmarks. On the rebuilt
+ *     view of a vertical export the far pair was placed about 2 m too close to the net (they stood on their
+ *     service line and were reported "at the net"), so far-side distances from an unchecked fit are not used;
+ *   - a gap shorter than three seconds is reported as something to look at, not as a mistake: it is the right
+ *     shape while one partner hits an overhead from the back, and the stroke is not measured.
+ * Everything else (one half left open, who moved first, retreats) still needs a person to confirm the point.
+ */
+export const AUTO_VALIDATED = new Set(['team_depth_gap', 'team_net_pair', 'staggered_advance', 'net_pair']);
+const SERVE_FORMATION_S = 2.0;
+
+const SHORT_GAP_S = 3.0;
+
+/** Did the court fit pass a check on landmarks it was not fitted to (far service line, net top)? */
+export function farSideChecked(input: AnalysisInput): boolean {
+  const c = input.calibrations.find((x) => x.calibration?.valid)?.calibration;
+  if (!c) return false;
+  if (c.method === 'auto_model') return true; // accepted only after its hold-out check (modelfit.py)
+  return c.method === 'manual' && !!c.check && c.check.n >= 2 && (c.check.maxHoldOutM ?? 9) <= 0.6;
+}
+
+function autoOnly(a: PointAnalysis, point: PointSpec, input: AnalysisInput, L: ReturnType<typeof S>): PointAnalysis {
+  const cutStart = point.play?.partial === 'start' || point.play?.partial === 'both';
+  const farOk = farSideChecked(input);
+  let droppedFar = false;
+  const findings = a.findings.filter((f) => {
+    if (!AUTO_VALIDATED.has(f.type)) return false;
+    const gap = /depth_gap|staggered/.test(f.type);
+    if (gap && !cutStart && f.start - a.start < SERVE_FORMATION_S) return false;
+    if (!farOk && (f.team === 'far' || (!f.team && a.side === 'far'))) { droppedFar = true; return false; }
+    return true;
+  }).map((f) => (/depth_gap|staggered/.test(f.type) && f.end - f.start < SHORT_GAP_S
+    ? { ...f, title: f.team ? f.title : L.auto.shortGapTitle, interpretation: L.auto.shortGapInterpretation, alternative: L.auto.shortGapAlt,
+      action: f.team ? f.action : L.auto.shortGapAction, confidence: 'low' as const }
+    : f));
+  const reason = droppedFar ? [a.statusReason, L.auto.farNotChecked].filter(Boolean).join(' ') : a.statusReason;
+  return { ...a, findings, statusReason: reason };
 }
 
 function analyzeConfirmed(input: AnalysisInput, identity: Identity | null, point: PointSpec, opts: AnalysisOptions, videoId: string): PointAnalysis {
@@ -479,7 +524,10 @@ export function buildReport(args: {
   // play is reported as such, and the user is not sent to mark boundaries for no gain.
   const worthAsking = analyses.filter((a) => a.status === 'unconfirmed' && (a.potential ?? 1) > 0).length;
   if (general) summary.push(L.general.intro);
-  if (worthAsking) summary.push(worthAsking === 1 ? L.confirmPointsOne : t(opts.locale, L.confirmPoints, { n: worthAsking }));
+  // v2 evidence: an uncertain stretch is not a task for the user. It is mentioned once, as an option.
+  const v2 = args.points.some((p) => p.spec.play?.v === 2);
+  if (v2) { if (worthAsking) summary.push(L.auto.optionalConfirm); }
+  else if (worthAsking) summary.push(worthAsking === 1 ? L.confirmPointsOne : t(opts.locale, L.confirmPoints, { n: worthAsking }));
   else if (unconfirmed) summary.push(L.confirmNotNeeded);
   // An empty report must say why it is empty. "Nothing met the evidence threshold" is true only when
   // positions were actually measured; when no confirmed point could be measured, give that reason instead.
@@ -493,7 +541,12 @@ export function buildReport(args: {
       if (reasons.length) summary.push(L.noFindingsWhy, ...reasons);
     }
   }
-  const headline = worthAsking && !judged ? L.headlineConfirm
+  const featured = pickFeatured(args.points, L);
+  if (featured) summary.unshift(featured.note);
+  if (!args.points.length) summary.push(L.auto.noExchange);
+  const headline = !args.points.length ? L.auto.headlineNoExchange
+    : v2 && unconfirmed && !judged ? L.auto.headlineUncertainOnly
+    : worthAsking && !judged ? L.headlineConfirm
     : unconfirmed && !judged ? L.headlineNoPlay
     : judged > 0 && !measured ? L.headlineNotMeasured
     : general ? (findings.length ? t(opts.locale, L.general.headline, { n: findings.length }) : L.general.headlineNone)
@@ -507,9 +560,11 @@ export function buildReport(args: {
     points: args.points.map((p) => ({
       pointId: p.spec.id, idx: p.spec.idx, start: p.spec.start, end: p.spec.end,
       status: p.failed ? 'failed' : p.analysis?.status ?? 'pending', statusReason: p.analysis?.statusReason ?? null,
-      findingCount: p.analysis?.findings.length ?? 0, confirmed: p.spec.confirmed,
+      findingCount: p.analysis?.findings.length ?? 0, confirmed: p.spec.confirmed, auto: !!p.spec.auto, partial: p.spec.play?.partial ?? null,
     })),
-    needsConfirmation: worthAsking > 0,
+    featured,
+    timeline: buildTimeline(input, args.points.map((p) => p.spec)),
+    needsConfirmation: worthAsking > 0 && !v2,
     general,
     sections: buildSections(input, opts, args.points, general),
     patterns, priorities: general ? [] : priorities.slice(0, 3), strengths: general ? [] : strengths,
@@ -527,6 +582,48 @@ export function buildReport(args: {
     limitations: [...new Set(limitations)],
     engine: { version: ENGINE_VERSION, llm: false },
   };
+}
+
+/** The exchange to open first: the last one established as play. Recency ranks; it never establishes play. */
+function pickFeatured(points: { spec: PointSpec }[], L: ReturnType<typeof S>): Report['featured'] {
+  const specs = points.map((p) => p.spec).sort((a, b) => a.start - b.start);
+  let k = -1;
+  specs.forEach((s, i) => { if (s.confirmed) k = i; });
+  if (k < 0) return null;
+  const s = specs[k];
+  const partial = s.play?.partial ?? null;
+  const later = specs.slice(k + 1).some((x) => !x.confirmed);
+  const reason = later ? 'later_uncertain' as const : partial === 'end' || partial === 'both' ? 'cut_off' as const : 'last_supported' as const;
+  const note = [L.auto.featured[reason], partial === 'start' || partial === 'both' ? L.auto.cutStart : ''].filter(Boolean).join(' ');
+  return { pointId: s.id, idx: s.idx, start: s.start, end: s.end, reason, partial, note };
+}
+
+/** The whole clip in order. Exchanges come from the points as they are now (a person may have edited them). */
+function buildTimeline(input: AnalysisInput, specs: PointSpec[]): Report['timeline'] {
+  const dur = input.video.duration;
+  const out: NonNullable<Report['timeline']> = [];
+  const sorted = [...specs].sort((a, b) => a.start - b.start);
+  const hints = (input.timeline ?? []).filter((x) => x.state === 'preparation' || x.state === 'ball_collection');
+  const gap = (a: number, b: number) => {
+    if (b - a < 0.1) return;
+    let t = a;
+    for (const h of hints) {
+      const s = Math.max(a, h.start), e = Math.min(b, h.end);
+      if (e - s < 0.3 || s < t) continue;
+      if (s - t >= 0.1) out.push({ start: round(t, 2), end: round(s, 2), state: 'pause', inferred: true });
+      out.push({ start: round(s, 2), end: round(e, 2), state: h.state, inferred: true });
+      t = e;
+    }
+    if (b - t >= 0.1) out.push({ start: round(t, 2), end: round(b, 2), state: 'pause', inferred: true });
+  };
+  let t = 0;
+  for (const s of sorted) {
+    gap(t, s.start);
+    out.push({ start: round(s.start, 2), end: round(s.end, 2), state: s.confirmed ? 'play' : 'uncertain' });
+    t = Math.max(t, s.end);
+  }
+  gap(t, dur);
+  return out;
 }
 
 /**
