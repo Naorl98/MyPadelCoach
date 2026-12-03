@@ -5,4 +5,4 @@ All times produced by this package are seconds on the *normalized playback timel
 normalized file, so a finding at t seeks to exactly that moment.
 """
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2

@@ -22,7 +22,8 @@ from .camera import analyse as camera_analyse
 from .modelfit import model_calibrate
 from .detect import PersonDetector
 from .media import PLAYBACK_FPS, MediaError, ProbeInfo, iter_frames, normalize, probe, read_audio, write_jpeg
-from .segment import corroborate, motion_energy, propose_points
+from .exchanges import as_points, find_exchanges, hit_levels
+from .membership import assign_players, classify, picker_frame
 from .stabilize import NotAPan, Pan, estimate as estimate_pan
 from .track import Tracker, appearance, hist_sim, stitch
 
@@ -329,7 +330,7 @@ class Ingest:
         if not pb.get("has_audio"):
             return {"has_audio": False, "onsets": []}
         x = read_audio(self._p("playback.mp4"))
-        return {"has_audio": True, "onsets": audio_onsets(x)}
+        return {"has_audio": True, "onsets": hit_levels(x, audio_onsets(x))}
 
     def stage_assemble(self):
         pb = self._pb()
@@ -378,14 +379,21 @@ class Ingest:
             side = None
             if med is not None:
                 side = "far" if med[1] < 10 else "near"
-            tracks_out.append({"id": int(tid), "start": ts[0], "end": ts[-1], "n": len(rows),
-                               "median_court": med, "on_court_frac": round(len(inside) / len(rows), 3),
-                               "side": side, "thumb": trk["thumbs"].get(tid), "frames": rows})
+            entry = {"id": int(tid), "start": ts[0], "end": ts[-1], "n": len(rows),
+                     "median_court": med, "on_court_frac": round(len(inside) / len(rows), 3),
+                     "side": side, "thumb": trk["thumbs"].get(tid), "frames": rows}
+            # is this one of the four people of the filmed court? Decided once, here; everything after uses it
+            m = classify(entry, h) if any(C is not None for _, _, C in cal_objs) else {"member": None, "in_frac": 0.0, "reason": "no_court"}
+            if m["reason"] == "foreground" and side is None:
+                entry["side"] = "near"
+            entry.update({"member": m["member"], "member_reason": m["reason"]})
+            tracks_out.append(entry)
         tracks_out.sort(key=lambda t: (-t["n"]))
-        # player candidates: on-court tracks with substantial presence
-        energy = motion_energy({str(t["id"]): [{"t": r[0], "box": r[1:5]} for r in t["frames"]] for t in tracks_out}, dur)
-        points = propose_points(aud["onsets"], energy, dur)
-        points = corroborate(points, tracks_out, aud["onsets"])  # evidence only; a person confirms
+        # exchanges: sound nominates, players of the filmed court validate. People of other courts take no part.
+        members = [t for t in tracks_out if t["member"]]
+        players = assign_players(tracks_out)
+        found = find_exchanges(aud["onsets"], dur, members)
+        points = as_points(found["exchanges"])
         static_time = sum(s["end"] - s["start"] for s in cam if s["static"])
         cal_time = sum(e - s for s, e, C in cal_objs if C is not None)
         quality = {
@@ -396,6 +404,11 @@ class Ingest:
             "stitched_tracklets": trk["stitched"],
             "has_audio": aud["has_audio"],
             "stabilized_pan": pan is not None,
+            "member_tracks": len(members),
+            "outsider_tracks": sum(1 for t in tracks_out if t["member"] is False),
+            "undecided_tracks": sum(1 for t in tracks_out if t["member"] is None),
+            "players_found": len(players),
+            "supported_exchanges": sum(1 for x in found["exchanges"] if x["state"] == "play"),
         }
         result = {
             "schema_version": SCHEMA_VERSION,
@@ -409,6 +422,11 @@ class Ingest:
             "keyframes": trk["keyframes"],
             "audio": {"has_audio": aud["has_audio"], "onsets": aud["onsets"]},
             "points": points,
+            "exchanges": found["exchanges"],
+            "timeline": found["timeline"],
+            "featured": found["featured"],
+            "players": players,
+            "picker_t": picker_frame(tracks_out, players, dur),
             "quality": quality,
             "timings": {s: self._load(s).get("_timing") for s in STAGES[:-1]},
         }

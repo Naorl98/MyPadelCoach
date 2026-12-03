@@ -36,7 +36,7 @@ def export_artifacts(workdir: str) -> list[tuple[str, str, str]]:
                 last = r[0]
         meta = {k: v for k, v in tr.items() if k != "frames"}
         header_tracks.append(meta)
-        summary_tracks.append({**{k: meta[k] for k in ("id", "start", "end", "n", "side", "on_court_frac", "thumb")}, "path": path})
+        summary_tracks.append({**{k: meta[k] for k in ("id", "start", "end", "n", "side", "on_court_frac", "thumb", "member") if k in meta}, "path": path})
     files: list[tuple[str, str, str]] = []
 
     def dump(rel: str, obj) -> None:
@@ -58,7 +58,8 @@ def export_artifacts(workdir: str) -> list[tuple[str, str, str]]:
         if cal and cal.get("valid"):
             court.append({"start": c["start"], "end": c["end"], "lines": Calibration.from_dict(cal).court_polylines(24)})
     dump("summary.json", {"video": {k: data["video"][k] for k in ("duration", "width", "height")},
-                          "keyframes": data["keyframes"], "tracks": summary_tracks, "court": court})
+                          "keyframes": data["keyframes"], "tracks": summary_tracks, "court": court,
+                          "players": data.get("players", []), "picker_t": data.get("picker_t")})
     for kf in data["keyframes"]:
         files.append((kf["file"], os.path.join(workdir, kf["file"].replace("/", os.sep)), "image/jpeg"))
     for tr in header_tracks:
