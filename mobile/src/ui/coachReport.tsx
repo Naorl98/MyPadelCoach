@@ -286,7 +286,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
               {!!p.status_detail && <Small>{p.status_detail}</Small>}
             </View>
           ))}
-          {points.some((p) => p.source === 'auto') && <Small>{t.proposed}</Small>}
+          {!r?.timeline && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && <Small>{t.proposed}</Small>}
           <Small>{`${t.editPoints}: ${siteOnly}`}</Small>
           <Btn small icon="open-outline" label={openSite} onPress={onSite} />
         </Card>

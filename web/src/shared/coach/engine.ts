@@ -536,8 +536,10 @@ export function buildReport(args: {
   const measured = analyses.filter((a) => a.status === 'analyzed' || a.status === 'partial').length;
   const calibrated = input.calibrations.some((c) => c.calibration?.valid);
   const reasons = [...new Set(analyses.filter((a) => a.status !== 'unconfirmed').map((a) => a.statusReason).filter(Boolean) as string[])];
+  // nobody confirmed anything when every analysed point came from the exchange detector: the wording must not say so
+  const allAuto = args.points.filter((p) => p.spec.confirmed).every((p) => p.spec.auto);
   if (!findings.length && judged > 0) {
-    if (!measured) summary.push(L.notMeasured, ...(calibrated ? reasons : [L.limitations.noCalibration]));
+    if (!measured) summary.push(allAuto ? L.sections.autoNotMeasured : L.notMeasured, ...(calibrated ? reasons : [L.limitations.noCalibration]));
     else {
       summary.push(L.noFindings);
       if (reasons.length) summary.push(L.noFindingsWhy, ...reasons);
@@ -550,7 +552,7 @@ export function buildReport(args: {
     : v2 && unconfirmed && !judged ? L.auto.headlineUncertainOnly
     : worthAsking && !judged ? L.headlineConfirm
     : unconfirmed && !judged ? L.headlineNoPlay
-    : judged > 0 && !measured ? L.headlineNotMeasured
+    : judged > 0 && !measured ? (allAuto ? L.sections.autoHeadlineNotMeasured : L.headlineNotMeasured)
     : general ? (findings.length ? t(opts.locale, L.general.headline, { n: findings.length }) : L.general.headlineNone)
     : findings.length === 0 ? L.headlineNone
     : findings.length === 1 ? L.headlineOne : t(opts.locale, L.headlineReady, { n: findings.length });
@@ -673,10 +675,14 @@ function buildSections(input: AnalysisInput, opts: AnalysisOptions, points: { sp
   // play
   const conf = points.filter((p) => p.spec.confirmed), cand = points.filter((p) => !p.spec.confirmed);
   const play: string[] = [];
-  if (conf.length) play.push(t(loc, X.playConfirmed, { n: conf.length, s: round(conf.reduce((s, p) => s + (p.spec.end - p.spec.start), 0), 1) }));
+  const secs = (ps: typeof conf) => round(ps.reduce((s, p) => s + (p.spec.end - p.spec.start), 0), 1);
+  const byUser = conf.filter((p) => !p.spec.auto), byAuto = conf.filter((p) => p.spec.auto);
+  if (byUser.length) play.push(t(loc, X.playConfirmed, { n: byUser.length, s: secs(byUser) }));
+  if (byAuto.length) play.push(t(loc, X.playAuto, { n: byAuto.length, s: secs(byAuto) }));
   for (const p of cand) {
     const span = `${fmt(p.spec.start)}–${fmt(p.spec.end)}`;
     const ev = p.spec.play;
+    if (ev?.v === 2) { play.push(t(loc, X.playUncertain, { span })); continue; }
     const why = ev?.status === 'corroborated' ? X.playWhyChecked : ev?.reason === 'one_sided_motion' ? X.playWhyOneSided : ev?.reason === 'no_court_positions' ? X.playWhyNoCourt : X.playWhyAudio;
     play.push(t(loc, (p.analysis?.potential ?? 1) > 0 ? X.playCandidateAsk : X.playCandidateEmpty, { span, why }));
   }

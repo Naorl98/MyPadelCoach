@@ -289,7 +289,7 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
               ))}
             </ul>
           )}
-        {!editing && points.some((p) => p.source === 'auto') && <p className="muted small">{t.proposed}</p>}
+        {!editing && !r?.timeline && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && <p className="muted small">{t.proposed}</p>}
         {!editing && points.filter((p) => p.status_detail).map((p) => <p key={p.id} className="muted small">{fill(t.point, { n: p.idx + 1 })}: {p.status_detail}</p>)}
       </section>
       <button className="btn" onClick={onFixIdentity}>{v.identity ? t.changeIdentity : t.personalCta}</button>

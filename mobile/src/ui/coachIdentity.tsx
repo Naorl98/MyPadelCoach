@@ -112,6 +112,8 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
       // un-choosing "me" clears every fragment of that player, so the next tap really chooses a new "me"
       if (cur === 'me') { for (const key of Object.keys(next)) if (next[Number(key)] === 'me') delete next[Number(key)]; return next; }
       const hasMeNow = Object.values(a).includes('me');
+      // grouped players: tapping the partner means "that one is me", and the two swap
+      if (cur === 'partner' && hasMeNow && grouped) { for (const key of Object.keys(next)) { const r = next[Number(key)]; if (r === 'me') next[Number(key)] = 'partner'; else if (r === 'partner') next[Number(key)] = 'me'; } return next; }
       if (cur === 'partner' && hasMeNow) { delete next[id]; return next; }
       if (hasMeNow) { next[id] = 'partner'; return autoTeam(tracks, next); }
       // "I am the one marked as partner": that player (all fragments) becomes "me"; opponents stay as they are

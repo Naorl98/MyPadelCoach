@@ -106,7 +106,8 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
         // first choice, a change of mind, or "I am on the other side": this is me, and my side-mate is the partner
         if (slot === meSlot) { setMeSlot(null); setPartnerSlot(null); return; }
         setMeSlot(slot); setPartnerSlot(partnerOf(players, slot));
-      } else setPartnerSlot(slot === partnerSlot ? null : slot);
+      } else if (slot === partnerSlot) { setMeSlot(slot); setPartnerSlot(meSlot); } // "that one is me": the two swap
+      else setPartnerSlot(slot);
     };
     const saveSlots = async () => {
       if (!meSlot) return setErr(t.identityNeedMe);

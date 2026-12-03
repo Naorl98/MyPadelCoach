@@ -25,6 +25,17 @@ export function llmEnabled(env: LlmEnv): boolean {
 }
 
 const numbers = (s: string) => s.match(/\d+(?:[.:]\d+)?/g) ?? [];
+const has = (text: string, word: string) => text.toLowerCase().includes(word);
+/** Subjects the rewording must not introduce: other sports, shots, ball facts, outcomes, praise beyond the text. */
+const GUARDED = [
+  'פיקלבול', 'טניס', 'סקווש', 'בדמינטון', 'pickleball', 'tennis', 'squash', 'badminton',
+  'סמאש', 'ויבורה', 'בנדחה', 'וולי', 'לוב', 'סרב', 'הגשה', 'צ׳יקיטה', 'smash', 'vibora', 'víbora', 'bandeja', 'volley', 'lob', 'serve', 'chiquita',
+  'ספין', 'סלייס', 'טופספין', 'spin', 'slice', 'topspin', 'כדור', 'ball',
+  'ווינר', 'ניצח', 'הפסד', 'זכית', 'נקודת מפתח', 'winner', 'won ', 'lost ', 'unforced', 'error',
+  'אלופ', 'מושלם', 'מדהים', 'נשק', 'champion', 'perfect', 'amazing', 'weapon',
+  'מטר', ' m ', 'ס"מ', 'אחוז', 'percent',
+];
+
 
 /** Reject rewrites that add or drop numbers, change length wildly, or are empty. */
 export function validatePolish(original: Finding, p: Polished): string | null {
@@ -34,6 +45,11 @@ export function validatePolish(original: Finding, p: Polished): string | null {
     if (b.length > a.length * 1.6 + 40 || b.length < a.length * 0.4) return `${f}: length out of bounds`;
     const na = [...numbers(a)].sort().join(','), nb = [...numbers(b)].sort().join(',');
     if (na !== nb) return `${f}: numbers changed`;
+    // a rewrite may change the phrasing, never the subject: a sport, a shot, an outcome or a named technique
+    // that the measured text did not mention is an invented fact
+    const added = GUARDED.find((w) => has(b, w) && !has(a, w));
+    if (added) return `${f}: added "${added}"`;
+    if (b.includes('!') && !a.includes('!')) return `${f}: added emphasis`;
   }
   return null;
 }
@@ -43,7 +59,8 @@ export function buildPrompt(findings: Finding[], locale: string, level: string):
   const items = findings.map((f) => ({ id: f.id, title: f.title, interpretation: f.interpretation, action: f.action }));
   return [
     `You edit padel coaching feedback written in ${lang} for a ${level} player.`,
-    'Rewrite each item so it reads naturally and warmly, like a coach talking to the player. Keep it concise.',
+    'Rewrite each item so it reads naturally, like a calm coach talking to the player. Keep it concise and plain: no exclamation marks, no praise or drama that the original does not contain.',
+    'The sport is padel. Do not name any other sport, shot, technique or result that the original does not name.',
     'Hard rules: keep the exact meaning; keep every number exactly as written; do not add facts, shots, ball positions,',
     'outcomes, counts, percentages or measurements; do not remove hedges such as "may" or "cannot be confirmed";',
     `write in ${lang}; return the same ids.`,
@@ -60,7 +77,7 @@ export async function polishReport(env: LlmEnv, report: Report, fetchImpl: typeo
   const models = fallback && fallback !== primary ? [primary, fallback] : [primary];
   const body = JSON.stringify({
     contents: [{ role: 'user', parts: [{ text: buildPrompt(report.findings, report.locale, report.level) }] }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+    generationConfig: { responseMimeType: 'application/json', temperature: 0 },
   });
   try {
     let res: Response | null = null;

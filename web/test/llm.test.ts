@@ -62,6 +62,9 @@ test('rewrites that change numbers, invent content or go empty are rejected per 
   assert.equal(validatePolish(f, ok), null);
   assert.ok(validatePolish(f, { ...ok, action: `${f.action} Do this 80% of the time.` }), 'added a number');
   assert.ok(validatePolish(f, { ...ok, interpretation: '' }), 'empty');
+  assert.ok(validatePolish(f, { ...ok, interpretation: `${f.interpretation} זה הנשק החזק בפיקלבול` }), 'named another sport');
+  assert.ok(validatePolish(f, { ...ok, action: `${f.action} with a smash` }) || /smash/i.test(f.action), 'added a shot');
+  assert.ok(validatePolish(f, { ...ok, title: `${f.title}!` }) || f.title.includes('!'), 'added emphasis');
   assert.ok(validatePolish(f, { ...ok, title: f.title + ' x'.repeat(400) }), 'far too long');
   assert.ok(validatePolish(f, { ...ok, action: 'ok' }), 'far too short');
   const out = await polishReport(env, r, (async () => gemini(reword(r, (s) => `${s} You lost 3 points this way.`))) as unknown as typeof fetch);
