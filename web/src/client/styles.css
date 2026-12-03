@@ -602,3 +602,5 @@ input.numin { inline-size: 7em; }
 .legend .dot { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: 3px; margin-inline-end: 5px; border: 1px solid var(--line); vertical-align: baseline; }
 .card.featured h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0; }
 .people.players { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+/* A portrait clip on a phone: the pinned player must leave room to read the report under it. */
+@media (max-width: 640px) and (max-height: 1000px) { .player .frame { max-block-size: 34vh; } .player { gap: 6px; } }

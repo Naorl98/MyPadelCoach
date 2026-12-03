@@ -77,6 +77,19 @@ tapping the partner in the picker cleared them instead of switching; the AI rewo
 "...the strongest weapon in pickleball!" and is now rejected when it adds a sport, shot, outcome, praise or an
 exclamation mark that the measured text does not contain.
 
+### Deployed check (production, 3 Dec 2026, desktop browser at 430×932)
+
+A throwaway account registered on the production site, uploaded the vertical sample clip and went through the
+normal screens. Upload took 4 s; the report was ready about 4.5 minutes later (the laptop media service). Result:
+the same timeline, featured exchange (00:17–00:21) and two observations as the local run. One tap on a player plus
+confirm gave the personal finding with its action and drill in about 30 s. The featured play button started the
+video at 16.4 s. Afterwards the video, its stored files and the account were removed; production is back to 50
+users, 13 videos, 8 reports, 14 points.
+
+Native app: the web export of `mobile/` was opened against the local Worker. The coach list, the report (featured
+exchange, timeline, findings) and the picker (four players, one tap assigns all four roles) render from the same
+API responses. This is a browser preview of the React Native code. Nothing was run in a simulator or on an iPhone.
+
 ### File formats (stage, a 9 s cut of the red clip, 17–26 s)
 
 | File | Result |

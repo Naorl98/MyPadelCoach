@@ -29,6 +29,14 @@ Test data (two accounts, one listing, one conversation) was removed afterwards.
 - Keyboard and safe areas on a real screen.
 - Posting a clip, comments, likes, follows, groups and game cards were not exercised with data.
 
+## My Coach, 3 Dec 2026 (branch `feat/vibora-analysis`)
+
+The report opens with the last exchange and a play button, then the clip timeline, then findings. The picker shows
+the players the analysis found (at most four); one tap on yourself assigns the partner and both opponents, and a tap
+on the partner swaps the two. Checked in the browser preview against a local Worker with a real analysed clip
+(`PREVIEW_SERVER=http://127.0.0.1:5173 node scripts/preview.mjs`). Not run in a simulator or on an iPhone: video
+seeking from the play button and the tap targets on the small far-side players still need a device.
+
 ## Build
 
 `npx expo export -p ios` bundles; `npx expo-doctor` passes. No EAS project exists yet and nobody is signed in to EAS on

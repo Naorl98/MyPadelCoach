@@ -123,6 +123,19 @@ Worker version `a6a21108`. No migration. The media service must be restarted aft
 (`start-beta.ps1` starts it when it is not running); it was reloaded while idle and the tunnel address
 did not change. Live results are in `docs/results.md`.
 
+### Automatic exchanges and two-tap player choice (3 Dec 2026)
+
+Branch `feat/vibora-analysis`. Worker version `d133e045-c770-45ed-afaa-e7ed85c799e1`. No migration. The media
+service on the laptop was stopped while idle and started again with `start-beta.ps1` at 09:39 local time, so it
+runs the code of the same branch; the tunnel address did not change. `AUTO_CONFIRM_POINTS` and `ACCOUNT_DELETION`
+are still unset in production. A live upload was run afterwards and removed; see `docs/results.md`.
+
+Old videos keep their stored reports. A video analysed before this release has no player groups or timeline; its
+report and picker render as before, and it gets the new analysis only when it is uploaded again.
+
+The local development database on the laptop had been created from an older first migration (no
+`points.play_json`, no `unconfirmed` status). It was patched by hand to match. Production already had both.
+
 ## What runs on the current account without any billing
 
 Checked on 27 Nov 2026 against the Workers limits documentation and, read-only, against the Free
