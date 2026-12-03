@@ -66,3 +66,93 @@ test('the browser preview never puts the session in a header', async () => {
   assert.equal(seen.at(-1)!.cookie, null);
   assert.deepEqual(c.authHeaders(), {});
 });
+
+// ---- the sign-in that bounced back on the iPhone ----
+// What React Native does on iOS (RCTNetworking buildRequest): with credentials it first writes the cookies of
+// the system jar into the request, then ADDS the headers the app supplied, so two Cookie values are joined with
+// a comma. The server below reads the header the way the Worker does (split on ";").
+function iosServer() {
+  const jar = new Map<string, string>();
+  const sessions = new Set<string>();
+  const seen: { path: string; cookie: string | null; status: number }[] = [];
+  let n = 0;
+  const hold: { path: string; release: () => void }[] = [];
+  const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname, supplied = new Headers(init?.headers).get('cookie');
+    const withJar = init?.credentials === 'include';
+    const fromJar = withJar && jar.size ? [...jar].map(([k, v]) => `${k}=${v}`).join('; ') : null;
+    const cookie = fromJar && supplied ? `${fromJar},${supplied}` : fromJar ?? supplied;
+    let session: string | null = null;
+    for (const part of (cookie ?? '').split(';')) { const [k, ...v] = part.trim().split('='); if (k === 'mpc_session') { session = v.join('='); break; } }
+    const known = !!session && sessions.has(session);
+    if (path.startsWith('/slow')) await new Promise<void>((release) => hold.push({ path, release }));
+    const answer = (b: unknown, status = 200, setCookie?: string) => {
+      seen.push({ path, cookie, status });
+      if (setCookie !== undefined && withJar) { if (setCookie) jar.set('mpc_session', setCookie); else jar.delete('mpc_session'); }
+      return new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...(setCookie !== undefined ? { 'set-cookie': `mpc_session=${setCookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${setCookie ? 31536000 : 0}; Secure` } : {}) } });
+    };
+    if (path === '/api/auth/login') { if (known) sessions.delete(session!); const t = `tok${++n}`; sessions.add(t); return answer({ state: 'verified' }, 200, t); }
+    if (path === '/api/auth/logout') { if (known) sessions.delete(session!); return known ? answer({ ok: true }, 200, '') : answer({ ok: true }); }
+    if (path === '/api/me') return answer(known ? { state: 'verified' } : { state: 'none' });
+    if (path === '/boom') return answer({ error: 'internal' }, 500);
+    return known ? answer({ videos: [], unread: 0, requests: 0 }) : answer({ error: 'sign_in_required' }, 401);
+  }) as typeof fetch;
+  return { f, seen, sessions, jar, hold };
+}
+const login = { email: 'a@b.c', password: 'p', claim: false };
+
+test('iOS: the first protected request after signing in is accepted (it was 401 while the system jar also sent the cookie)', async () => {
+  const { f, seen, jar } = iosServer();
+  const store = mem();
+  const c = createClient({ base: 'https://x.test', store, mode: 'header', fetch: f });
+  let told = 0;
+  c.onSignedOut(() => told++);
+  await c.api.login(login);
+  await c.api.unread();
+  await c.api.listVideos();
+  assert.deepEqual(seen.map((r) => r.status), [200, 200, 200]);
+  assert.equal(seen[1].cookie, 'mpc_session=tok1'); // one cookie, not "a,mpc_session=a"
+  assert.equal(jar.size, 0); // the system jar is left out
+  assert.equal(told, 0);
+  assert.equal(store.v, 'tok1');
+});
+
+test('a late 401 for a request sent before signing in does not sign the new session out', async () => {
+  const { f, hold } = iosServer();
+  const store = mem();
+  const c = createClient({ base: 'https://x.test', store, mode: 'header', fetch: f });
+  let told = 0;
+  c.onSignedOut(() => told++);
+  const early = c.request('GET', '/slow/videos').catch((e: any) => e.status); // sent with no session
+  while (!hold.length) await new Promise((r) => setTimeout(r, 1));
+  await c.api.login(login);
+  hold[0].release();
+  assert.equal(await early, 401);
+  assert.equal(store.v, 'tok1');
+  assert.equal(told, 0);
+  await c.api.listVideos(); // still signed in
+});
+
+test('a server fault or no network leaves the session alone; a revoked session and sign-out end it', async () => {
+  const { f, sessions } = iosServer();
+  const store = mem();
+  const c = createClient({ base: 'https://x.test', store, mode: 'header', fetch: f });
+  let told = 0;
+  c.onSignedOut(() => told++);
+  await c.api.login(login);
+  await assert.rejects(c.request('GET', '/boom'), (e: any) => e.status === 500);
+  const down = createClient({ base: 'https://x.test', store, mode: 'header', fetch: (async () => { throw new TypeError('Network request failed'); }) as typeof fetch });
+  await assert.rejects(down.api.who(), (e: any) => e.status === 0);
+  assert.equal(store.v, 'tok1');
+  assert.equal(told, 0);
+
+  sessions.clear(); // revoked on the server (password change, "sign out everywhere", expiry)
+  await assert.rejects(c.api.listVideos(), (e: any) => e.status === 401 && e.code === 'sign_in_required');
+  assert.equal(store.v, null);
+  assert.equal(told, 1);
+
+  await c.api.login(login);
+  await c.api.logout();
+  assert.equal(store.v, null);
+  assert.deepEqual(c.authHeaders(), {});
+});

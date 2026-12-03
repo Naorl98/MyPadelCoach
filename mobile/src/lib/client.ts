@@ -36,27 +36,36 @@ export function createClient(o: ClientOptions) {
   const authHeaders = (): Record<string, string> => (o.mode === 'header' && token ? { Cookie: `${COOKIE}=${encodeURIComponent(token)}` } : {});
   const url = (path: string) => (/^https?:/.test(path) ? path : o.base + path);
 
-  async function send(method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
+  /** The request, and the session it was sent with: an answer about an older session must not touch a newer one. */
+  async function sendWith(method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<{ res: Response; sent: string | null }> {
     await load();
+    const sent = token;
     let res: Response;
     try {
-      // 'include' also lets the cookie jar of the platform carry the session where it keeps one
-      res = await f(url(path), { method, headers: { ...authHeaders(), ...headers }, body: (body ?? undefined) as BodyInit | undefined, credentials: o.mode === 'header' ? 'include' : 'same-origin' });
+      // 'omit' in header mode: the stored session is the only credential. With 'include' the cookie jar of iOS
+      // adds the same cookie and React Native joins the two with a comma ("mpc_session=a,mpc_session=a"), which
+      // the server reads as one unknown session: the first request after signing in answered 401.
+      res = await f(url(path), { method, headers: { ...authHeaders(), ...headers }, body: (body ?? undefined) as BodyInit | undefined, credentials: o.mode === 'header' ? 'omit' : 'same-origin' });
     } catch {
       throw new ApiError(0, 'network');
     }
     if (o.mode === 'header') {
       const next = sessionFromSetCookie(res.headers.get('set-cookie'));
-      if (next !== undefined) await setToken(next || null);
+      // a new session always counts; "session cleared" only when it is about the session held now
+      if (next) await setToken(next);
+      else if (next === '' && token === sent) await setToken(null);
     }
-    return res;
+    return { res, sent };
   }
+  const send = async (method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<Response> => (await sendWith(method, path, headers, body)).res;
 
   const request: Requester = async <T,>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> => {
     const headers: Record<string, string> = raw ? { 'content-type': raw.type || 'image/jpeg' } : body === undefined ? {} : { 'content-type': 'application/json' };
-    const res = await send(method, path, headers, raw ?? (body === undefined ? undefined : JSON.stringify(body)));
+    const { res, sent } = await sendWith(method, path, headers, raw ?? (body === undefined ? undefined : JSON.stringify(body)));
     const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-    if (res.status === 401 && data.error === 'sign_in_required') { await setToken(null); for (const h of [...signedOut]) h(); }
+    // the server no longer accepts this session. A late answer to a request sent before signing in says nothing
+    // about the session held now, so it changes nothing.
+    if (res.status === 401 && data.error === 'sign_in_required' && (o.mode === 'browser' || token === sent)) { await setToken(null); for (const h of [...signedOut]) h(); }
     if (!res.ok) throw new ApiError(res.status, data.error ?? 'error', data.message, data);
     return data as T;
   };

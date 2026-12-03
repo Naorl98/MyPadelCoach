@@ -37,6 +37,20 @@ on the partner swaps the two. Checked in the browser preview against a local Wor
 (`PREVIEW_SERVER=http://127.0.0.1:5173 node scripts/preview.mjs`). Not run in a simulator or on an iPhone: video
 seeking from the play button and the tap targets on the small far-side players still need a device.
 
+## Sign-in bounced back to the sign-in screen, 3 Dec 2026
+
+Cause: requests were sent with `credentials: 'include'` and with the stored session in a `Cookie` header. On iOS
+React Native first writes the cookies of the system jar into the request and then adds the app's headers
+(`RCTNetworking.mm`, `addValue:forHTTPHeaderField:`), so after signing in the header read
+`mpc_session=a,mpc_session=a`. The Worker reads that as one unknown session and answers 401 `sign_in_required`,
+and the app signed out. Signing in itself worked because the jar was still empty.
+
+Fix: the stored session is the only credential (`credentials: 'omit'`), the system jar is emptied at start, a 401
+only ends the session it was sent with, and a failed "who am I" no longer signs anyone out.
+
+Established by reading the React Native source and by `test/client.test.ts`, which models the jar. Not run on an
+iPhone or a simulator.
+
 ## Build
 
 `npx expo export -p ios` bundles; `npx expo-doctor` passes. No EAS project exists yet and nobody is signed in to EAS on

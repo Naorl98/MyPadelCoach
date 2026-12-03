@@ -1,6 +1,6 @@
 // App-wide state: the server client, who is signed in, and the interface language.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Networking, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { DICTS, fill, type Locale, type Strings } from '../../../web/src/client/i18n';
 import { XDICTS, type XStrings } from '../../../web/src/client/strings';
@@ -56,18 +56,33 @@ export const useApp = () => useContext(AppCtx);
 export const useMe = () => { const w = useApp().who; if (w.state !== 'verified') throw new Error('not signed in'); return w; };
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [who, setWhoState] = useState<WhoState>({ state: 'loading' });
+  const [who, setWhoRaw] = useState<WhoState>({ state: 'loading' });
   const [locale, setLoc] = useState<Locale>('he');
+  // every change of who is signed in gets a number, so an answer that was asked for before a newer change is dropped
+  const turn = useRef(0);
+  const settled = useRef(false);
+  const setWhoState = useCallback((w: WhoState) => { turn.current++; settled.current = w.state !== 'loading' && w.state !== 'offline'; setWhoRaw(w); }, []);
 
   const refresh = useCallback(async () => {
-    try { setWhoState(await api.who()); }
-    catch (e) { setWhoState(e instanceof ApiError && e.status === 0 ? { state: 'offline' } : { state: 'none', deviceAnalyses: 0, mailAvailable: true }); }
-  }, []);
+    const mine = turn.current;
+    try {
+      const w = await api.who();
+      if (mine !== turn.current) return; // signed in or out meanwhile
+      if (w.state === 'none') await client.forget(); // a stored session the server no longer knows
+      setWhoState(w);
+    } catch {
+      // No answer, or a server fault: nothing is known about the session, so nobody is signed out for it.
+      // Before the first answer this shows the retry screen; afterwards the screen in use stays.
+      if (mine === turn.current && !settled.current) setWhoState({ state: 'offline' });
+    }
+  }, [setWhoState]);
   useEffect(() => {
+    // A build before this one let iOS keep a copy of the session cookie in its own jar. The app does not use the jar.
+    if (!web) { try { Networking.clearCookies(() => undefined); } catch { /* not available: nothing to clear */ } }
     void kv.get('vibora.lang').then((l) => { if (l === 'en' || l === 'he') setLoc(l); });
     void refresh();
     return client.onSignedOut(() => setWhoState({ state: 'none', deviceAnalyses: 0, mailAvailable: true }));
-  }, [refresh]);
+  }, [refresh, setWhoState]);
 
   const value = useMemo<Ctx>(() => ({
     who, refresh,
@@ -80,7 +95,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     locale, rtl: locale === 'he',
     setLocale: (l) => { setLoc(l); void kv.set('vibora.lang', l); },
     t: T[locale], x: X[locale],
-  }), [who, refresh, locale]);
+  }), [who, refresh, locale, setWhoState]);
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 
