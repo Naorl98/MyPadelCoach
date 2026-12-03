@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import type { Identity, Role } from '../../../web/src/shared/coach/types';
 import type { Selection, SelectionTrack } from '../../../web/src/client/api';
 import { autoTeam, together, type Assign } from '../../../web/src/client/teamFill';
-import { identityOfEntries, isCandidate, playerEntries } from '../../../web/src/client/slots';
+import { identityOfEntries, isCandidate, pickableTracks, playerEntries } from '../../../web/src/client/slots';
 import { api, client, fill, useApp } from '../lib/app';
 import { Btn, C, Card, Chip, H2, Loading, Notice, Row, Small, Txt, useDir } from './kit';
 import { clock } from './coachParts';
@@ -83,7 +83,7 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
   // the players the analysis found (at most four); older videos fall back to track fragments of the filmed court.
   // People on neighbouring courts are never offered.
   const grouped = useMemo(() => (sel ? playerEntries(sel) : null), [sel]);
-  const tracks = useMemo(() => grouped?.tracks ?? (sel?.tracks ?? []).filter((v) => v.end - v.start >= 2 && isCandidate(v)).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel, grouped]);
+  const tracks = useMemo(() => grouped?.tracks ?? pickableTracks(sel?.tracks ?? []), [sel, grouped]);
   if (!sel) return err ? <Notice tone="error">{err}</Notice> : <Loading label={t.loading} />;
   const W = sel.video.width || 16, H = sel.video.height || 9;
   const k = width / W, fh = (width * H) / W;

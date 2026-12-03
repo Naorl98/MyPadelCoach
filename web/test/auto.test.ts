@@ -6,6 +6,7 @@ import { analyzePoint, AUTO_VALIDATED, buildReport, farSideChecked } from '../sr
 import { identityFromSlots, partnerOf, specOf } from '../src/shared/coach/players';
 import type { AnalysisInput, AnalysisOptions, PlayEvidence, PlayerSlot, PointSpec } from '../src/shared/coach/types';
 import { GAP, IDENTITY, makeInput, POINT_LEN } from './fixture';
+import { pickableTracks } from '../src/client/slots';
 
 const opts: AnalysisOptions = { mode: 'open', level: 'beginner', focus: [], locale: 'en' };
 const row = (i: number, play: Partial<PlayEvidence> | null, source = 'auto') => ({
@@ -117,4 +118,12 @@ test('the same evidence gives the general and the personal report', () => {
   assert.deepEqual(general.timeline, personal.timeline);
   assert.equal(general.featured?.pointId, personal.featured?.pointId);
   assert.equal(general.priorities.length, 0);
+});
+
+test('manual picker: other courts are left out; an old video with no court still lists everyone', () => {
+  const tr = (id: number, member: boolean | null | undefined, on: number) => ({ id, start: 0, end: 10, member, on_court_frac: on });
+  assert.deepEqual(pickableTracks([tr(1, true, 1), tr(2, false, 0), tr(3, null, 0.5)]).map((x) => x.id), [1, 3]);
+  assert.deepEqual(pickableTracks([tr(1, undefined, 0.9), tr(2, undefined, 0.1)]).map((x) => x.id), [1]);
+  assert.deepEqual(pickableTracks([tr(1, undefined, 0), tr(2, undefined, 0)]).map((x) => x.id), [1, 2]);
+  assert.deepEqual(pickableTracks([{ ...tr(1, true, 1), end: 1 }]), []);
 });

@@ -34,3 +34,14 @@ export function identityOfEntries(assign: Record<number, Role | 'none'>, expand:
   for (const [id, r] of Object.entries(assign)) if (r !== 'none') idn[r].push(...expand(Number(id)));
   return idn;
 }
+
+/**
+ * Track fragments for the manual picker: everyone seen for 2 s who is not known to be outside the filmed court.
+ * Older videos carry no membership; there the share of time on the court decides, and when no court was found
+ * (nobody qualifies) every fragment is listed, as before.
+ */
+export function pickableTracks<T extends { start: number; end: number; member?: boolean | null; on_court_frac: number }>(tracks: T[]): T[] {
+  const long = tracks.filter((x) => x.end - x.start >= 2);
+  const kept = long.filter((x) => (x.member === undefined ? x.on_court_frac >= 0.5 : x.member !== false));
+  return (kept.length ? kept : long).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start);
+}

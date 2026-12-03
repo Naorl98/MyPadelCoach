@@ -6,6 +6,7 @@ import { clock, fill, useT } from '../i18n';
 
 import { Assign, autoTeam, together } from '../teamFill';
 import { identityFromSlots, partnerOf } from '../../shared/coach/players';
+import { pickableTracks } from '../slots';
 
 /** Is this track somebody of the filmed court? People on other courts are never offered as players. */
 export const isCandidate = (x: SelectionTrack) => (x.member === undefined ? x.on_court_frac >= 0.5 : x.member === true);
@@ -80,7 +81,7 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
   }, [videoId]);
 
   // candidates: tracked for at least 2 s; people who never enter the court are listed last
-  const tracks = useMemo(() => (sel?.tracks ?? []).filter((x) => x.end - x.start >= 2 && x.member !== false && (x.member !== undefined || x.on_court_frac >= 0.5)).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel]);
+  const tracks = useMemo(() => pickableTracks(sel?.tracks ?? []), [sel]);
   if (!sel) return err ? <p className="notice error">{err}</p> : <p className="muted">{t.loading}</p>;
   const kf = sel.keyframes[frame];
   // nothing to choose from: say why and what to do, instead of an empty picker
