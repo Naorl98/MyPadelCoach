@@ -28,6 +28,10 @@ function lerpBox(path: [number, number, number, number, number][], t: number): n
 
 const POINT_TONE: Record<PointRow['status'], PillTone> = { pending: 'busy', analyzed: 'good', partial: 'warn', skipped: 'quiet', unconfirmed: 'warn', failed: 'bad' };
 
+// Playback padding around an exchange: it makes the exchange watchable and is never part of its boundaries.
+const PAD_BEFORE = 1.5, PAD_AFTER = 1.0;
+const STATE_COLOR: Record<string, string> = { play: C.lime, uncertain: '#7d8ca6', preparation: '#5CC8FF', ball_collection: C.warn, pause: 'transparent' };
+
 export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: VideoDetail; reload: () => Promise<unknown>; onFixIdentity: () => void; footer?: React.ReactNode }) {
   const { t, locale } = useApp();
   const he = locale === 'he';
@@ -132,6 +136,39 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
         })()}
         {analyzing && <Notice>{report ? t.outdated : t.analyzingTitle}</Notice>}
 
+        {/* the exchange the member most likely pressed the replay button for, playable at once */}
+        {!analyzing && !!r?.featured && (
+          <Card>
+            <H2>{`${t.clipTimeline.featuredTitle}  ${range(r.featured.start, r.featured.end)}`}</H2>
+            {!!r.featured.partial && <Pill tone="warn" label={t.clipTimeline.partial} />}
+            <Txt>{r.featured.note}</Txt>
+            <Btn testID="play-featured" kind="primary" icon="play" label={t.clipTimeline.playFeatured}
+              onPress={() => play({ start: Math.max(0, r.featured!.start - PAD_BEFORE), end: Math.min(v.duration ?? r.featured!.end, r.featured!.end + PAD_AFTER), key: 'featured' })} />
+          </Card>
+        )}
+
+        {/* the whole clip in order: play, uncertain stretches, pauses */}
+        {!analyzing && !!r?.timeline?.length && !!v.duration && (
+          <View style={{ gap: 6 }}>
+            <Small>{t.clipTimeline.title}</Small>
+            <View testID="state-timeline" style={{ height: 26, borderRadius: 8, backgroundColor: C.raised, overflow: 'hidden', direction: 'ltr' }}>
+              {r.timeline.filter((x) => x.state !== 'pause').map((x, i) => {
+                const style = { position: 'absolute' as const, top: 0, bottom: 0, left: `${(x.start / v.duration!) * 100}%` as const, width: `${Math.max(0.8, ((x.end - x.start) / v.duration!) * 100)}%` as const, backgroundColor: STATE_COLOR[x.state] };
+                return x.state === 'play' || x.state === 'uncertain'
+                  ? <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${t.clipTimeline.states[x.state]} ${range(x.start, x.end)}`} style={style}
+                    onPress={() => play({ start: Math.max(0, x.start - PAD_BEFORE), end: Math.min(v.duration!, x.end + PAD_AFTER), key: `tl-${i}` })} />
+                  : <View key={i} style={style} />;
+              })}
+              <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, width: 2, left: `${Math.min(100, (now / v.duration) * 100)}%`, backgroundColor: C.ink }} />
+            </View>
+            <Row wrap>
+              {(['play', 'uncertain', 'preparation', 'ball_collection'] as const).filter((q) => r.timeline!.some((x) => x.state === q)).map((q) => (
+                <View key={q} style={{ flexDirection: row, alignItems: 'center', gap: 5 }}><View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: STATE_COLOR[q] }} /><Small>{t.clipTimeline.states[q]}</Small></View>
+              ))}
+            </Row>
+          </View>
+        )}
+
         {!analyzing && r && !v.identity && !skipped && (
           <Card>
             <H2>{t.personalTitle}</H2>
@@ -142,8 +179,9 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
 
         {!analyzing && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && (
           <Card>
-            <H2>{t.confirmTitle}</H2>
-            <Txt>{t.confirmBody}</Txt>
+            {/* with the exchange detector an uncertain stretch is an option to review, not a task */}
+            <H2>{r?.timeline ? t.clipTimeline.optionalReview : t.confirmTitle}</H2>
+            <Txt>{r?.timeline ? t.clipTimeline.optionalReviewBody : t.confirmBody}</Txt>
             <ProposalReview key={points.map((p) => `${p.id}:${p.start_s}:${p.end_s}:${p.status}`).join('|')} videoId={v.id} points={points} activeKey={seg?.key ?? null} onPlay={play} onSaved={reload} />
             <Small>{`${t.review.adjust}: ${siteOnly}`}</Small>
           </Card>
@@ -168,7 +206,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
 
         {r && (
           <>
-            {r.summary.map((s, i) => <Txt key={i} size={17}>{s}</Txt>)}
+            {r.summary.filter((s) => s !== r.featured?.note).map((s, i) => <Txt key={i} size={17}>{s}</Txt>)}
 
             {multi && r.priorities.length > 0 && (
               <View style={{ gap: 10 }}>
@@ -185,12 +223,16 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
               </View>
             )}
 
-            {r.findings.length > 0 && (
-              <View style={{ gap: 10 }}>
-                <H2>{t.findings}</H2>
-                {r.findings.map((f) => <FindingCard key={f.id} f={f} active={seg?.key === f.id} pointLabel={multi && f.pointId ? fill(t.point, { n: (pointIdx.get(f.pointId) ?? 0) + 1 }) : null} onPlay={play} />)}
-              </View>
-            )}
+            {/* personal report: what worked first, then what to improve; a general report keeps one list */}
+            {(r.general ? [['all', t.findings] as const] : [['positive', t.clipTimeline.strengths] as const, ['adjustment', t.clipTimeline.improvements] as const, ['context', t.findings] as const]).map(([kind, title]) => {
+              const fs = kind === 'all' ? r.findings : r.findings.filter((f) => f.kind === kind);
+              return fs.length > 0 && (
+                <View key={kind} style={{ gap: 10 }}>
+                  <H2>{title}</H2>
+                  {fs.map((f) => <FindingCard key={f.id} f={f} active={seg?.key === f.id} pointLabel={multi && f.pointId ? fill(t.point, { n: (pointIdx.get(f.pointId) ?? 0) + 1 }) : null} onPlay={play} />)}
+                </View>
+              );
+            })}
 
             {multi && r.patterns.length > 0 && (
               <View style={{ gap: 10 }}>

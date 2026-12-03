@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import type { Identity, Role } from '../../../web/src/shared/coach/types';
 import type { Selection, SelectionTrack } from '../../../web/src/client/api';
 import { autoTeam, together, type Assign } from '../../../web/src/client/teamFill';
+import { identityOfEntries, isCandidate, playerEntries } from '../../../web/src/client/slots';
 import { api, client, fill, useApp } from '../lib/app';
 import { Btn, C, Card, Chip, H2, Loading, Notice, Row, Small, Txt, useDir } from './kit';
 import { clock } from './coachParts';
@@ -28,7 +29,7 @@ function autoOpponents(tracks: SelectionTrack[], a: Assign): Assign {
   const me = tracks.find((v) => v.id === meId);
   if (!me?.side) return out;
   const opp: Record<'opp1' | 'opp2', SelectionTrack[]> = { opp1: [], opp2: [] };
-  for (const tr of tracks.filter((v) => v.side && v.side !== me.side && v.on_court_frac >= 0.5 && v.end - v.start >= 2 && !(v.id in a)).sort((p, q) => q.n - p.n)) {
+  for (const tr of tracks.filter((v) => v.side && v.side !== me.side && isCandidate(v) && v.end - v.start >= 2 && !(v.id in a)).sort((p, q) => q.n - p.n)) {
     const slot = !opp.opp1.some((o) => together(o, tr)) ? 'opp1' : !opp.opp2.some((o) => together(o, tr)) ? 'opp2' : null;
     if (slot) { opp[slot].push(tr); out[tr.id] = slot; }
   }
@@ -60,17 +61,28 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
         if (!live) return;
         setUrls(u); setSel(s);
         // start on the keyframe where the most candidate players are visible
-        const cands = s.tracks.filter((v) => v.on_court_frac >= 0.5);
+        const grouped = playerEntries(s);
+        const cands = grouped ? grouped.tracks : s.tracks.filter(isCandidate);
         let best = 0, bn = -1;
         s.keyframes.forEach((k, i) => { const n = cands.filter((v) => boxAt(v, k.t)).length; if (n > bn) { bn = n; best = i; } });
         setFrame(best);
+        // roles saved earlier are per fragment; the picker works per player
+        if (grouped && initial) {
+          const a: Assign = {};
+          for (const r of ROLES) for (const id of initial[r] ?? []) { const e = grouped.entryOf(id); if (e !== null) a[e] = r; }
+          setAssign(a);
+        }
       } catch { if (live) setErr(t.errors.generic); }
     })();
     return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, t.errors.generic]);
 
   // candidates: tracked for at least 2 s; people who never enter the court are listed last
-  const tracks = useMemo(() => (sel?.tracks ?? []).filter((v) => v.end - v.start >= 2).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel]);
+  // the players the analysis found (at most four); older videos fall back to track fragments of the filmed court.
+  // People on neighbouring courts are never offered.
+  const grouped = useMemo(() => (sel ? playerEntries(sel) : null), [sel]);
+  const tracks = useMemo(() => grouped?.tracks ?? (sel?.tracks ?? []).filter((v) => v.end - v.start >= 2 && isCandidate(v)).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel, grouped]);
   if (!sel) return err ? <Notice tone="error">{err}</Notice> : <Loading label={t.loading} />;
   const W = sel.video.width || 16, H = sel.video.height || 9;
   const k = width / W, fh = (width * H) / W;
@@ -101,13 +113,17 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
       if (cur === 'me') { for (const key of Object.keys(next)) if (next[Number(key)] === 'me') delete next[Number(key)]; return next; }
       const hasMeNow = Object.values(a).includes('me');
       if (cur === 'partner' && hasMeNow) { delete next[id]; return next; }
-      if (hasMeNow) { next[id] = 'partner'; return autoTeam(sel.tracks, next); }
+      if (hasMeNow) { next[id] = 'partner'; return autoTeam(tracks, next); }
       // "I am the one marked as partner": that player (all fragments) becomes "me"; opponents stay as they are
       if (cur === 'partner') { for (const key of Object.keys(next)) if (next[Number(key)] === 'partner') next[Number(key)] = 'me'; return next; }
       // choosing someone who had another role as "me" switches the player: the roles around the previous one no longer hold
       if (cur && cur !== 'none') next = {};
       next[id] = 'me';
-      return autoOpponents(sel.tracks, next);
+      // with grouped players the partner is the other one on my side: suggested, and one tap changes it
+      const withOpp = autoOpponents(tracks, next);
+      const mate = grouped ? tracks.filter((v) => v.side === tracks.find((x) => x.id === id)?.side && v.id !== id) : [];
+      if (mate.length === 1) withOpp[mate[0].id] = 'partner';
+      return withOpp;
     });
   };
   // the list below the picture: each tap moves the person to the next role
@@ -118,8 +134,7 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
   const roleLabel = (r: Role | 'none' | undefined) => (!r || r === 'none' ? t.roles.none : r === 'opp1' ? `${t.roles.opp1} 1` : r === 'opp2' ? `${t.roles.opp2} 2` : t.roles[r]);
 
   const save = async () => {
-    const idn: Identity = { me: [], partner: [], opp1: [], opp2: [] };
-    for (const [id, r] of Object.entries(assign)) if (r !== 'none') idn[r].push(Number(id));
+    const idn: Identity = identityOfEntries(assign, grouped?.expand ?? ((id: number) => [id]));
     if (!idn.me.length) return setErr(t.identityNeedMe);
     setSaving(true);
     try { await api.setIdentity(videoId, idn); onDone(); } catch { setErr(t.errors.generic); setSaving(false); }
