@@ -108,8 +108,9 @@ def assign_players(tracks: list[dict]) -> list[dict]:
     return out
 
 
-def picker_frame(tracks: list[dict], players: list[dict], duration: float) -> float | None:
-    """The moment at which the most players are in view at once, as large as possible: the frame to pick from."""
+def picker_frame(tracks: list[dict], players: list[dict], duration: float, play: list[tuple[float, float]] = ()) -> float | None:
+    """The moment at which the most players are in view at once: the frame to pick from. Among equals, a moment
+    of play wins (people stand where they play, not at the bench), then the one where they are largest."""
     owner = {tid: p["slot"] for p in players for tid in p["tracks"]}
     best, best_t = None, None
     by_t: dict[float, dict[str, float]] = {}
@@ -123,7 +124,7 @@ def picker_frame(tracks: list[dict], players: list[dict], duration: float) -> fl
             t = round(r[0] * 2) / 2
             by_t.setdefault(t, {})[slot] = max(by_t.get(t, {}).get(slot, 0.0), (r[4] - r[2]) * r[5])
     for t, seen in by_t.items():
-        score = (len(seen), min(seen.values()))
+        score = (len(seen), any(a <= t <= b for a, b in play), min(seen.values()))
         if best is None or score > best:
             best, best_t = score, t
     return best_t

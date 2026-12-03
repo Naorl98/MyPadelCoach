@@ -8,6 +8,100 @@ The file later grew to four clips; the newest section comes first.
 > below for the record, marked as superseded) was wrong, and the three findings built on it were
 > never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
 
+## Automatic flow rebuilt: upload → report with no manual step (3 Dec 2026)
+
+Branch `feat/vibora-analysis`. Decisions and failed attempts: `docs/analysis-decisions.md`. Research:
+`docs/research-iv/`.
+
+What each result below rests on is stated per row: **stage** (one pipeline stage against hand annotation),
+**local** (upload through the local Worker and a local media service, desktop browser, 430 px wide), **deployed**
+(production). Nothing here was run on an iPhone.
+
+### What the production history showed before the change (deployed, read-only query, 3 Dec)
+
+No job had failed technically. The twelve most recent videos all ended with `succeeded` jobs and no useful report:
+one whole-file proposal waiting for confirmation (0–24 s, the fallback), three merged proposals (0.5–24.4 s on a
+31 s clip), four stuck at "choose yourself" with a whole-file point, three with hand-set points that were skipped.
+Only two had an analysed point, both set by hand.
+
+### Before and after, same three annotated clips
+
+| | Before (2 Dec code) | After |
+|---|---|---|
+| Steps to a general report | upload, then confirm or edit each proposed interval | upload |
+| Steps to a personal report | choose yourself among every tracked person, sort fragments into four roles, confirm intervals | one tap on yourself, confirm (partner is proposed; a second tap changes it) |
+| People offered in the picker: blue wide / red wide / vertical | up to 8 / 11 / 16 tracked people or fragments, neighbouring courts included | 4 / 4 / 4 players, all on the filmed court |
+| Seconds marked as play that were not, over three clips | 11.1 s | 2.5 s (1.5 s of it an early start on the blue clip) |
+| Largest boundary error | 3.1 s | 1.5 s |
+| Intervals with no play at all marked as play | 1 (red, 9–12 s) | 0; two weak stretches are shown as uncertain and not analysed |
+| Whole file as one point when nothing is found | yes | removed |
+| Featured exchange | none | last supported exchange, in all three clips |
+| Findings issued with no manual step | 0 | 2 on the vertical clip, 0 on the two wide clips |
+
+The three clips are the ones the thresholds were tuned on. There is no held-out clip, so this table is a
+development result.
+
+### Local end-to-end runs (browser, normal screens only, no API overrides)
+
+| Clip | Timeline shown | Featured | Picker | Report |
+|---|---|---|---|---|
+| 8088267 vertical, 31 s | play 0–13 (cut at start), play 17–21, uncertain 25–27 | 17.9–21.7, with the note that later hits were not enough to call play | 4 players | General: far pair moved up together (00:04–00:10); near pair one up, one back for 1.5 s (00:18–00:21), low confidence |
+| 8088277 blue wide, 31 s | play 17–23, rest pause | 17.9–23.0 | 4 players; 3 people of other courts not offered | No finding. Reason given: the near pair was measured together 48 % of the time |
+| 8184336 red wide, 31 s | uncertain 0–1, play 20–24 | 20.5–24.4 | 4 players | No finding, general or personal. Court fit checked on 1 held-out landmark, 0.4 m |
+
+Personal reports on the vertical clip, each chosen with one tap and the confirm button:
+
+| I am | Partner | Result |
+|---|---|---|
+| near 1 | near 2 | "Moment to check: one of you forward, one back", 00:18–00:21, own distance 4.4 m and partner 7.7 m from the net, what to try, a drill |
+| near 2 | near 1 | same moment with the roles reversed |
+| far 1 | far 2 | "Both of you at the net", 00:04–00:10, what to keep doing |
+| far 2 | far 1 | same finding |
+
+Switching the chosen player recomputed the report in 15–27 s locally with no video work.
+
+Frame review of the two findings (by the agent, on frames with the calibrated lines drawn; not by a coach):
+
+- Far pair at the net: both players move from their service line to inside the 4.5 m line between about 7 s and
+  9 s. The measurement is right; the label "at the net" is generous, they are 3.5–4.5 m from it. The far service
+  line of this fit was held out and lands 0.35 m off.
+- Near pair depth gap: real, 4.4 m and 7.4–7.7 m. The deeper player is hitting an overhead, where one back is
+  correct. It is therefore worded as a moment to check, not as an error.
+
+Other checks in the same runs: the play button of the featured exchange starts at 16.4 s and stops at 22.7 s
+(exchange 17.9–21.7 plus padding); a timeline segment seeks to its start; the 25–31 s walk to the bench in the blue
+clip produced no finding and no advice; re-analysing a point and reloading the page kept the report.
+
+Found and fixed during these runs: the report said "you confirmed 2 intervals" for exchanges nobody confirmed;
+tapping the partner in the picker cleared them instead of switching; the AI rewording turned a finding into
+"...the strongest weapon in pickleball!" and is now rejected when it adds a sport, shot, outcome, praise or an
+exclamation mark that the measured text does not contain.
+
+### Time (local, CPU only, 31 s clip 512×682)
+
+| Stage | Seconds |
+|---|---|
+| probe + normalize + camera | 13.7 |
+| stabilize (sliding crop) | 39.6 |
+| court calibration | 36.1 |
+| player tracking, 10 Hz | 188.0 |
+| audio + exchanges + players | 2.4 |
+| upload to report in the browser | about 245 |
+
+Tracking is two thirds of the time. Tracking only around exchanges would cut it, but the picker and the timeline
+need players over the whole clip, so this was not done.
+
+### Required actions, and what the camera limits
+
+- General report: upload.
+- Personal report: one tap on yourself and confirm. A second tap only to change the proposed partner.
+- Never required: court marking, interval editing, sorting track fragments. All three remain as optional tools.
+- A ball-following vertical export hides one near player most of the time: pair findings for the near side are
+  limited to the seconds both are in view (15 % in the sample).
+- The strip of court next to the near glass (about 2 m) is outside every sample frame.
+- A rally of one or two hits is shown as uncertain, not analysed.
+- No ball, shot type, spin or point outcome is measured, and none is claimed.
+
 ## Point editor, proposal review, rally proposals from loudness (2 Dec 2026, evening)
 
 Live Worker version `145ae5ee-6a39-4a01-b437-1afb1ee3b832`; media service on the laptop behind the

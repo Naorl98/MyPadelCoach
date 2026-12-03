@@ -6,7 +6,8 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { Readable } from 'node:stream';
 
-const SERVER = 'https://my-padel-coach.naorlad98.workers.dev';
+// PREVIEW_SERVER points the preview at another Worker, for example a local one on http://127.0.0.1:5173
+const SERVER = process.env.PREVIEW_SERVER ?? 'https://my-padel-coach.naorlad98.workers.dev';
 const root = join(import.meta.dirname, '..', 'dist');
 const port = Number(process.env.PORT ?? 5210);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.svg': 'image/svg+xml' };

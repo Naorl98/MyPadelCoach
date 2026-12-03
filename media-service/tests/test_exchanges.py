@@ -119,3 +119,13 @@ def test_membership_and_player_slots():
     slots = assign_players([a, a2, b, c])
     assert len(slots) == 2
     assert sorted(map(sorted, (s["tracks"] for s in slots))) == [[10, 11], [12]]
+
+
+def test_picker_frame_prefers_a_moment_of_play():
+    from padelcv.membership import picker_frame
+    row = lambda t: [t, 100, 100, 140, 220, 0.9, 5.0, 5.0, 4]
+    tracks = [{"id": i, "frames": [row(t / 2) for t in range(0, 60)]} for i in (1, 2, 3, 4)]
+    players = [{"slot": s, "tracks": [i]} for i, s in zip((1, 2, 3, 4), ("near1", "near2", "far1", "far2"))]
+    t = picker_frame(tracks, players, 30.0, [(18.0, 23.0)])
+    assert 18.0 <= t <= 23.0
+    assert picker_frame(tracks, players, 30.0) is not None

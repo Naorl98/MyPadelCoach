@@ -426,7 +426,7 @@ class Ingest:
             "timeline": found["timeline"],
             "featured": found["featured"],
             "players": players,
-            "picker_t": picker_frame(tracks_out, players, dur),
+            "picker_t": picker_frame(tracks_out, players, dur, [(e["start"], e["end"]) for e in found["exchanges"] if e["state"] == "play"]),
             "quality": quality,
             "timings": {s: self._load(s).get("_timing") for s in STAGES[:-1]},
         }

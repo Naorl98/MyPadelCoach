@@ -678,7 +678,7 @@ function buildSections(input: AnalysisInput, opts: AnalysisOptions, points: { sp
   const secs = (ps: typeof conf) => round(ps.reduce((s, p) => s + (p.spec.end - p.spec.start), 0), 1);
   const byUser = conf.filter((p) => !p.spec.auto), byAuto = conf.filter((p) => p.spec.auto);
   if (byUser.length) play.push(t(loc, X.playConfirmed, { n: byUser.length, s: secs(byUser) }));
-  if (byAuto.length) play.push(t(loc, X.playAuto, { n: byAuto.length, s: secs(byAuto) }));
+  if (byAuto.length) play.push(t(loc, byAuto.length === 1 ? X.playAutoOne : X.playAuto, { n: byAuto.length, s: secs(byAuto) }));
   for (const p of cand) {
     const span = `${fmt(p.spec.start)}–${fmt(p.spec.end)}`;
     const ev = p.spec.play;
