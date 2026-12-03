@@ -62,7 +62,9 @@ function autoOnly(a: PointAnalysis, point: PointSpec, input: AnalysisInput, L: R
   const findings = a.findings.filter((f) => {
     if (!AUTO_VALIDATED.has(f.type)) return false;
     const gap = /depth_gap|staggered/.test(f.type);
-    if (gap && !cutStart && f.start - a.start < SERVE_FORMATION_S) return false;
+    // standing one-up-one-back right after the serve is the formation; a measured move up that opened the gap is not
+    const movedUp = f.moments.some((m) => m.phase === 'before');
+    if (gap && !cutStart && !movedUp && f.start - a.start < SERVE_FORMATION_S) return false;
     if (!farOk && (f.team === 'far' || (!f.team && a.side === 'far'))) { droppedFar = true; return false; }
     return true;
   }).map((f) => (/depth_gap|staggered/.test(f.type) && f.end - f.start < SHORT_GAP_S

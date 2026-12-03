@@ -54,6 +54,8 @@ export interface VideoDetail {
 }
 export interface SelectionTrack {
   id: number; start: number; end: number; n: number; side: 'near' | 'far' | null; on_court_frac: number;
+  /** A player of the filmed court (false: another court or a passer-by; null: undecided). Absent on older videos. */
+  member?: boolean | null;
   thumb: { file: string; t: number; box: number[] } | null;
   /** [t, x1, y1, x2, y2] sampled about once per second, for overlays and tap-to-select */
   path: [number, number, number, number, number][];
@@ -62,6 +64,9 @@ export interface Selection {
   video: { duration: number; width: number; height: number };
   keyframes: { t: number; file: string }[];
   tracks: SelectionTrack[];
+  /** The people of the filmed court, each with their track fragments. Absent on older videos. */
+  players?: { slot: string; side: 'near' | 'far'; tracks: number[]; seconds: number }[];
+  picker_t?: number | null;
   court: { start: number; end: number; lines: number[][][] }[];
 }
 

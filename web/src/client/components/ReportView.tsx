@@ -5,6 +5,10 @@ import { clock, fill, useT } from '../i18n';
 
 interface Segment { start: number; end: number; key: string }
 
+// Playback padding around an exchange. The exchange itself runs from its first to its last hit; the padding
+// only makes it watchable (the serve preparation, the ball dying) and is never stored as part of it.
+const PAD_BEFORE = 1.5, PAD_AFTER = 1.0;
+
 /** Interpolated box of a track at time t from the ~1 Hz path (null when not visible within 1.2 s). */
 function lerpBox(path: [number, number, number, number, number][], t: number): number[] | null {
   let lo = -1;
@@ -102,7 +106,24 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
           <label className={`chip ${slow ? 'on' : ''}`}><input type="checkbox" checked={slow} onChange={() => setSlow((s) => !s)} />{t.slow}</label>
           <label className={`chip ${overlay ? 'on' : ''}`}><input type="checkbox" checked={overlay} onChange={() => setOverlay((s) => !s)} />{t.overlay}</label>
         </div>
-        {v.duration && points.length > 0 && (
+        {v.duration && r?.timeline && r.timeline.length > 0 && (
+          <>
+            <div className="timeline states" dir="ltr" aria-label={t.clipTimeline.title} data-testid="state-timeline">
+              {r.timeline.map((s, i) => {
+                const style = { insetInlineStart: `${(s.start / v.duration!) * 100}%`, inlineSize: `${Math.max(0.6, ((s.end - s.start) / v.duration!) * 100)}%` };
+                const label = `${t.clipTimeline.states[s.state]} ${clock(s.start)}–${clock(s.end)}`;
+                return s.state === 'play' || s.state === 'uncertain'
+                  ? <button key={i} className={`tl st-${s.state} ${r.featured && Math.abs(r.featured.start - s.start) < 0.05 ? 'featured' : ''}`} style={style} title={label} aria-label={label} onClick={() => play({ start: Math.max(0, s.start - PAD_BEFORE), end: Math.min(v.duration!, s.end + PAD_AFTER), key: `tl-${i}` })} />
+                  : <i key={i} className={`tl st-${s.state}`} style={style} title={label} />;
+              })}
+              <i className="cursor" style={{ insetInlineStart: `${(now / v.duration) * 100}%` }} />
+            </div>
+            <p className="legend muted small">
+              {(['play', 'uncertain', 'preparation', 'ball_collection', 'pause'] as const).filter((k) => r.timeline!.some((s) => s.state === k)).map((k) => <span key={k}><i className={`dot st-${k}`} />{t.clipTimeline.states[k]}</span>)}
+            </p>
+          </>
+        )}
+        {v.duration && points.length > 0 && !r?.timeline && (
           <div className="timeline" dir="ltr" aria-label={t.points}>
             {points.map((p) => (
               <button key={p.id} className={`tl s-${p.status} ${p.source === 'auto' && p.status === 'unconfirmed' ? 'proposal' : ''} ${seg?.key === p.id ? 'on' : ''}`}
@@ -125,6 +146,14 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
 
       {analyzing && <p className="notice" role="status" aria-live="polite">{report ? t.outdated : t.analyzingTitle}</p>}
 
+      {!analyzing && r?.featured && (
+        <section className="card stack tight featured" data-testid="featured">
+          <h2>{t.clipTimeline.featuredTitle} <span className="muted small" dir="ltr">{clock(r.featured.start)}–{clock(r.featured.end)}</span>{r.featured.partial && <span className="pill">{t.clipTimeline.partial}</span>}</h2>
+          <p>{r.featured.note}</p>
+          <button className="btn primary big" onClick={() => play({ start: Math.max(0, r.featured!.start - PAD_BEFORE), end: Math.min(v.duration ?? r.featured!.end, r.featured!.end + PAD_AFTER), key: 'featured' })}>▶ {t.clipTimeline.playFeatured}</button>
+        </section>
+      )}
+
       {!analyzing && r && !v.identity && !skipped && (
         <section className="card stack tight notice" role="status">
           <h3>{t.personalTitle}</h3>
@@ -137,13 +166,22 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
       )}
 
       {/* automatic proposals are reviewed here, next to the video: accept, adjust or discard each one */}
-      {!analyzing && !editing && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && (
+      {!analyzing && !editing && !r?.timeline && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && (
         <section className="card stack tight notice">
           <h3>{t.confirmTitle}</h3>
           <p>{t.confirmBody}</p>
           <ProposalReview key={points.map((p) => `${p.id}:${p.start_s}:${p.end_s}:${p.status}`).join('|')} videoId={v.id} duration={v.duration ?? 0} points={points} now={now} activeKey={seg?.key ?? null}
             onPlay={(s) => play(s)} onSaved={reload} />
         </section>
+      )}
+      {/* with the exchange detector an uncertain stretch is not a task: reviewing it is offered, folded away */}
+      {!analyzing && !editing && r?.timeline && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && (
+        <details className="card stack tight">
+          <summary>{t.clipTimeline.optionalReview}</summary>
+          <p className="muted small">{t.clipTimeline.optionalReviewBody}</p>
+          <ProposalReview key={points.map((p) => `${p.id}:${p.start_s}:${p.end_s}:${p.status}`).join('|')} videoId={v.id} duration={v.duration ?? 0} points={points.filter((p) => p.source !== 'auto' || p.status === 'unconfirmed')} now={now} activeKey={seg?.key ?? null}
+            onPlay={(s) => play(s)} onSaved={reload} />
+        </details>
       )}
 
       {cal && (() => {
@@ -164,7 +202,7 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
 
       {r && (
         <>
-          {r.summary.map((s, i) => <p key={i} className="lede">{s}</p>)}
+          {r.summary.filter((s) => s !== r.featured?.note).map((s, i) => <p key={i} className="lede">{s}</p>)}
 
           {multi && r.priorities.length > 0 && (
             <section className="stack">
@@ -183,10 +221,14 @@ export function ReportView({ detail, reload, onFixIdentity, onMarkCourt }: { det
             </section>
           )}
 
-          {r.findings.length > 0 && <section className="stack">
-            <h2>{t.findings}</h2>
-            {r.findings.map((f) => <FindingCard key={f.id} f={f} active={seg?.key === f.id} pointLabel={multi && f.pointId ? fill(t.point, { n: (pointIdx.get(f.pointId) ?? 0) + 1 }) : null} onPlay={(s) => play(s)} />)}
-          </section>}
+          {/* personal report: what worked first, then what to improve; a general report keeps one list */}
+          {(r.general ? [['all', t.findings] as const] : [['positive', t.clipTimeline.strengths] as const, ['adjustment', t.clipTimeline.improvements] as const, ['context', t.findings] as const]).map(([kind, title]) => {
+            const fs = kind === 'all' ? r.findings : r.findings.filter((f) => f.kind === kind);
+            return fs.length > 0 && <section key={kind} className="stack" data-testid={`findings-${kind}`}>
+              <h2>{title}</h2>
+              {fs.map((f) => <FindingCard key={f.id} f={f} active={seg?.key === f.id} pointLabel={multi && f.pointId ? fill(t.point, { n: (pointIdx.get(f.pointId) ?? 0) + 1 }) : null} onPlay={(s) => play(s)} />)}
+            </section>;
+          })}
 
           {multi && r.patterns.length > 0 && (
             <section className="stack">

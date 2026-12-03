@@ -5,6 +5,10 @@ import { api, Selection, SelectionTrack } from '../api';
 import { clock, fill, useT } from '../i18n';
 
 import { Assign, autoTeam, together } from '../teamFill';
+import { identityFromSlots, partnerOf } from '../../shared/coach/players';
+
+/** Is this track somebody of the filmed court? People on other courts are never offered as players. */
+export const isCandidate = (x: SelectionTrack) => (x.member === undefined ? x.on_court_frac >= 0.5 : x.member === true);
 
 /** Box of a track at time t (nearest sample within 1.5 s), from the ~1 Hz selection path. */
 export function boxAt(tr: SelectionTrack, t: number): number[] | null {
@@ -24,7 +28,7 @@ function autoOpponents(tracks: SelectionTrack[], a: Assign): Assign {
   const me = tracks.find((x) => x.id === meId);
   if (!me?.side) return out;
   const opp: Record<'opp1' | 'opp2', SelectionTrack[]> = { opp1: [], opp2: [] };
-  for (const tr of tracks.filter((x) => x.side && x.side !== me.side && x.on_court_frac >= 0.5 && x.end - x.start >= 2 && !(x.id in a)).sort((x, y) => y.n - x.n)) {
+  for (const tr of tracks.filter((x) => x.side && x.side !== me.side && isCandidate(x) && x.end - x.start >= 2 && !(x.id in a)).sort((x, y) => y.n - x.n)) {
     const slot = !opp.opp1.some((o) => together(o, tr)) ? 'opp1' : !opp.opp2.some((o) => together(o, tr)) ? 'opp2' : null;
     if (slot) { opp[slot].push(tr); out[tr.id] = slot; }
   }
@@ -43,6 +47,10 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // two taps on the players the analysis found; the fragment list is a recovery tool behind a link
+  const [manual, setManual] = useState(false);
+  const [meSlot, setMeSlot] = useState<string | null>(null);
+  const [partnerSlot, setPartnerSlot] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -54,16 +62,25 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
         setUrls(u);
         setSel(s);
         // start on the keyframe where the most candidate players are visible
-        const cands = s.tracks.filter((x) => x.on_court_frac >= 0.5);
+        const cands = s.tracks.filter(isCandidate);
         let best = 0, bn = -1;
-        s.keyframes.forEach((k, i) => { const n = cands.filter((x) => boxAt(x, k.t)).length; if (n > bn) { bn = n; best = i; } });
+        s.keyframes.forEach((k, i) => {
+          // players in view, then closeness to the moment the analysis found clearest
+          const n = (s.players?.length ? s.players.filter((p) => p.tracks.some((id) => { const tr = s.tracks.find((x) => x.id === id); return !!tr && !!boxAt(tr, k.t); })).length : cands.filter((x) => boxAt(x, k.t)).length)
+            - (s.picker_t != null ? Math.min(0.9, Math.abs(k.t - s.picker_t) / 100) : 0);
+          if (n > bn) { bn = n; best = i; }
+        });
         setFrame(best);
+        if (initial?.me?.length && s.players?.length) {
+          const slotOf = (ids: number[]) => s.players!.find((p) => p.tracks.some((id) => ids.includes(id)))?.slot ?? null;
+          setMeSlot(slotOf(initial.me)); setPartnerSlot(initial.partner?.length ? slotOf(initial.partner) : null);
+        }
       } catch { setErr(t.errors.generic); }
     })();
   }, [videoId]);
 
   // candidates: tracked for at least 2 s; people who never enter the court are listed last
-  const tracks = useMemo(() => (sel?.tracks ?? []).filter((x) => x.end - x.start >= 2).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel]);
+  const tracks = useMemo(() => (sel?.tracks ?? []).filter((x) => x.end - x.start >= 2 && x.member !== false && (x.member !== undefined || x.on_court_frac >= 0.5)).sort((a, b) => b.on_court_frac - a.on_court_frac || a.start - b.start), [sel]);
   if (!sel) return err ? <p className="notice error">{err}</p> : <p className="muted">{t.loading}</p>;
   const kf = sel.keyframes[frame];
   // nothing to choose from: say why and what to do, instead of an empty picker
@@ -79,6 +96,80 @@ export function IdentityPicker({ videoId, initial, onDone, onCancel }: { videoId
       </div>
     </div>
   );
+  const players = sel.players ?? [];
+  if (players.length && !manual) {
+    const W = sel.video.width, H = sel.video.height;
+    const roleOf = (slot: string) => (slot === meSlot ? 'me' : slot === partnerSlot ? 'partner' : meSlot && players.find((p) => p.slot === slot)?.side !== players.find((p) => p.slot === meSlot)?.side ? 'opp1' : null);
+    const tapSlot = (slot: string) => {
+      const p = players.find((x) => x.slot === slot)!, mine = players.find((x) => x.slot === meSlot);
+      if (!mine || slot === meSlot || p.side !== mine.side) {
+        // first choice, a change of mind, or "I am on the other side": this is me, and my side-mate is the partner
+        if (slot === meSlot) { setMeSlot(null); setPartnerSlot(null); return; }
+        setMeSlot(slot); setPartnerSlot(partnerOf(players, slot));
+      } else setPartnerSlot(slot === partnerSlot ? null : slot);
+    };
+    const saveSlots = async () => {
+      if (!meSlot) return setErr(t.identityNeedMe);
+      setSaving(true);
+      try { await api.setIdentity(videoId, identityFromSlots(players, meSlot, partnerSlot)); onDone(); } catch { setErr(t.errors.generic); setSaving(false); }
+    };
+    const boxOf = (slot: string) => {
+      for (const id of players.find((p) => p.slot === slot)!.tracks) { const tr = sel.tracks.find((x) => x.id === id); const b = tr && kf ? boxAt(tr, kf.t) : null; if (b) return b; }
+      return null;
+    };
+    const thumbOf = (slot: string) => players.find((p) => p.slot === slot)!.tracks.map((id) => sel.tracks.find((x) => x.id === id)?.thumb?.file).find((f) => f && urls[f]);
+    return (
+      <div className="stack">
+        <div className="card stack">
+          <h2>{t.identityTitle}</h2>
+          <p className="prompt">{!meSlot ? t.pickMe : !partnerSlot ? t.pickPartner : t.pickCheck}</p>
+          <div className="frame" style={{ aspectRatio: `${W} / ${H}` }}>
+            {kf && <img src={urls[kf.file]} alt="" draggable={false} />}
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+              {players.map((p) => {
+                const b = boxOf(p.slot);
+                if (!b) return null;
+                const r = roleOf(p.slot);
+                const pad = Math.max(0, (W * 0.05 - (b[2] - b[0])) / 2);
+                return (
+                  <g key={p.slot} className={`tbox r-${r ?? 'unset'}`} onClick={() => tapSlot(p.slot)} data-slot={p.slot}>
+                    <rect x={b[0] - pad} y={b[1] - pad} width={b[2] - b[0] + 2 * pad} height={b[3] - b[1] + 2 * pad} className="hit" />
+                    <rect x={b[0]} y={b[1]} width={b[2] - b[0]} height={b[3] - b[1]} rx={W * 0.004} vectorEffect="non-scaling-stroke" />
+                    {r && <text x={(b[0] + b[2]) / 2} y={Math.max(b[1] - H * 0.012, H * 0.035)} fontSize={H * 0.034} textAnchor="middle">{r === 'opp1' ? t.roles.opp1 : t.roles[r]}</text>}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+          <div className="row">
+            <button className="btn small" disabled={frame <= 0} onClick={() => setFrame((f) => f - 1)}>{t.prevFrame}</button>
+            <input className="grow" type="range" min={0} max={sel.keyframes.length - 1} value={frame} onChange={(e) => setFrame(Number(e.target.value))} aria-label={t.frame} />
+            <button className="btn small" disabled={frame >= sel.keyframes.length - 1} onClick={() => setFrame((f) => f + 1)}>{t.nextFrame}</button>
+            <span className="muted small" dir="ltr">{kf ? clock(kf.t) : ''}</span>
+          </div>
+          <ul className="people players">
+            {players.map((p, i) => {
+              const r = roleOf(p.slot), th = thumbOf(p.slot);
+              return (
+                <li key={p.slot} className={`r-${r ?? 'unset'}`}>
+                  <button className="thumb" onClick={() => tapSlot(p.slot)} aria-label={fill(t.person, { n: i + 1 })} data-slot={p.slot}>{th ? <img src={urls[th]} alt="" /> : <span />}</button>
+                  <div className="grow">
+                    <div>{r ? (r === 'opp1' ? t.roles.opp1 : t.roles[r]) : fill(t.person, { n: i + 1 })}</div>
+                    <div className="muted small">{p.side === 'near' ? t.sideNear : t.sideFar}</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {players.length < 4 && <p className="muted small">{fill(t.playersFound, { n: players.length })}</p>}
+          {err && <p className="notice error" role="alert">{err}</p>}
+          <button className="btn primary big" disabled={!meSlot || saving} onClick={saveSlots}>{partnerSlot || !meSlot ? t.confirmIdentity : t.noPartner}</button>
+          {onCancel && <button className="btn" onClick={onCancel}>{t.cancel}</button>}
+          <button className="btn ghost small" onClick={() => setManual(true)}>{t.fixFragments}</button>
+        </div>
+      </div>
+    );
+  }
   const hasMe = Object.values(assign).includes('me');
   const hasPartner = Object.values(assign).includes('partner');
 

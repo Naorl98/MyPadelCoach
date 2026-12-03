@@ -1,7 +1,7 @@
 import type { Role } from '../shared/coach/types';
 
 export type Assign = Record<number, Role | 'none'>;
-type Tr = { id: number; start: number; end: number; n: number; side: string | null; on_court_frac: number };
+type Tr = { id: number; start: number; end: number; n: number; side: string | null; on_court_frac: number; member?: boolean | null };
 
 export const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start < b.end && b.start < a.end;
 
@@ -20,7 +20,7 @@ export function autoTeam(tracks: Tr[], a: Assign): Assign {
   const of = (r: Role) => tracks.filter((x) => out[x.id] === r);
   const side = of('me')[0]?.side;
   if (!side || !of('partner').length) return out;
-  const open = () => tracks.filter((x) => x.side === side && x.on_court_frac >= 0.5 && x.end - x.start >= 2 && !(x.id in out)).sort((x, y) => y.n - x.n);
+  const open = () => tracks.filter((x) => x.side === side && (x.member === undefined ? x.on_court_frac >= 0.5 : x.member === true) && x.end - x.start >= 2 && !(x.id in out)).sort((x, y) => y.n - x.n);
   for (let changed = true; changed;) {
     changed = false;
     for (const tr of open()) {

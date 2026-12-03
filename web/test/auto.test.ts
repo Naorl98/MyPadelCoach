@@ -1,0 +1,118 @@
+// The automatic report: what may be said about an exchange nobody confirmed by hand, the featured exchange,
+// the timeline, and two choices instead of sorting track ids.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { analyzePoint, AUTO_VALIDATED, buildReport, farSideChecked } from '../src/shared/coach/engine';
+import { identityFromSlots, partnerOf, specOf } from '../src/shared/coach/players';
+import type { AnalysisInput, AnalysisOptions, PlayEvidence, PlayerSlot, PointSpec } from '../src/shared/coach/types';
+import { GAP, IDENTITY, makeInput, POINT_LEN } from './fixture';
+
+const opts: AnalysisOptions = { mode: 'open', level: 'beginner', focus: [], locale: 'en' };
+const row = (i: number, play: Partial<PlayEvidence> | null, source = 'auto') => ({
+  id: `p${i}`, idx: i, start_s: i * (POINT_LEN + GAP) + 0.5, end_s: i * (POINT_LEN + GAP) + POINT_LEN, source,
+  play_json: play ? JSON.stringify({ impacts: 6, both_sides: 0, reason: null, ...play }) : null,
+});
+const supported: Partial<PlayEvidence> = { v: 2, status: 'supported', partial: null };
+const report = (input: AnalysisInput, specs: PointSpec[], identity = IDENTITY as typeof IDENTITY | null) => {
+  const points = specs.map((spec) => ({ spec, analysis: analyzePoint(input, identity, spec, opts, 'v') }));
+  return { points, report: buildReport({ videoId: 'v', rev: 1, input, opts, points, general: !identity }) };
+};
+
+test('a supported exchange is play without a person; the operator switch stays out of it', () => {
+  const s = specOf({}, row(0, supported));
+  assert.equal(s.confirmed, true);
+  assert.equal(s.auto, true);
+  assert.equal(specOf({}, row(0, { v: 2, status: 'uncertain' })).confirmed, false);
+  assert.equal(specOf({}, row(0, { status: 'corroborated' })).confirmed, false, 'v1 evidence needs AUTO_CONFIRM_POINTS');
+  assert.equal(specOf({ AUTO_CONFIRM_POINTS: 'on' }, row(0, { status: 'corroborated' })).confirmed, true);
+  const user = specOf({}, row(0, null, 'user'));
+  assert.equal(user.confirmed, true);
+  assert.equal(user.auto, false);
+});
+
+test('an automatic exchange yields only the checked categories; a person confirming it lifts the limit', () => {
+  const input = makeInput(['staggered']);
+  const auto = analyzePoint(input, IDENTITY, specOf({}, row(0, supported)), opts, 'v');
+  const manual = analyzePoint(input, IDENTITY, specOf({}, row(0, null, 'user')), opts, 'v');
+  assert.ok(auto.findings.length > 0, 'the staggered fixture must give feedback with no manual step');
+  for (const f of auto.findings) assert.ok(AUTO_VALIDATED.has(f.type), `${f.type} is not a checked category`);
+  assert.ok(manual.findings.length >= auto.findings.length);
+});
+
+test('far-side findings need a court fit that passed its hold-out check', () => {
+  const input = makeInput(['staggered']);
+  assert.equal(farSideChecked(input), input.calibrations[0].calibration!.method === 'auto_model');
+  const far = { me: IDENTITY.opp1, partner: IDENTITY.opp2, opp1: IDENTITY.me, opp2: IDENTITY.partner };
+  for (const c of input.calibrations) if (c.calibration) c.calibration.method = 'auto';
+  const unchecked = analyzePoint(input, far, specOf({}, row(0, supported)), opts, 'v');
+  assert.equal(unchecked.findings.length, 0);
+  for (const c of input.calibrations) if (c.calibration) c.calibration.method = 'auto_model';
+  assert.equal(farSideChecked(input), true);
+});
+
+test('the last supported exchange is featured; an uncertain stretch after it is said, not asked for', () => {
+  const input = makeInput(['together', 'staggered', 'together']);
+  const specs = [specOf({}, row(0, supported)), specOf({}, row(1, supported)), specOf({}, row(2, { v: 2, status: 'uncertain', reason: 'few_hits' }))];
+  const { report: r } = report(input, specs);
+  assert.equal(r.featured?.pointId, 'p1');
+  assert.equal(r.featured?.reason, 'later_uncertain');
+  assert.equal(r.summary[0], r.featured?.note);
+  assert.equal(r.needsConfirmation, false, 'reviewing an uncertain stretch is optional');
+  assert.deepEqual(r.timeline!.filter((x) => x.state !== 'pause').map((x) => x.state), ['play', 'play', 'uncertain']);
+  assert.equal(r.timeline![0].start, 0);
+  assert.equal(r.timeline!.at(-1)!.end, input.video.duration);
+  for (let i = 1; i < r.timeline!.length; i++) assert.ok(r.timeline![i].start >= r.timeline![i - 1].end - 1e-6, 'timeline is chronological and does not overlap');
+  assert.equal(r.points.find((p) => p.pointId === 'p2')!.status, 'unconfirmed');
+});
+
+test('an exchange cut off by the end of the file says so; one cut at the start too', () => {
+  const input = makeInput(['staggered']);
+  const end = report(input, [specOf({}, row(0, { ...supported, partial: 'end' }))]).report;
+  assert.equal(end.featured?.reason, 'cut_off');
+  const start = report(input, [specOf({}, row(0, { ...supported, partial: 'start' }))]).report;
+  assert.equal(start.featured?.partial, 'start');
+  assert.match(start.featured!.note, /middle of this exchange/);
+});
+
+test('no exchange found: a clear statement, no featured exchange, no invented point', () => {
+  const input = makeInput(['staggered']);
+  const r = buildReport({ videoId: 'v', rev: 1, input, opts, points: [], general: true });
+  assert.equal(r.featured, null);
+  assert.equal(r.findings.length, 0);
+  assert.match(r.headline, /No exchange was found/);
+  assert.deepEqual(r.timeline, [{ start: 0, end: input.video.duration, state: 'pause', inferred: true }]);
+  assert.equal(r.needsConfirmation, false);
+});
+
+test('reports built before these fields existed still satisfy the type (old clients and old reports)', () => {
+  const input = makeInput(['staggered']);
+  const spec: PointSpec = { id: 'p0', idx: 0, start: 0.5, end: POINT_LEN, confirmed: true };
+  const { report: r } = report(input, [spec]);
+  assert.ok(r.findings.length > 0, 'a point confirmed by a person is analysed in full, as before');
+  assert.equal(r.points[0].auto, false);
+});
+
+test('two choices give four roles for every point of view; a missing player is not replaced', () => {
+  const players: PlayerSlot[] = [
+    { slot: 'near1', side: 'near', tracks: [1, 9], seconds: 30 }, { slot: 'near2', side: 'near', tracks: [2], seconds: 20 },
+    { slot: 'far1', side: 'far', tracks: [3], seconds: 30 }, { slot: 'far2', side: 'far', tracks: [4, 7], seconds: 25 },
+  ];
+  assert.deepEqual(identityFromSlots(players, 'near1', 'near2'), { me: [1, 9], partner: [2], opp1: [3], opp2: [4, 7] });
+  assert.deepEqual(identityFromSlots(players, 'near2', 'near1'), { me: [2], partner: [1, 9], opp1: [3], opp2: [4, 7] });
+  assert.deepEqual(identityFromSlots(players, 'far1', 'far2'), { me: [3], partner: [4, 7], opp1: [1, 9], opp2: [2] });
+  assert.deepEqual(identityFromSlots(players, 'far2', 'far1'), { me: [4, 7], partner: [3], opp1: [1, 9], opp2: [2] });
+  assert.equal(partnerOf(players, 'far2'), 'far1');
+  const three = players.slice(0, 3);
+  assert.equal(partnerOf(three, 'far1'), null);
+  assert.deepEqual(identityFromSlots(three, 'far1', null), { me: [3], partner: [], opp1: [1, 9], opp2: [2] });
+});
+
+test('the same evidence gives the general and the personal report', () => {
+  const input = makeInput(['staggered']);
+  const specs = [specOf({}, row(0, supported))];
+  const general = report(input, specs, null).report, personal = report(input, specs).report;
+  assert.equal(general.general, true);
+  assert.deepEqual(general.timeline, personal.timeline);
+  assert.equal(general.featured?.pointId, personal.featured?.pointId);
+  assert.equal(general.priorities.length, 0);
+});

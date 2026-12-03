@@ -1,4 +1,5 @@
 import { analyzePoint, buildReport } from '../shared/coach/engine';
+import { specOf } from '../shared/coach/players';
 import type { AnalysisInput, AnalysisOptions, Identity, PlayEvidence, PointAnalysis, PointSpec, TrackIn, TrackRow } from '../shared/coach/types';
 import type { Env, JobMessage } from './env';
 import { HttpError, logSafe, newId, now, signBody, signPath } from './lib';
@@ -254,16 +255,7 @@ export function mediaServiceUrl(env: Pick<Env, 'MEDIA_SERVICE_URL' | 'MEDIA_SERV
   return (env.MEDIA_SERVICE_URL_OVERRIDE || env.MEDIA_SERVICE_URL).replace(/\/$/, '');
 }
 
-/** A point counts as play when a person set or confirmed it; the visual check counts only if the operator opted in. */
-export function specOf(env: Pick<Env, 'AUTO_CONFIRM_POINTS'>, p: { id: string; idx: number; start_s: number; end_s: number; source: string; play_json?: string | null }): PointSpec {
-  let play: PlayEvidence | null = null;
-  try { play = p.play_json ? (JSON.parse(p.play_json) as PlayEvidence) : null; } catch { play = null; }
-  // v2 evidence (the exchange detector) establishes play on its own, for the validated finding categories only.
-  // AUTO_CONFIRM_POINTS is the older operator switch for the v1 movement check and stays off.
-  const byEvidence = play?.v === 2 && play.status === 'supported';
-  const confirmed = p.source === 'user' || byEvidence || (env.AUTO_CONFIRM_POINTS === 'on' && play?.status === 'corroborated');
-  return { id: p.id, idx: p.idx, start: p.start_s, end: p.end_s, confirmed, auto: confirmed && p.source !== 'user', play };
-}
+export { specOf } from '../shared/coach/players';
 
 /** Analyze one point. Writes only if the video's analysis_rev is unchanged (stale results are discarded). */
 export async function runPointAnalysis(env: Env, msg: { videoId: string; rev: number; pointId: string }, finalAttempt: boolean): Promise<void> {
