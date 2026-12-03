@@ -64,7 +64,8 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
         const grouped = playerEntries(s);
         const cands = grouped ? grouped.tracks : s.tracks.filter(isCandidate);
         let best = 0, bn = -1;
-        s.keyframes.forEach((k, i) => { const n = cands.filter((v) => boxAt(v, k.t)).length; if (n > bn) { bn = n; best = i; } });
+        // most players in view; among equals, the moment the analysis found clearest (a moment of play)
+        s.keyframes.forEach((k, i) => { const n = cands.filter((v) => boxAt(v, k.t)).length - (s.picker_t != null ? Math.min(0.9, Math.abs(k.t - s.picker_t) / 100) : 0); if (n > bn) { bn = n; best = i; } });
         setFrame(best);
         // roles saved earlier are per fragment; the picker works per player
         if (grouped && initial) {

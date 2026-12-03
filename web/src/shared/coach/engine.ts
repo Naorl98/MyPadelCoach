@@ -547,7 +547,7 @@ export function buildReport(args: {
   }
   const featured = pickFeatured(args.points, L);
   if (featured) summary.unshift(featured.note);
-  if (!args.points.length) summary.push(L.auto.noExchange);
+  if (!args.points.length) summary.push(input.audio?.has_audio === false ? L.auto.noAudio : L.auto.noExchange);
   const headline = !args.points.length ? L.auto.headlineNoExchange
     : v2 && unconfirmed && !judged ? L.auto.headlineUncertainOnly
     : worthAsking && !judged ? L.headlineConfirm

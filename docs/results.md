@@ -77,6 +77,15 @@ tapping the partner in the picker cleared them instead of switching; the AI rewo
 "...the strongest weapon in pickleball!" and is now rejected when it adds a sport, shot, outcome, praise or an
 exclamation mark that the measured text does not contain.
 
+### File formats (stage, a 9 s cut of the red clip, 17–26 s)
+
+| File | Result |
+|---|---|
+| MOV container | same as MP4: exchange 4.4–7.4 s supported, 4 players |
+| MP4 without an audio track | 4 players, no exchange. The report says the file has no sound and that exchanges are found from sound |
+| Rotation flag 90° | the flag is honoured (512×910 output). The test file is a sideways court, so no players and an uncertain exchange, as expected; no crash |
+| Variable frame rate (196 frames in 9 s) | normalised to 30 fps with the same 9.0 s duration; hit times match the MOV run to 0.01 s. The exchange came out uncertain (4.96–7.35): after re-encoding the audio to AAC, fewer hits passed the strong-hit level. The threshold is close to the edge for this exchange |
+
 ### Time (local, CPU only, 31 s clip 512×682)
 
 | Stage | Seconds |

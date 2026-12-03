@@ -82,6 +82,8 @@ test('no exchange found: a clear statement, no featured exchange, no invented po
   assert.match(r.headline, /No exchange was found/);
   assert.deepEqual(r.timeline, [{ start: 0, end: input.video.duration, state: 'pause', inferred: true }]);
   assert.equal(r.needsConfirmation, false);
+  const silent = buildReport({ videoId: 'v', rev: 1, input: { ...input, audio: { has_audio: false, onsets: [] } }, opts, points: [], general: true });
+  assert.ok(silent.summary.some((x) => /no sound/.test(x)), 'a silent file is named as the reason');
 });
 
 test('reports built before these fields existed still satisfy the type (old clients and old reports)', () => {

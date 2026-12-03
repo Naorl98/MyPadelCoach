@@ -47,6 +47,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
   const [overlay, setOverlay] = useState(true);
   const [now, setNow] = useState(0);
   const [skipped, setSkipped] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const segRef = useRef<Segment | null>(null);
   segRef.current = seg;
 
@@ -180,10 +181,16 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
         {!analyzing && points.some((p) => p.source === 'auto' && p.status === 'unconfirmed') && (
           <Card>
             {/* with the exchange detector an uncertain stretch is an option to review, not a task */}
-            <H2>{r?.timeline ? t.clipTimeline.optionalReview : t.confirmTitle}</H2>
-            <Txt>{r?.timeline ? t.clipTimeline.optionalReviewBody : t.confirmBody}</Txt>
-            <ProposalReview key={points.map((p) => `${p.id}:${p.start_s}:${p.end_s}:${p.status}`).join('|')} videoId={v.id} points={points} activeKey={seg?.key ?? null} onPlay={play} onSaved={reload} />
-            <Small>{`${t.review.adjust}: ${siteOnly}`}</Small>
+            {r?.timeline
+              ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: reviewOpen }} onPress={() => setReviewOpen((q) => !q)}><Txt weight="700">{`${reviewOpen ? '▾' : '▸'} ${t.clipTimeline.optionalReview}`}</Txt></Pressable>
+              : <H2>{t.confirmTitle}</H2>}
+            {(!r?.timeline || reviewOpen) && (
+              <>
+                <Txt>{r?.timeline ? t.clipTimeline.optionalReviewBody : t.confirmBody}</Txt>
+                <ProposalReview key={points.map((p) => `${p.id}:${p.start_s}:${p.end_s}:${p.status}`).join('|')} videoId={v.id} points={points} activeKey={seg?.key ?? null} onPlay={play} onSaved={reload} />
+                <Small>{`${t.review.adjust}: ${siteOnly}`}</Small>
+              </>
+            )}
           </Card>
         )}
 
