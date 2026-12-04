@@ -101,7 +101,7 @@ test('a silent file: the stretch the camera followed is offered as uncertain, wi
   assert.match(r.headline, /no sound/);
   assert.ok(r.summary.some((x) => /camera followed the ball/.test(x) && /does not confirm play/.test(x)));
   assert.deepEqual(r.timeline!.map((x) => x.state), ['uncertain']);
-  const play = r.sections.find((s) => s.key === 'play')!;
+  const play = r.sections!.find((s) => s.key === 'play')!;
   assert.ok(!r.summary.some((x) => /sounded like play/.test(x)));
   assert.ok(play.lines.some((x) => /no sound/.test(x)) && !play.lines.some((x) => /hits were heard/.test(x)));
 });
