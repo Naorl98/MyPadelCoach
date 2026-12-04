@@ -96,3 +96,16 @@ def test_no_court_in_the_picture_is_an_error_not_a_calibration():
     img = rng.integers(90, 130, (H, W, 3), dtype=np.uint8)
     with pytest.raises(mf.CalibrationError):
         mf.model_calibrate(img)
+
+
+def test_a_camera_found_on_a_steady_part_is_the_same_camera_on_the_assembled_view():
+    """A ball-following export slides a window over one picture: a court point seen at (x, y) in the window sits at
+    (x + offset) in the assembled view. Without lens distortion the carried-over camera reproduces that exactly."""
+    import numpy as np
+    from padelcv.modelfit import ALL_PTS, carry_over, project
+    theta = np.array([9.2, 18.7, 3.65, -0.36, 0.63, 0.02, 0.78, 0.0, 0.0, 0.0])
+    size, canvas, offset = (512, 682), (1183, 682), (654.0, 0.0)
+    a, ok_a = project(theta, ALL_PTS, size)
+    b, ok_b = project(carry_over(theta, size, offset, canvas), ALL_PTS, canvas)
+    assert (ok_a == ok_b).all() and ok_a.sum() > 50
+    assert np.abs(b[ok_a] - (a[ok_a] + np.array(offset))).max() < 1e-6

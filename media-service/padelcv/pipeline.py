@@ -19,15 +19,16 @@ from . import SCHEMA_VERSION
 from .audio import onsets as audio_onsets
 from .calibration import Calibration, CalibrationError, auto_calibrate
 from .camera import analyse as camera_analyse
-from .modelfit import model_calibrate
+from .modelfit import carry_over, model_calibrate, model_refine
 from .detect import PersonDetector
 from .media import PLAYBACK_FPS, MediaError, ProbeInfo, iter_frames, normalize, probe, read_audio, write_jpeg
-from .exchanges import as_points, find_exchanges, hit_levels
+from .exchanges import as_points, find_exchanges, hit_levels, silent_stretches
 from .membership import assign_players, classify, picker_frame
 from .stabilize import NotAPan, Pan, estimate as estimate_pan
 from .track import Tracker, appearance, hist_sim, stitch
 
 ProgressFn = Callable[[str, float], None]
+SILENT_PEAK = 10 ** (-60 / 20)  # full scale = 1; quieter than -60 dB at its loudest sample is an empty track
 
 STAGES = ["probe", "normalize", "camera", "stabilize", "calibrate", "track", "audio", "assemble"]
 STAGE_WEIGHTS = {"probe": 0.02, "normalize": 0.12, "camera": 0.06, "stabilize": 0.05, "calibrate": 0.08, "track": 0.60,
@@ -175,6 +176,13 @@ class Ingest:
             return None
         return Pan.from_dict(self._load("stabilize")["pan"])
 
+    @staticmethod
+    def _stabilized(c, dur: float, bg: str) -> dict:
+        seg = {"start": 0.0, "end": round(dur, 3), "static": True, "stabilized": True, "max_shift_px": 0.0,
+               "max_scale_change": 0.0, "bg": bg}
+        return {"stabilized": True, "segments": [seg],
+                "calibrations": [{"segment": 0, "start": 0.0, "end": round(dur, 3), "calibration": c.to_dict(), "error": None}]}
+
     def stage_calibrate(self):
         segs = self._load("camera")["segments"]
         stab = self._load("stabilize")
@@ -188,10 +196,23 @@ class Ingest:
                 except Exception:  # noqa: BLE001 - no usable court in the assembled view: fall back to "moving"
                     continue
                 if c.valid:
-                    seg = {"start": 0.0, "end": round(dur, 3), "static": True, "stabilized": True, "max_shift_px": 0.0,
-                           "max_scale_change": 0.0, "bg": stab["bg"]}
-                    return {"stabilized": True, "segments": [seg],
-                            "calibrations": [{"segment": 0, "start": 0.0, "end": round(dur, 3), "calibration": c.to_dict(), "error": None}]}
+                    return self._stabilized(c, dur, stab["bg"])
+            # The blind search assumes the optical axis near the middle of the picture. An assembled view can be an
+            # off-centre piece of the camera's picture: start from the camera found on a steady part of the video.
+            pan = Pan.from_dict(stab["pan"])
+            for s in segs:
+                if not s.get("bg"):
+                    continue
+                try:
+                    part = cv2.imread(self._p(s["bg"]))
+                    th = model_calibrate(part).check["theta"]
+                    ox, oy = pan.at((s["start"] + s["end"]) / 2)
+                    c = model_refine(bg, carry_over(np.array(th), (part.shape[1], part.shape[0]), (ox, oy), (bg.shape[1], bg.shape[0])))
+                except Exception:  # noqa: BLE001 - this route is an extra; without it the segments are calibrated one by one
+                    continue
+                if c.valid:
+                    c.notes.append("started from the camera found on a steady part of the video")
+                    return self._stabilized(c, dur, stab["bg"])
         cals = []
         for k, s in enumerate(segs):
             if not s.get("bg"):
@@ -330,6 +351,9 @@ class Ingest:
         if not pb.get("has_audio"):
             return {"has_audio": False, "onsets": []}
         x = read_audio(self._p("playback.mp4"))
+        # a sound track that holds nothing (some chat apps and exports keep an empty one) is no sound
+        if not len(x) or float(np.abs(x).max()) < SILENT_PEAK:
+            return {"has_audio": False, "silent_track": True, "onsets": []}
         return {"has_audio": True, "onsets": hit_levels(x, audio_onsets(x))}
 
     def stage_assemble(self):
@@ -392,7 +416,11 @@ class Ingest:
         # exchanges: sound nominates, players of the filmed court validate. People of other courts take no part.
         members = [t for t in tracks_out if t["member"]]
         players = assign_players(tracks_out)
-        found = find_exchanges(aud["onsets"], dur, members)
+        if aud["has_audio"]:
+            found = find_exchanges(aud["onsets"], dur, members)
+        else:
+            follow = self._load("stabilize").get("pan") or {}
+            found = silent_stretches(follow.get("offsets") or [], follow.get("fps") or PLAYBACK_FPS, dur, members)
         points = as_points(found["exchanges"])
         static_time = sum(s["end"] - s["start"] for s in cam if s["static"])
         cal_time = sum(e - s for s, e, C in cal_objs if C is not None)

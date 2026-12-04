@@ -528,7 +528,7 @@ export function buildReport(args: {
   if (general) summary.push(L.general.intro);
   // v2 evidence: an uncertain stretch is not a task for the user. It is mentioned once, as an option.
   const v2 = args.points.some((p) => p.spec.play?.v === 2);
-  if (v2) { if (worthAsking) summary.push(L.auto.optionalConfirm); }
+  if (v2) { if (worthAsking && input.audio?.has_audio !== false) summary.push(L.auto.optionalConfirm); }
   else if (worthAsking) summary.push(worthAsking === 1 ? L.confirmPointsOne : t(opts.locale, L.confirmPoints, { n: worthAsking }));
   else if (unconfirmed) summary.push(L.confirmNotNeeded);
   // An empty report must say why it is empty. "Nothing met the evidence threshold" is true only when
@@ -547,9 +547,11 @@ export function buildReport(args: {
   }
   const featured = pickFeatured(args.points, L);
   if (featured) summary.unshift(featured.note);
-  if (!args.points.length) summary.push(input.audio?.has_audio === false ? L.auto.noAudio : L.auto.noExchange);
-  const headline = !args.points.length ? L.auto.headlineNoExchange
-    : v2 && unconfirmed && !judged ? L.auto.headlineUncertainOnly
+  const silent = input.audio?.has_audio === false;
+  if (!args.points.length) summary.push(silent ? L.auto.noAudio : L.auto.noExchange);
+  else if (silent && v2 && unconfirmed && !judged) summary.push(L.auto.noAudioFollowed);
+  const headline = !args.points.length ? (silent ? L.auto.headlineNoAudio : L.auto.headlineNoExchange)
+    : v2 && unconfirmed && !judged ? (silent ? L.auto.headlineNoAudio : L.auto.headlineUncertainOnly)
     : worthAsking && !judged ? L.headlineConfirm
     : unconfirmed && !judged ? L.headlineNoPlay
     : judged > 0 && !measured ? (allAuto ? L.sections.autoHeadlineNotMeasured : L.headlineNotMeasured)
@@ -608,8 +610,10 @@ function buildTimeline(input: AnalysisInput, specs: PointSpec[]): Report['timeli
   const out: NonNullable<Report['timeline']> = [];
   const sorted = [...specs].sort((a, b) => a.start - b.start);
   const hints = (input.timeline ?? []).filter((x) => x.state === 'preparation' || x.state === 'ball_collection');
+  // without sound nothing tells a pause from play: what lies between the marked stretches stays unnamed
+  const silent = input.audio?.has_audio === false;
   const gap = (a: number, b: number) => {
-    if (b - a < 0.1) return;
+    if (b - a < 0.1 || silent) return;
     let t = a;
     for (const h of hints) {
       const s = Math.max(a, h.start), e = Math.min(b, h.end);
@@ -682,7 +686,7 @@ function buildSections(input: AnalysisInput, opts: AnalysisOptions, points: { sp
   for (const p of cand) {
     const span = `${fmt(p.spec.start)}–${fmt(p.spec.end)}`;
     const ev = p.spec.play;
-    if (ev?.v === 2) { play.push(t(loc, X.playUncertain, { span })); continue; }
+    if (ev?.v === 2) { play.push(t(loc, ev.reason === 'no_sound' ? X.playUncertainSilent : X.playUncertain, { span })); continue; }
     const why = ev?.status === 'corroborated' ? X.playWhyChecked : ev?.reason === 'one_sided_motion' ? X.playWhyOneSided : ev?.reason === 'no_court_positions' ? X.playWhyNoCourt : X.playWhyAudio;
     play.push(t(loc, (p.analysis?.potential ?? 1) > 0 ? X.playCandidateAsk : X.playCandidateEmpty, { span, why }));
   }

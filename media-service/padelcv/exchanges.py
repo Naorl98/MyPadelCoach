@@ -215,6 +215,43 @@ def _attach(exchanges: list[dict], onsets: list[dict], duration: float, members:
     return merged
 
 
+# --- a file without sound -------------------------------------------------------------------------------
+PAN_MOVING_PX_S = 30.0  # the window of a ball-following export travelling this fast is following something
+PAN_MIN_S = 1.5
+
+
+def silent_stretches(offsets: list, fps: float, duration: float, members: list[dict]) -> dict:
+    """What can be said without sound. Hits cannot be heard, so no exchange is supported and nothing is called a
+    pause either. A ball-following export still tells where its window travelled: those stretches are offered as
+    uncertain. The window also follows a ball that is handed over or served, so this never counts as play."""
+    exchanges: list[dict] = []
+    if offsets and len(offsets) > fps:
+        off = np.asarray(offsets, float)
+        speed = np.hypot(*np.diff(off, axis=0).T) * fps
+        b = max(1, int(round(fps / 2)))
+        moving = [float(speed[i:i + b].mean()) >= PAN_MOVING_PX_S for i in range(0, len(speed), b)]
+        runs: list[list[float]] = []
+        for k, m in enumerate(moving):
+            if not m:
+                continue
+            a, e = k * b / fps, min(duration, (k + 1) * b / fps)
+            if runs and a - runs[-1][1] <= MAX_GAP_S:
+                runs[-1][1] = e
+            else:
+                runs.append([a, e])
+        for a, e in runs:
+            if e - a < PAN_MIN_S:
+                continue
+            start, end = round(a, 2), round(e, 2)
+            cs, ce = start <= EDGE_S, end >= duration - EDGE_S
+            exchanges.append({"start": start, "end": end, "first_hit": start, "last_hit": end, "hits": 0, "strong_hits": 0,
+                              "peak_db": 0.0, "presence": round(presence(members, start, end), 2) if members else 0.0,
+                              "state": "uncertain", "reasons": ["no_sound"],
+                              "partial": "both" if cs and ce else "start" if cs else "end" if ce else None})
+    timeline = [{"start": x["start"], "end": x["end"], "state": "uncertain", "inferred": True} for x in exchanges]
+    return {"exchanges": exchanges, "timeline": timeline, "featured": None}
+
+
 def featured(exchanges: list[dict]) -> dict | None:
     """The exchange to show first: the last supported one. Recency ranks; it does not establish play."""
     play = [(i, x) for i, x in enumerate(exchanges) if x["state"] == "play"]

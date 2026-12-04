@@ -85,6 +85,25 @@ test('no exchange found: a clear statement, no featured exchange, no invented po
   assert.equal(r.needsConfirmation, false);
   const silent = buildReport({ videoId: 'v', rev: 1, input: { ...input, audio: { has_audio: false, onsets: [] } }, opts, points: [], general: true });
   assert.ok(silent.summary.some((x) => /no sound/.test(x)), 'a silent file is named as the reason');
+  assert.match(silent.headline, /no sound/);
+  assert.deepEqual(silent.timeline, [], 'without sound the clip is not called a pause');
+});
+
+test('a silent file: the stretch the camera followed is offered as uncertain, with the reason, and never analyzed', () => {
+  const base = makeInput(['staggered']);
+  const input = { ...base, audio: { has_audio: false, onsets: [] } };
+  const spec = specOf({}, row(0, { v: 2, status: 'uncertain', reason: 'no_sound', impacts: 0 }));
+  assert.equal(spec.confirmed, false);
+  const { report: r } = report(input, [spec], null);
+  assert.equal(r.featured, null);
+  assert.equal(r.findings.length, 0);
+  assert.equal(r.needsConfirmation, false);
+  assert.match(r.headline, /no sound/);
+  assert.ok(r.summary.some((x) => /camera followed the ball/.test(x) && /does not confirm play/.test(x)));
+  assert.deepEqual(r.timeline!.map((x) => x.state), ['uncertain']);
+  const play = r.sections.find((s) => s.key === 'play')!;
+  assert.ok(!r.summary.some((x) => /sounded like play/.test(x)));
+  assert.ok(play.lines.some((x) => /no sound/.test(x)) && !play.lines.some((x) => /hits were heard/.test(x)));
 });
 
 test('reports built before these fields existed still satisfy the type (old clients and old reports)', () => {

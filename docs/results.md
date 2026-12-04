@@ -8,6 +8,31 @@ The file later grew to four clips; the newest section comes first.
 > below for the record, marked as superseded) was wrong, and the three findings built on it were
 > never valid coaching feedback. The corrected timeline and the fix are in the next two sections.
 
+## Held-out clip `VIDEO-2026-12-03-23-19-55.mp4` (4 Dec 2026)
+
+A 24.8 s, 512×682 chat-app copy of a ball-following export. Nothing had been tuned on it. Run locally through the
+pipeline (`run_local.py`) and the report builder (`web/scripts/auto-report.ts`); not uploaded through a browser, not
+deployed. The frame review is the agent's, on frame sheets every 0.5 s.
+
+What the clip shows: one rally from about 1.5 s (far-side serve) to about 12.5 s, then the players stand, talk and
+one walks off. The sound track exists but is empty (peak −91 dB).
+
+| | Before (commit `6e38811`) | After |
+|---|---|---|
+| Sound | "has audio", no hits | recognised as no sound |
+| Exchanges | none; the whole clip labelled "pause" | none supported; 3.5–14.0 s offered as uncertain ("camera followed the ball, no sound"); nothing labelled pause |
+| Featured exchange | none | none (no exchange can be supported without sound) |
+| Report text | "no run of strong hits…" | "The file has no sound…" with what the marked stretch does and does not mean |
+| Court | not found (assembled view rejected; steady part 16–24.5 s rejected for "fewer than two edges") | found on the assembled view for the whole clip; hold-out: far service line 0.46 m, net top within limit |
+| People | 13 tracks, none classified, no players | 6 member tracks, 6 outside the court, 2 undecided; 4 players |
+| Picker | old fragment list with everyone, bystanders included | four players; the people behind the fences are not offered |
+| Findings | none | none automatically. If the stretch is confirmed by hand: one low-confidence observation, far pair one up one back at 6.8–8.4 s, which matches the frames (the back player hits an overhead) |
+
+Still wrong after the fix: the rally is not detected as an exchange and is not featured, because this copy has no
+sound. The offered stretch starts 2 s late and ends 1.5 s late against the frames. The near player in black is in
+view for only 2.6 s (the window follows the ball), so the near pair is measured together 11 % of the time and gets
+no observation.
+
 ## Automatic flow rebuilt: upload → report with no manual step (3 Dec 2026)
 
 Branch `feat/vibora-analysis`. Decisions and failed attempts: `docs/analysis-decisions.md`. Research:

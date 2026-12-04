@@ -117,6 +117,21 @@ personal reports are built from the same stored evidence; choosing or switching 
 no video work. Reviewing an uncertain stretch is offered folded away, with the note that confirming does not
 guarantee a finding. Old reports without the new fields render as before.
 
+## 5a. Decisions from the first held-out clip (4 Dec 2026)
+
+- **An empty sound track is no sound.** A track whose loudest sample is below −60 dB is treated as absent.
+- **Without sound nothing is called play or pause.** Stretches where the window of a ball-following export travels
+  (30 px/s or more, joined across 3.5 s) are offered as uncertain with the reason `no_sound`. On the two annotated
+  ball-following clips the window also travels outside play (1–3.5 s and 16–19.4 s of 8088277, most of 8088267),
+  so this cue is never used to support an exchange and is not used at all when there is sound.
+- **A ball-following export is a window sliding over one fixed picture** (frame-to-frame scale change 0.03 %,
+  rotation 0.03°). Its assembled view can be an off-centre piece of that picture, which the blind camera search
+  does not cover. When the blind fit fails, the camera fitted on a steady part of the video is carried onto the
+  assembled view and refined there; the same hold-out check decides. Lens distortion stays centred on the picture,
+  so lines far from the steady part are off by up to about 10 px on this clip.
+- **Court outline.** Two matching surface edges, or one edge when both independent landmarks agree. No stored
+  result of the earlier clips changes verdict under this rule.
+
 ## 6. What the research could not settle
 
 - No published evaluation of deciding court membership through glass.

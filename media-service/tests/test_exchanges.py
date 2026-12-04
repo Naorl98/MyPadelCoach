@@ -129,3 +129,36 @@ def test_picker_frame_prefers_a_moment_of_play():
     t = picker_frame(tracks, players, 30.0, [(18.0, 23.0)])
     assert 18.0 <= t <= 23.0
     assert picker_frame(tracks, players, 30.0) is not None
+
+
+# --- a file without sound (a chat-app copy of a ball-following export keeps an empty sound track) ---
+def test_without_sound_nothing_is_called_play_or_pause_and_the_followed_stretch_is_offered():
+    from padelcv.exchanges import silent_stretches
+    fps, dur = 30, 24.8
+    x, off = 660.0, []
+    for i in range(int(dur * fps)):
+        t = i / fps
+        if 3.5 <= t < 6.5 or 8.5 <= t < 14.0:  # the window travels, pauses 2 s, travels again
+            x -= 6.0 if int(t * 2) % 2 == 0 else -6.0
+        off.append([x, 0])
+    found = silent_stretches(off, fps, dur, [])
+    assert [(e["start"], e["end"], e["state"], e["reasons"]) for e in found["exchanges"]] == [(3.5, 14.0, "uncertain", ["no_sound"])]
+    assert found["featured"] is None
+    assert all(s["state"] == "uncertain" for s in found["timeline"])  # no "pause" is claimed
+    p = as_points(found["exchanges"])[0]
+    assert p["play"]["status"] == "uncertain" and p["play"]["reason"] == "no_sound"
+    # a fixed camera, or a window that does not move: nothing to offer, and still no pause
+    assert silent_stretches([], fps, dur, []) == {"exchanges": [], "timeline": [], "featured": None}
+    assert silent_stretches([[660, 0]] * int(dur * fps), fps, dur, [])["exchanges"] == []
+
+
+def test_an_empty_sound_track_counts_as_no_sound(tmp_path, monkeypatch):
+    import numpy as np
+    from padelcv import pipeline
+    ing = pipeline.Ingest(str(tmp_path), "x.mp4", pipeline.IngestOptions(kind="clip"), lambda *_: None)
+    monkeypatch.setattr(ing, "_pb", lambda: {"has_audio": True})
+    monkeypatch.setattr(pipeline, "read_audio", lambda _p: np.full(16000 * 5, 3e-5, np.float32))  # -90 dB
+    assert ing.stage_audio() == {"has_audio": False, "silent_track": True, "onsets": []}
+    rng = np.random.default_rng(0)
+    monkeypatch.setattr(pipeline, "read_audio", lambda _p: (rng.standard_normal(16000 * 5) * 0.01).astype(np.float32))
+    assert ing.stage_audio()["has_audio"] is True

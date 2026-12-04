@@ -347,6 +347,49 @@ def model_calibrate(bg: np.ndarray, seed: int = 0) -> Calibration:
     """Automatic calibration of a static view from its background image. Raises CalibrationError when no fit exists."""
     ev = _Evidence(bg)
     theta, _ = fit_camera(ev, seed)
+    return _assess(ev, bg, theta)
+
+
+# A ball-following export is a window sliding over the picture of one fixed camera. The assembled view is then a
+# piece of that picture whose optical axis can lie far from its centre, which the blind search does not cover.
+AXIS_LIMIT_WIDE = 0.7
+
+
+def carry_over(theta: np.ndarray, size: tuple[int, int], offset: tuple[float, float], canvas: tuple[int, int]) -> np.ndarray:
+    """The camera fitted on one steady view (size), expressed for the assembled view (canvas) that contains it at offset."""
+    (w, h), (cw, ch) = size, canvas
+    r = max(w, h) / float(max(cw, ch))
+    th = np.array(theta, float)
+    th[6] = theta[6] * r
+    th[7] = theta[7] / (r * r)
+    th[8] = theta[8] * r + (offset[0] + w / 2 - cw / 2) / max(cw, ch)
+    th[9] = theta[9] * r + (offset[1] + h / 2 - ch / 2) / max(cw, ch)
+    return th
+
+
+def model_refine(bg: np.ndarray, start: np.ndarray) -> Calibration:
+    """Calibration of the assembled view starting from a camera found on one of its steady parts. The result is
+    judged by the same hold-out check as a blind fit. Raises CalibrationError when the start does not fit at all."""
+    ev = _Evidence(bg)
+    lo, hi = BOUNDS_LO.copy(), BOUNDS_HI.copy()
+    lo[8:], hi[8:] = -AXIS_LIMIT_WIDE, AXIS_LIMIT_WIDE
+    scale = np.array([1, 1, 1, 0.1, 0.1, 0.03, 0.1, 0.1, 0.05, 0.05])
+
+    def obj(z, tau):
+        th = z * scale
+        if np.any(th < lo) or np.any(th > hi):
+            return 5.0
+        return _total(ev, th, tau)
+
+    z = np.asarray(start, float) / scale
+    if obj(z, 25.0) >= 1.0:
+        raise CalibrationError("the camera of the steady part does not match the assembled view")
+    for tau in (8.0, 6.0, 6.0):
+        z = minimize(obj, z, args=(tau,), method="Nelder-Mead", options={"maxiter": 3000, "xatol": 1e-4, "fatol": 1e-7}).x
+    return _assess(ev, bg, z * scale)
+
+
+def _assess(ev: _Evidence, bg: np.ndarray, theta: np.ndarray) -> Calibration:
     w, h = ev.size
     H = homography(theta, ev.size)
     sup, per = support(ev, theta)
@@ -357,7 +400,8 @@ def model_calibrate(bg: np.ndarray, seed: int = 0) -> Calibration:
     bad = [k for k, v in meas.items() if not v["ok"]]
     cal = Calibration((w, h), float(theta[7]), H.tolist(), "auto_model", 0.0, sup, (0.0, 0.0), False, notes)
     cal.check = {"n": len(meas), "maxHoldOutM": round(worst, 2) if worst is not None else None, "features": ho, "fit": per,
-                 "camera": {"x": round(float(theta[0]), 2), "y": round(float(theta[1]), 2), "height": round(float(theta[2]), 2)}}
+                 "camera": {"x": round(float(theta[0]), 2), "y": round(float(theta[1]), 2), "height": round(float(theta[2]), 2)},
+                 "theta": [round(float(v), 6) for v in theta]}
     px, ok = project(theta, ALL_PTS, ev.size)
     vis = ok & ev.inside(px, 5)
     cal.reproj_err_px = float(np.minimum(ev.dt_at(px[vis], ~IS_PAINTED[vis]), 20).mean()) if vis.any() else 99.0
@@ -372,11 +416,14 @@ def model_calibrate(bg: np.ndarray, seed: int = 0) -> Calibration:
         notes.append("the fitted camera lies on a search limit")
     if sup < MIN_SUPPORT:
         notes.append(f"only {sup:.0%} of the projected painted lines lie on line pixels")
-    if walls_ok < 2:
+    # Two edges of the surface pin the outline. One edge is enough when both independent landmarks, which the fit
+    # never saw, agree with it: a view along a glass wall shows that wall as a dark band, not as an edge.
+    outline_ok = walls_ok >= 2 or (walls_ok >= 1 and len(meas) >= 2 and not bad)
+    if not outline_ok:
         notes.append("fewer than two edges of the court surface match the projection")
     if len(meas) < MIN_HOLDOUT_FEATURES:
         notes.append("no independent landmark (far service line, top of the net) could be measured to check the projection")
     elif bad:
         notes.append(f"independent landmarks disagree with the projection: {', '.join(bad)} (up to {worst:.2f} m)")
-    cal.valid = bool(not at_limit and sup >= MIN_SUPPORT and walls_ok >= 2 and len(meas) >= MIN_HOLDOUT_FEATURES and not bad)
+    cal.valid = bool(not at_limit and sup >= MIN_SUPPORT and outline_ok and len(meas) >= MIN_HOLDOUT_FEATURES and not bad)
     return cal
