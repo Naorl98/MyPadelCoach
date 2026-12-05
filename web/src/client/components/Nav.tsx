@@ -31,7 +31,7 @@ const ICON: Record<Tab, ReactElement> = {
 
 /** The wordmark: both "ll" pairs carry the ball colour. Latin letters in both languages. */
 export function Wordmark() {
-  return <span className="wm" dir="ltr" translate="no">Ra<i>ll</i>yA<i>ll</i>ey</span>;
+  return <span className="wm" dir="ltr" translate="no">Vo<i>ll</i>eyA<i>ll</i>ey</span>;
 }
 
 /** The wordmark in the top bar: it leads to the feed. */

@@ -1,4 +1,4 @@
-// Top bar of the four tab roots: the Víbora mark on the left, the member's avatar always at the top right.
+// Top bar of the four tab roots: the VolleyAlley mark on the left, the member's avatar always at the top right.
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';

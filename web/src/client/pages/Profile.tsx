@@ -6,6 +6,7 @@ import { fill, useT } from '../i18n';
 import { errText, fmtLevel, levelBand, useMe } from '../me';
 import { useX } from '../strings';
 import { CodeForm } from './Auth';
+import { MyReelSection, ProfileReelCard } from './Reel';
 import { PostCard } from './Feed';
 
 /** Kept for pages written before a verified session became a precondition of every screen; never shown now. */
@@ -261,6 +262,7 @@ export function Profile({ edit }: { edit?: boolean }) {
         <button className="btn primary grow" onClick={() => setEditing(true)}>{x.profile.edit}</button>
         <a className="btn" href="#/settings">{x.social.settings}</a>
       </div>
+      <MyReelSection />
       <Details p={me} vis={me.visibility} />
       {!me.level && <a className="btn" href="#/level">{x.level.cta}</a>}
       <AccountSection me={me} />
@@ -384,6 +386,7 @@ export function UserPage({ username }: { username: string }) {
           </p>
         </div>
       </header>
+      {p.reel && !p.blockedByMe && <ProfileReelCard reel={p.reel} name={name} />}
       <Counts username={p.username} counts={p.counts} links={p.canSeePosts && !p.blockedByMe} />
       {p.isMe ? <p className="muted small">{x.profile.publicNote}</p> : (
         <>

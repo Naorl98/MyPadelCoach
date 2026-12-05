@@ -9,6 +9,7 @@ import { HttpError, json, logSafe, newId, now, readJson, signPath } from './lib'
 import { israelToUtc } from '../shared/time';
 import { canSeeSql, dropFollowsBetween } from './social';
 import { listingCards, listingVisible } from './market';
+import { venueOfConversation, venueView } from './venues';
 
 const PAGE = 30;
 const MAX_GROUP = 30;
@@ -21,7 +22,8 @@ interface U { id: string; username: string; name: string }
 const Body = z.string().trim().min(1).max(2000);
 const Usernames = z.array(z.string().min(3).max(24)).max(20);
 const GameIn = z.object({
-  courtId: z.string().max(40), startsAt: z.string().max(20), capacity: z.number().int().min(2).max(12).default(4), note: z.string().trim().max(200).default(''),
+  courtId: z.string().max(40).default(''), startsAt: z.string().max(20), capacity: z.number().int().min(2).max(12).default(4), note: z.string().trim().max(200).default(''),
+  courtNo: z.string().trim().max(12).nullable().default(null), level: z.string().trim().max(24).nullable().default(null),
 });
 
 const userByName = (env: Env, username: string) =>
@@ -78,6 +80,8 @@ async function gameViews(env: Env, uid: string, where: string, ...binds: unknown
     const ps = players.filter((p) => p.game_id === g.id);
     return {
       id: g.id, court: { id: g.court_id, name: g.court_name, city: g.court_city }, startsAt: g.starts_at, capacity: g.capacity, note: g.note, status: g.status as 'open' | 'cancelled',
+      // open | full | expired | cancelled: what the card shows; `status` keeps its two values for older clients
+      state: g.status === 'cancelled' ? 'cancelled' : g.starts_at < Date.now() ? 'expired' : ps.length >= g.capacity ? 'full' : 'open', courtNo: g.court_no ?? null, level: g.level ?? null,
       organizer: { username: g.org_username, name: g.org_name }, isOrganizer: g.organizer_id === uid,
       players: ps.map((p) => ({ username: p.username, name: p.name })), joined: ps.some((p) => p.user_id === uid), left: Math.max(0, g.capacity - ps.length), updatedAt: g.updated_at,
     };
@@ -132,7 +136,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
   if (p === '/api/chat/unread' && m === 'GET') {
     const r = await env.DB.prepare(`SELECT
         (SELECT COUNT(*) FROM messages x JOIN conversation_members mm ON mm.conversation_id = x.conversation_id
-           WHERE mm.user_id = ?1 AND mm.state = 'active' AND x.id > mm.last_read_id AND x.user_id != ?1 AND x.deleted_at IS NULL) AS unread,
+           WHERE mm.user_id = ?1 AND mm.state = 'active' AND mm.muted = 0 AND x.id > mm.last_read_id AND x.user_id != ?1 AND x.deleted_at IS NULL) AS unread,
         (SELECT COUNT(*) FROM conversation_members mm WHERE mm.user_id = ?1 AND mm.state IN ('requested', 'invited')) AS requests`).bind(uid).first<{ unread: number; requests: number }>();
     return json({ unread: r?.unread ?? 0, requests: r?.requests ?? 0 });
   }
@@ -143,7 +147,9 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
         (SELECT json_object('username', u.username, 'name', IFNULL(u.display_name, u.username), 'id', u.id) FROM conversation_members o JOIN users u ON u.id = o.user_id
            WHERE o.conversation_id = c.id AND o.user_id != ?1 AND c.kind = 'direct' LIMIT 1) AS peer,
         (SELECT IFNULL(u.display_name, u.username) FROM users u WHERE u.id = mm.invited_by) AS inviter,
-        (SELECT COUNT(*) FROM conversation_members o WHERE o.conversation_id = c.id AND o.state = 'active') AS members_n
+        (SELECT COUNT(*) FROM conversation_members o WHERE o.conversation_id = c.id AND o.state = 'active') AS members_n,
+        mm.muted,
+        (SELECT json_object('id', cc.id, 'name', cc.name, 'city', cc.city, 'closed', cc.closed_at IS NOT NULL) FROM venue_communities vc JOIN courts cc ON cc.id = vc.court_id WHERE vc.conversation_id = c.id) AS venue
         FROM conversation_members mm JOIN conversations c ON c.id = mm.conversation_id
         WHERE mm.user_id = ?1 AND mm.state IN ('active', 'requested', 'invited')
         ORDER BY c.last_message_at DESC LIMIT 100`).bind(uid).all<any>()).results ?? [];
@@ -156,6 +162,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
       return {
         id: r.id, kind: r.kind, title: r.kind === 'group' ? r.title : peer?.name, peer: peer ? { username: peer.username, name: peer.name } : null,
         state: r.state, role: r.role, unread: r.state === 'active' ? r.unread : 0, inviter: invited ? r.inviter : null, members: r.kind === 'group' ? r.members_n : null,
+        venue: r.venue ? JSON.parse(r.venue) : null, muted: !!r.muted,
         last: last ? { kind: last.kind, body: last.kind === 'text' ? String(last.body).slice(0, 80) : '', mine: !!last.mine } : null, at: r.last_message_at,
       };
     }).filter(Boolean);
@@ -288,12 +295,15 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
           ON CONFLICT (game_id, user_id) DO NOTHING`).bind(game.id, uid, t).run();
       if (!r.meta.changes && !(await env.DB.prepare('SELECT 1 FROM game_players WHERE game_id = ? AND user_id = ?').bind(game.id, uid).first())) throw new HttpError(409, 'game_full');
       await env.DB.prepare('UPDATE games SET updated_at = ? WHERE id = ?').bind(t, game.id).run();
+      // said once, by the statement that flips the flag, however many people confirm at the same moment
+      const full = await env.DB.prepare(`UPDATE games SET full_announced = 1 WHERE id = ?1 AND full_announced = 0 AND (SELECT COUNT(*) FROM game_players WHERE game_id = ?1) >= capacity`).bind(game.id).run();
+      if (full.meta.changes) await insertMessage(env, game.conversation_id, uid, 'system', 'game_full', game.id);
       return view();
     }
     if (gm[2] === '/leave' && m === 'POST') {
       await env.DB.batch([
         env.DB.prepare('DELETE FROM game_players WHERE game_id = ? AND user_id = ?').bind(game.id, uid),
-        env.DB.prepare('UPDATE games SET updated_at = ? WHERE id = ?').bind(t, game.id),
+        env.DB.prepare('UPDATE games SET updated_at = ?, full_announced = 0 WHERE id = ?').bind(t, game.id),
       ]);
       return view();
     }
@@ -311,11 +321,13 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
       if (!b.success) throw new HttpError(400, 'invalid_game', b.error.issues[0].path.join('.'));
       const at = israelToUtc(b.data.startsAt);
       if (at === null || at < t - 5 * 60_000 || at > t + 366 * 24 * 3600_000) throw new HttpError(400, 'bad_time');
+      const home = await venueOfConversation(env, game.conversation_id);
+      if (home) b.data.courtId = home.id; // a proposal made in a venue's community stays at that venue
       if (!(await env.DB.prepare(`SELECT 1 FROM courts WHERE id = ? AND status = 'active'`).bind(b.data.courtId).first())) throw new HttpError(400, 'unknown_court');
       // capacity cannot drop below the people already in, checked in the same statement that changes it
-      const r = await env.DB.prepare(`UPDATE games SET court_id = ?, starts_at = ?, capacity = ?, note = ?, updated_at = ?
+      const r = await env.DB.prepare(`UPDATE games SET court_id = ?, starts_at = ?, capacity = ?, note = ?, court_no = ?, level = ?, updated_at = ?
           WHERE id = ? AND status = 'open' AND (SELECT COUNT(*) FROM game_players WHERE game_id = games.id) <= ?`)
-        .bind(b.data.courtId, at, b.data.capacity, b.data.note, t, game.id, b.data.capacity).run();
+        .bind(b.data.courtId, at, b.data.capacity, b.data.note, b.data.courtNo || null, b.data.level || null, t, game.id, b.data.capacity).run();
       if (!r.meta.changes) throw new HttpError(409, 'capacity_below_players');
       await insertMessage(env, game.conversation_id, uid, 'system', 'game_updated', game.id);
       return view();
@@ -335,12 +347,16 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     const rows = (await env.DB.prepare(`SELECT u.username, IFNULL(u.display_name, u.username) AS name, mm.role, mm.state, mm.user_id FROM conversation_members mm JOIN users u ON u.id = mm.user_id
         WHERE mm.conversation_id = ? AND mm.state IN ('active', 'invited', 'requested') ORDER BY mm.role DESC, name`).bind(convId).all<any>()).results ?? [];
     const peer = me.kind === 'direct' ? rows.find((r) => r.user_id !== uid) : null;
+    const venue = me.kind === 'group' ? await venueOfConversation(env, convId) : null;
+    const muted = venue ? !!(await env.DB.prepare('SELECT muted FROM conversation_members WHERE conversation_id = ? AND user_id = ?').bind(convId, uid).first<{ muted: number }>())?.muted : false;
     const inviter = me.state !== 'active' ? await env.DB.prepare(`SELECT IFNULL(u.display_name, u.username) AS name FROM conversation_members mm JOIN users u ON u.id = mm.invited_by WHERE mm.conversation_id = ? AND mm.user_id = ?`).bind(convId, uid).first<{ name: string }>() : null;
     return json({
       id: convId, kind: me.kind, title: me.kind === 'group' ? me.title : peer?.name ?? '', state: me.state, role: me.role, inviter: inviter?.name ?? null,
       peer: peer ? { username: peer.username, name: peer.name, state: peer.state, blocked: !!(await env.DB.prepare('SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?').bind(uid, peer.user_id).first()) } : null,
       // someone who has only been invited sees how many people are in the group, not who
-      members: me.state === 'invited' ? [] : rows.map((r) => ({ username: r.username, name: r.name, role: r.role, state: r.state, me: r.user_id === uid })),
+      // a venue community: the venue card and its quick actions come from the stored venue record
+      venue: venue ? venueView(venue) : null, muted,
+      members: me.state === 'invited' ? [] : rows.slice(0, venue ? 60 : rows.length).map((r) => ({ username: r.username, name: r.name, role: r.role, state: r.state, me: r.user_id === uid })),
       membersCount: rows.filter((r) => r.state === 'active').length,
     });
   }
@@ -398,6 +414,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     const b = z.object({ body: Body.optional(), postId: z.string().regex(/^p_[a-z0-9]+$/).optional(), listingId: z.string().regex(/^l_[a-z0-9]+$/).optional() }).safeParse(await readJson(req));
     if (!b.success || (!b.data.body && !b.data.postId && !b.data.listingId)) throw new HttpError(400, 'invalid_message');
     if (me.kind === 'direct') await assertCanSendDirect(env, convId, uid);
+    else if ((await venueOfConversation(env, convId))?.closed_at) throw new HttpError(403, 'venue_closed'); // the history stays readable
     await throttleMessages(env, uid);
     let id: number;
     if (b.data.listingId) {
@@ -424,10 +441,13 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
     if (!b.success) throw new HttpError(400, 'invalid_game', b.error.issues[0].path.join('.'));
     const at = israelToUtc(b.data.startsAt);
     if (at === null || at < t - 5 * 60_000 || at > t + 366 * 24 * 3600_000) throw new HttpError(400, 'bad_time');
+    const home = await venueOfConversation(env, convId);
+    if (home?.closed_at) throw new HttpError(403, 'venue_closed');
+    if (home) b.data.courtId = home.id; // proposed in a venue's community: that venue
     if (!(await env.DB.prepare(`SELECT 1 FROM courts WHERE id = ? AND status = 'active'`).bind(b.data.courtId).first())) throw new HttpError(400, 'unknown_court');
     const id = newId('g_');
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO games (id, conversation_id, organizer_id, court_id, starts_at, capacity, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, convId, uid, b.data.courtId, at, b.data.capacity, b.data.note, t, t),
+      env.DB.prepare(`INSERT INTO games (id, conversation_id, organizer_id, court_id, starts_at, capacity, note, court_no, level, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(id, convId, uid, b.data.courtId, at, b.data.capacity, b.data.note, b.data.courtNo || null, b.data.level || null, t, t),
       env.DB.prepare('INSERT INTO game_players (game_id, user_id, joined_at) VALUES (?, ?, ?)').bind(id, uid, t), // the organizer is the first player
     ]);
     await insertMessage(env, convId, uid, 'game', '', id);

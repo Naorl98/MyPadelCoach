@@ -130,3 +130,24 @@ export async function uploadPostFile(file: File, postId: string, partSize: numbe
     onSent(base);
   }
 }
+
+/** A source video for the highlight reel: the same part protocol, into the owner's draft. */
+export async function uploadReelFile(file: File, sourceId: string, partSize: number, onSent: (bytes: number) => void, signal?: AbortSignal): Promise<void> {
+  const total = Math.ceil(file.size / partSize);
+  let base = 0;
+  for (let n = 1; n <= total; n++) {
+    const blob = file.slice((n - 1) * partSize, Math.min(file.size, n * partSize));
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await putPart(`/api/reel/sources/${sourceId}/parts/${n}`, blob, (b) => onSent(base + b), signal);
+        break;
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0;
+        if (signal?.aborted || !(status === 0 || status >= 500 || status === 429) || attempt >= 5) throw e;
+        await sleep(1000 * 2 ** (attempt - 1));
+      }
+    }
+    base += blob.size;
+    onSent(base);
+  }
+}

@@ -87,6 +87,8 @@ export interface Me {
   city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null; visibility: Record<string, boolean>;
   level: Level | null; courts: Court[]; videoCount: number;
   isPrivate: boolean; avatarUrl: string | null; social: { followers: number; following: number; requests: number; posts: number }; deletionEnabled: boolean;
+  /** May review venues and moderate venue communities. Absent on older servers. */
+  isAdmin?: boolean;
 }
 /** Who is looking at the app: nobody signed in, an account that still has to verify its address, or a member. */
 export type Who =
@@ -102,7 +104,64 @@ export interface PublicProfile {
   restricted: boolean;
   city: string | null; age: number | null; gender: string | null; hand: string | null; style: string | null;
   level: { level: number; source: string } | null; courts: Court[] | null; videoCount: number | null;
+  /** The member's published highlight reel, as links issued to this viewer; null when there is none for them. */
+  reel?: ProfileReel | null;
 }
+// ---- highlight reel ("סרטון התדמית שלי") ----
+export interface ProfileReel { videoUrl: string; posterUrl: string; duration: number | null; width: number | null; height: number | null; publishedAt: number | null }
+/** One excerpt of a source video, in seconds of that source. `uncertain`: chosen from sound or movement only, nobody confirmed it is play. */
+export interface ReelSeg { sourceId: string; start: number; end: number; uncertain?: boolean; why?: string }
+export interface ReelCand { start: number; end: number; score: number; uncertain: boolean; why: string; visible?: number | null }
+export interface ReelSource {
+  id: string; kind: 'video' | 'upload'; videoId: string | null; title: string; status: 'uploading' | 'ready'; duration: number | null; hasAudio: boolean | null;
+  /** an analysed video: whether the owner marked themselves in it (excerpts then prefer moments they are in view) */
+  identified: boolean | null; candidates: ReelCand[];
+}
+export interface ReelLimits { before: number; after: number; minSeg: number; maxSeg: number; maxSegments: number; maxSeconds: number; target: [number, number]; maxSources: number }
+export interface MyReel {
+  status: 'empty' | 'queued' | 'rendering' | 'ready' | 'failed'; statusDetail: string | null; mute: boolean;
+  /** the edit as saved: null until the first automatic creation finished */
+  segments: ReelSeg[] | null; limits: ReelLimits; sources: ReelSource[];
+  /** the last finished render. `stale`: older than the saved edit. `published`: this exact render is on the profile. */
+  draft: { token: string; videoUrl: string; posterUrl: string; duration: number | null; width: number | null; height: number | null; segments: ReelSeg[]; stale: boolean; published: boolean } | null;
+  published: { token: string; videoUrl: string; posterUrl: string; duration: number | null; publishedAt: number | null } | null;
+}
+export interface ReelVideo { id: string; title: string; duration: number | null; createdAt: number; identified: boolean; points: number }
+
+// ---- venues and their communities ("קהילות מגרשים") ----
+export interface VenueCommunity { id: string | null; members: number; joined: boolean; banned: boolean; muted: boolean; unread: number; openGames: number }
+export type VenueDetailKey = 'address' | 'phone' | 'website' | 'booking_url' | 'booking_app_url' | 'location';
+/** A venue as members see it: a field nobody verified is null, so every action shown has a checked destination. */
+export interface Venue {
+  id: string; name: string; nameHe: string | null; nameEn: string | null; city: string | null; description: string | null; closed: boolean; courtsN: number | null;
+  address: string | null; location: { lat: number; lng: number } | null; phone: string | null; phoneHref: string | null;
+  website: string | null; bookingUrl: string | null; bookingAppUrl: string | null;
+  /** 'book': a link that books a court here ("הזמנת מגרש"). 'site': only the venue's website is known ("לאתר המתחם"). */
+  booking: 'book' | 'site' | null;
+  details: Partial<Record<VenueDetailKey, { source: string; verifiedAt: number | null }>>;
+  attribution: 'osm' | null;
+}
+export interface VenueListItem { id: string; name: string; nameHe: string | null; nameEn: string | null; city: string | null; address: string | null; closed: boolean; community: VenueCommunity }
+export type VenueReportField = 'phone' | 'address' | 'booking' | 'website' | 'closed' | 'other';
+export interface VenueCandidate {
+  id: string; name: string; city: string | null; source: string; suggestedBy: string | null; createdAt: number; address: string | null; phone: string | null; website: string | null; bookingUrl: string | null;
+  lat: number | null; lng: number | null; evidence: { note?: string | null; provider?: string; area?: string; query?: string; possibleDuplicateOf?: string | null } | null; external: { provider: string; id: string }[];
+}
+export interface VenueSync {
+  intervalDays: 7 | 14 | 30; requestCap: number; osm: boolean; google: boolean; googleKey: boolean; googleSwitch: boolean;
+  runs: { id: string; provider: string; trigger: string; status: string; step: number; requests: number; request_cap: number; results: number; matched: number; candidates: number; failures: number; error: string | null; started_at: number; finished_at: number | null }[];
+  areas: { provider: string; area: string; query: string; results: number; capped: number; searched_at: number }[];
+  gaps: { osm: string[]; google: string[]; capped: string[] };
+}
+export interface VenueAdmin {
+  counts: { verified: number; closed: number; waiting: number; communities: number }; queue: VenueCandidate[]; sync: VenueSync;
+  reports: { id: string; court_id: string; field: VenueReportField; note: string | null; created_at: number; name: string; city: string | null }[];
+}
+export interface VenueIn {
+  name?: string; nameHe?: string | null; nameEn?: string | null; aliases?: string[]; city?: string | null; description?: string | null; address?: string | null; lat?: number | null; lng?: number | null;
+  phone?: string | null; website?: string | null; bookingUrl?: string | null; bookingAppUrl?: string | null; courtsN?: number | null; source?: 'venue' | 'admin' | 'osm' | 'member';
+}
+
 export interface PostFinding { type: string; title: string; interpretation: string; action: string; confidence: string; start: number; end: number }
 export interface Post {
   id: string; mine: boolean; status: 'uploading' | 'processing' | 'draft' | 'published' | 'unpublished' | 'failed'; statusDetail: string | null;
@@ -120,8 +179,8 @@ export interface FollowRequest extends Person { at: number }
 export interface SessionItem { id: number; current: boolean; label: string | null; createdAt: number; lastSeenAt: number }
 export type ReportReason = 'privacy' | 'abuse' | 'spam' | 'other';
 export type LegalDoc = 'terms' | 'privacy' | 'community' | 'accessibility';
-export interface ConvItem { id: string; kind: 'direct' | 'group'; title: string; peer: ChatUser | null; state: 'active' | 'requested' | 'invited'; role: string; unread: number; inviter: string | null; members: number | null; last: { kind: string; body: string; mine: boolean } | null; at: number }
-export interface ConvInfo { id: string; kind: 'direct' | 'group'; title: string; state: 'active' | 'requested' | 'invited'; role: 'owner' | 'member'; inviter: string | null; peer: (ChatUser & { state: string; blocked: boolean }) | null; members: (ChatUser & { role: string; state: string; me: boolean })[]; membersCount: number }
+export interface ConvItem { id: string; kind: 'direct' | 'group'; title: string; peer: ChatUser | null; state: 'active' | 'requested' | 'invited'; role: string; unread: number; inviter: string | null; members: number | null; last: { kind: string; body: string; mine: boolean } | null; at: number; /** set when this group is a venue's community */ venue?: { id: string; name: string; city: string | null; closed: boolean } | null; muted?: boolean }
+export interface ConvInfo { id: string; kind: 'direct' | 'group'; title: string; state: 'active' | 'requested' | 'invited'; role: 'owner' | 'member'; inviter: string | null; peer: (ChatUser & { state: string; blocked: boolean }) | null; members: (ChatUser & { role: string; state: string; me: boolean })[]; membersCount: number; /** a venue community: the venue card and its quick actions */ venue?: Venue | null; muted?: boolean }
 export interface SharedPost { id?: string; caption?: string; duration?: number | null; author?: string | null; posterUrl?: string; unavailable?: boolean }
 /** A racket listing linked from a chat message, as this reader may see it now. */
 export type ListingCard = { id: string; brand: string; model: string; priceIls: number | null; status: 'draft' | 'published' | 'sold'; photoUrl: string | null; unavailable?: undefined } | { unavailable: true };
@@ -141,9 +200,10 @@ export interface Listing {
   createdAt: number; publishedAt: number | null; soldAt: number | null;
 }
 export type ListingIn = Partial<Pick<Listing, 'brand' | 'model' | 'shape' | 'priceIls' | 'description' | 'condition' | 'damage' | 'damageNote' | 'matchesKind' | 'matchesN'>>;
-export interface Game { id: string; court: { id: string; name: string; city: string | null }; startsAt: number; capacity: number; note: string; status: 'open' | 'cancelled'; organizer: ChatUser; isOrganizer: boolean; players: ChatUser[]; joined: boolean; left: number; updatedAt: number }
+export interface Game { id: string; court: { id: string; name: string; city: string | null }; startsAt: number; capacity: number; note: string; status: 'open' | 'cancelled'; /** what the card shows; absent on older servers */ state?: 'open' | 'full' | 'expired' | 'cancelled'; courtNo?: string | null; level?: string | null; organizer: ChatUser; isOrganizer: boolean; players: ChatUser[]; joined: boolean; left: number; updatedAt: number }
 export interface MsgPage { messages: Msg[]; games: Game[]; more: boolean; state: string; peerState: string | null; now: number }
-export interface GameIn { courtId: string; startsAt: string; capacity: number; note: string }
+/** `courtId` is ignored inside a venue community: a proposal made there is at that venue. */
+export interface GameIn { courtId?: string; startsAt: string; capacity: number; note: string; courtNo?: string | null; level?: string | null }
 
 /** A listing was changed on the server. Announced from here, not from the screen that asked: a save that lands
  *  after the member has already moved on (to the listing page, the marketplace, "my listings") still refreshes
@@ -211,6 +271,36 @@ export const makeApi = (request: Requester) => ({
     const text = await res.text();
     return /^\s*<(!doctype|html)/i.test(text) || !text.trim() ? null : text;
   },
+  reel: () => request<{ reel: MyReel | null }>('GET', '/api/reel'),
+  reelVideos: () => request<{ videos: ReelVideo[] }>('GET', '/api/reel/videos'),
+  reelAddVideos: (videoIds: string[]) => request<{ reel: MyReel }>('POST', '/api/reel/sources', { videoIds }),
+  reelUploadStart: (filename: string, size: number, contentType: string) => request<{ id: string; partSize: number; parts: number }>('POST', '/api/reel/sources/upload', { filename, size, contentType }),
+  reelUploadState: (id: string) => request<{ status: string; uploadedParts: number[] }>('GET', `/api/reel/sources/${id}/upload`),
+  reelUploadComplete: (id: string) => request<{ status: string }>('POST', `/api/reel/sources/${id}/complete`),
+  reelRemoveSource: (id: string) => request<{ reel: MyReel }>('DELETE', `/api/reel/sources/${id}`),
+  /** Saves the edit and starts a render. `auto`: let the app choose the excerpts again. */
+  reelRender: (b: { auto?: boolean; segments?: { sourceId: string; start: number; end: number }[]; mute?: boolean }) => request<{ reel: MyReel }>('POST', '/api/reel/render', b),
+  reelRetry: () => request<{ reel: MyReel }>('POST', '/api/reel/retry'),
+  /** Publishes the render the owner has just watched (its token), with their confirmation that they may share the footage. */
+  reelPublish: (token: string) => request<{ reel: MyReel }>('POST', '/api/reel/publish', { confirmRights: true, token }),
+  reelUnpublish: () => request<{ reel: MyReel }>('POST', '/api/reel/unpublish'),
+  reelDiscardDraft: () => request<{ reel: MyReel }>('DELETE', '/api/reel/draft'),
+  venues: (q = '', city = '', joined = false) => request<{ venues: VenueListItem[]; cities: { city: string; n: number }[]; suggested: Court[]; isAdmin: boolean }>('GET', `/api/venues?${new URLSearchParams({ q, city, ...(joined ? { joined: '1' } : {}) })}`),
+  venue: (id: string) => request<{ venue: Venue & { community: VenueCommunity } }>('GET', `/api/venues/${id}`),
+  venueJoin: (id: string) => request<{ conversationId: string; joined: true }>('POST', `/api/venues/${id}/join`),
+  venueLeave: (id: string) => request<{ joined: false }>('POST', `/api/venues/${id}/leave`),
+  venueMute: (id: string, muted: boolean) => request<{ muted: boolean }>('POST', `/api/venues/${id}/mute`, { muted }),
+  venueReport: (id: string, field: VenueReportField, note?: string) => request<{ ok: true }>('POST', `/api/venues/${id}/report`, { field, note }),
+  venueSuggest: (name: string, city?: string, note?: string) => request<{ venue: Court & { status: string }; existing?: boolean }>('POST', '/api/venues/suggest', { name, city, note }),
+  adminVenues: () => request<VenueAdmin>('GET', '/api/admin/venues'),
+  adminVenue: (id: string) => request<{ venue: Venue & { status: string; source: string; raw: { address: string | null; phone: string | null; website: string | null; bookingUrl: string | null; bookingAppUrl: string | null; lat: number | null; lng: number | null; aliases: string[] } } }>('GET', `/api/admin/venues/${id}`),
+  adminVenueCreate: (b: VenueIn & { name: string }) => request<{ id: string }>('POST', '/api/admin/venues', b),
+  adminVenuePatch: (id: string, b: VenueIn) => request<{ ok: true }>('PATCH', `/api/admin/venues/${id}`, b),
+  adminVenueAct: (id: string, act: 'verify' | 'reject' | 'close' | 'reopen' | 'merge' | 'remove-member', body?: { into?: string; username?: string }) => request<{ ok: true; conversationId?: string }>('POST', `/api/admin/venues/${id}/${act}`, body ?? {}),
+  adminVenueReport: (id: string, act: 'resolve' | 'dismiss') => request<{ ok: true }>('POST', `/api/admin/venue-reports/${id}/${act}`),
+  adminSyncSet: (b: { intervalDays?: 7 | 14 | 30; osm?: boolean; google?: boolean }) => request<{ sync: VenueSync }>('PUT', '/api/admin/venues/sync', b),
+  adminSyncRun: (provider: 'osm' | 'google') => request<{ started: Record<string, string>; sync: VenueSync }>('POST', '/api/admin/venues/sync/run', { provider }),
+  adminDeleteMessage: (id: number) => request<{ ok: true }>('DELETE', `/api/admin/messages/${id}`),
   gameCreate: (conv: string, g: GameIn) => request<{ game: Game }>('POST', `/api/chat/${conv}/games`, g),
   gameEdit: (id: string, g: GameIn) => request<{ game: Game }>('PATCH', `/api/games/${id}`, g),
   gameAct: (id: string, act: 'join' | 'leave' | 'cancel') => request<{ game: Game }>('POST', `/api/games/${id}/${act}`),

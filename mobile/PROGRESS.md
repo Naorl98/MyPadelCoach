@@ -1,4 +1,4 @@
-# Víbora native app: progress log
+# VolleyAlley native app: progress log
 
 Branch `feat/vibora-mobile`, started from `feat/rallyalley-market` at 35c7f34. Newest entry last.
 
@@ -60,3 +60,15 @@ this machine. See README, section "iOS build", for the three steps that need the
 
 Website only for now: court marking, proposal boundaries and the points editor in a report, posting a clip from an
 analysis, the level questionnaire, changing the sign-in e-mail, account deletion. In-app recording for a feed clip is switched off (`CAN_RECORD` in `feed/compose.tsx`).
+
+## Highlight reel, venue communities, the name VolleyAlley, 5 Dec 2026
+
+- Name: the app shows "VolleyAlley" (`app.json` name, display name and permission texts, `BRAND`, the wordmark in two
+  tones). Slug, scheme, bundle identifier, package, storage keys and addresses keep their old values.
+- Highlight reel: a section on my profile, the editor at `me/reel.tsx` (sources, automatic creation, the exact draft,
+  excerpts, publishing after the rights confirmation), and the published reel on another member's profile.
+  `lib/reelEdit.ts` holds the editing rules, `lib/videoUpload.ts` sends a new source with the parts code of an analysis upload.
+- Venue communities: a section in the chat list, the directory (`chat/venues.tsx`), the venue page (`chat/venue.tsx`),
+  and in a community's conversation the venue card with its quick actions (`ui/venue.tsx`, `lib/venueLinks.ts`: links only).
+  The match proposal form fixes the place inside a community and adds a court number and a level.
+- Checked with `npx tsc --noEmit` and `npm test` only. Not run on a phone or a simulator.

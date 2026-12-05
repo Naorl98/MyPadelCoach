@@ -25,7 +25,8 @@ let worker: Unstable_DevWorker;
 let service: Server;
 let persist: string;
 interface ClipSpec { clip_id: string; token: string; source_url: string; upload_url: string; callback_url: string; start: number; end: number }
-const svc = { clipMode: 'auto' as 'auto' | 'hold' | 'fail', clips: [] as ClipSpec[], mode: 'auto' as 'auto' | 'hold', jobs: [] as JobSpec[], badSignatures: 0, sourceHashes: new Map<string, string>(), scenarios: ['staggered', 'together', 'staggered'] as const, input: null as (() => AnalysisInput) | null };
+interface ReelSpec { reel_id: string; token: string; title: string; brand: string; mute: boolean; sources: { id: string; url: string; analysed: boolean; candidates: unknown[] }[]; segments: { source: string; start: number; end: number }[] | null; upload_url: string; callback_url: string }
+const svc = { reelMode: 'auto' as 'auto' | 'hold', reels: [] as ReelSpec[], osm: {} as Record<string, unknown[]>, provider: { osm: 0, google: 0, failOsmAt: 0, googleCalls: [] as { mask: unknown; key: unknown; region: unknown }[] }, clipMode: 'auto' as 'auto' | 'hold' | 'fail', clips: [] as ClipSpec[], mode: 'auto' as 'auto' | 'hold', jobs: [] as JobSpec[], badSignatures: 0, sourceHashes: new Map<string, string>(), scenarios: ['staggered', 'together', 'staggered'] as const, input: null as (() => AnalysisInput) | null };
 
 const sign = (body: string, ts = Math.floor(Date.now() / 1000)) => `t=${ts},v1=${createHmac('sha256', SERVICE_SECRET).update(`${ts}.${body}`).digest('hex')}`;
 const readBody = (req: IncomingMessage) => new Promise<string>((res) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => res(b)); });
@@ -41,6 +42,17 @@ async function putArtifact(spec: JobSpec, rel: string, content: string) {
 }
 const putClip = (spec: ClipSpec, rel: string, content: string) => { const [base, query] = spec.upload_url.split('?'); return fetch(`${base}${rel}?${query}`, { method: 'PUT', body: content }); };
 const clipDone = (spec: ClipSpec, payload: object) => { const body = JSON.stringify({ token: spec.token, ...payload }); return fetch(spec.callback_url, { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-mpc-signature': sign(body) } }); };
+const putReel = (spec: ReelSpec, rel: string, content: string) => { const [base, query] = spec.upload_url.split('?'); return fetch(`${base}${rel}?${query}`, { method: 'PUT', body: content }); };
+const reelDone = (spec: ReelSpec, payload: object) => { const body = JSON.stringify({ token: spec.token, ...payload }); return fetch(spec.callback_url, { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-mpc-signature': sign(body) } }); };
+/** Stand-in for the reel renderer: reads every source with its signed link, uploads a marker as the render, reports the excerpts it "chose". */
+async function deliverReel(spec: ReelSpec) {
+  for (const s of spec.sources) { const r = await fetch(s.url, { headers: { range: 'bytes=0-9' } }); assert.ok(r.status === 206 || r.status === 200, `the service can read source ${s.id}: ${r.status}`); await r.arrayBuffer(); }
+  const segs = spec.segments ?? spec.sources.map((s) => ({ source: s.id, start: 1, end: 6, uncertain: !s.analysed, why: s.analysed ? 'exchange' : 'sound' }));
+  assert.equal((await putReel(spec, 'reel.mp4', `REEL[${spec.token}]${'.'.repeat(64)}`)).status, 200);
+  assert.equal((await putReel(spec, 'poster.jpg', 'POSTER')).status, 200);
+  return reelDone(spec, { ok: true, duration: 1.6 + segs.reduce((n, g) => n + g.end - g.start, 0), width: 720, height: 1280, segments: segs,
+    sources: spec.sources.map((s) => ({ id: s.id, duration: 30, has_audio: true, candidates: s.analysed ? s.candidates : [{ start: 1, end: 6, score: 0.7, uncertain: true, why: 'sound' }] })) });
+}
 /** Stand-in for ffmpeg: the "clip" is a short marker plus a few source bytes, so tests can tell it from the full source. */
 async function deliverClip(spec: ClipSpec) {
   const src = await fetch(spec.source_url, { headers: { range: 'bytes=0-39' } });
@@ -129,6 +141,27 @@ before(async () => {
   execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'my-padel-coach', '--local', '--persist-to', persist], { stdio: 'pipe' });
   service = createServer(async (req, res) => {
     const body = await readBody(req);
+    // discovery providers (Overpass, Places): counted, so a test can prove which code paths call them
+    if (req.url === '/overpass') {
+      svc.provider.osm++;
+      if (svc.provider.osm === svc.provider.failOsmAt) { res.writeHead(500).end('busy'); return; }
+      const south = /\(([\d.]+),/.exec(decodeURIComponent(body.slice(5)))?.[1] ?? '';
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ elements: svc.osm[south] ?? [] }));
+      return;
+    }
+    if (req.url === '/places') {
+      svc.provider.google++;
+      const b = JSON.parse(body);
+      svc.provider.googleCalls.push({ mask: req.headers['x-goog-fieldmask'], key: req.headers['x-goog-api-key'], region: b.regionCode });
+      const low = b.locationRestriction.rectangle.low;
+      const telAviv = low.latitude === 32.03 && low.longitude === 34.74;
+      const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: `ChIJ_test_tlv_${String(from + i).padStart(3, '0')}` }));
+      let out: object = { places: [] };
+      if (telAviv && b.textQuery === 'פאדל') { const page = b.pageToken ? Number(String(b.pageToken).slice(1)) : 0; out = { places: ids(page * 20, 20), nextPageToken: `p${page + 1}` }; }
+      else if (telAviv) out = { places: ids(0, 5) };
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(out));
+      return;
+    }
     const m = /^t=(\d+),v1=([0-9a-f]+)$/.exec(String(req.headers['x-mpc-signature'] ?? ''));
     if (!m || sign(body, Number(m[1])) !== req.headers['x-mpc-signature']) { svc.badSignatures++; res.writeHead(401).end(); return; }
     if (req.method === 'POST' && req.url === '/v1/jobs') {
@@ -136,6 +169,13 @@ before(async () => {
       svc.jobs.push(spec);
       res.writeHead(202, { 'content-type': 'application/json' }).end('{"accepted":true}');
       if (svc.mode === 'auto') deliver(spec).catch((e) => console.error('fake service', e));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/v1/reels') {
+      const spec = JSON.parse(body) as ReelSpec;
+      svc.reels.push(spec);
+      res.writeHead(202, { 'content-type': 'application/json' }).end('{"accepted":true}');
+      if (svc.reelMode === 'auto') deliverReel(spec).catch((e) => console.error('fake reel service', e));
       return;
     }
     if (req.method === 'POST' && req.url === '/v1/clips') {
@@ -150,7 +190,8 @@ before(async () => {
   }).listen(SERVICE_PORT, '127.0.0.1');
   worker = await unstable_dev('src/worker/index.ts', {
     config: 'wrangler.jsonc', ip: '127.0.0.1', port: WORKER_PORT, persistTo: persist, envFiles: ['test/test.vars'], logLevel: 'error',
-    vars: { PUBLIC_BASE_URL: BASE, MEDIA_SERVICE_URL: `http://127.0.0.1:${SERVICE_PORT}`, ENVIRONMENT: 'local' },
+    vars: { PUBLIC_BASE_URL: BASE, MEDIA_SERVICE_URL: `http://127.0.0.1:${SERVICE_PORT}`, ENVIRONMENT: 'local', ADMIN_USERNAMES: 'someone_else, VenueAdmin',
+      OVERPASS_URL: `http://127.0.0.1:${SERVICE_PORT}/overpass`, PLACES_URL: `http://127.0.0.1:${SERVICE_PORT}/places`, GOOGLE_PLACES_API_KEY: 'test-places-key', VENUE_SYNC_GOOGLE: 'on', VENUE_SYNC_REQUEST_CAP: '10' },
     experimental: { disableExperimentalWarning: true },
   });
 });
@@ -544,7 +585,7 @@ test('registration: required details, a mailed code, wrong, expired and replaced
   assert.ok(!('id' in reg.data) && !JSON.stringify(reg.data).includes(PW));
   const [mail] = await mailsTo(email);
   const code1 = (await lastCode(email))!;
-  assert.match(mail.subject, /RallyAlley/);
+  assert.match(mail.subject, /VolleyAlley/);
   assert.ok(mail.subject.includes(code1) && /[֐-׿]/.test(mail.subject), 'a Hebrew, branded mail carrying the code');
   assert.equal((await c.ok('GET', '/api/me')).state, 'unverified', 'registering alone grants nothing');
 
@@ -1498,7 +1539,7 @@ test('social: avatars, connected devices, and link previews that never carry pri
   const page = async (path: string) => { const r = await fetch(BASE + path, { redirect: 'manual' }); return { status: r.status, html: await r.text() }; };
   const priv = await page(`/p/${post}`), none = await page('/p/p_doesnotexist1'), prof = await page(`/u/${aName}`);
   assert.equal(priv.status, 200);
-  assert.match(priv.html, /og:title" content="RallyAlley"/);
+  assert.match(priv.html, /og:title" content="VolleyAlley"/);
   assert.equal(priv.html.replaceAll(post, 'X'), none.html.replaceAll('p_doesnotexist1', 'X'), 'the page does not even tell whether the post exists');
   for (const h of [priv.html, prof.html]) {
     assert.ok(!h.includes('כיתוב') && !h.includes('שירה') && !h.includes('/pm/') && !h.includes('/api/avatars') && !h.includes('clip.mp4') && !h.includes('poster'), 'no caption, name, picture or media address');
@@ -1727,4 +1768,410 @@ test('market: deleting an account removes its listings and photos', async () => 
   assert.equal((await buyer.req('GET', `/api/market/${id}`)).status, 404);
   assert.equal((await fetch(BASE + photo, { headers: { cookie: buyer.cookie } })).status, 404);
   assert.ok(!(await buyer.ok('GET', '/api/market')).listings.some((l: any) => l.id === id));
+});
+
+// ---- highlight reels ----------------------------------------------------------------------------------------
+const waitReel = async (c: Client, pred: (r: any) => boolean, what: string) => {
+  let r: any;
+  for (let i = 0; i < 130; i++) { r = (await c.ok('GET', '/api/reel')).reel; if (r && pred(r)) return r; await sleep(300); }
+  throw new Error(`timeout waiting for reel ${what}; last: ${JSON.stringify({ status: r?.status, detail: r?.statusDetail, draft: r?.draft?.token })}`);
+};
+const waitReelSpec = async (pred: (s: ReelSpec) => boolean) => {
+  for (let i = 0; i < 130; i++) { const c = [...svc.reels].reverse().find(pred); if (c) return c; await sleep(300); }
+  throw new Error('reel was never dispatched to the media service');
+};
+const reelLinks = async (viewer: Client, owner: string) => { const r = (await viewer.ok('GET', `/api/users/${owner}`)).reel; return r ? { clip: r.videoUrl as string, poster: r.posterUrl as string } : null; };
+
+test('reel: draft, render, edit, publish; a failed or newer render never replaces what is published', async () => {
+  svc.mode = 'auto'; svc.reelMode = 'hold';
+  const { c: owner, username: ownerName } = await account('Reel', 'נועה לוי');
+  const { c: viewer } = await account('Reelv', 'דנה');
+  const { c: thief } = await account('Reelt', 'אורח');
+  const theirs = await thief.upload();
+  const mine = await owner.upload();
+  await owner.waitFor(mine.id, (d) => d.video.status === 'ready', 'analysis');
+
+  assert.equal((await owner.ok('GET', '/api/reel')).reel, null);
+  assert.deepEqual((await owner.ok('GET', '/api/reel/videos')).videos.map((v: any) => v.id), [mine.id], 'only the owner\'s own analysed uploads are offered');
+  assert.equal((await owner.req('POST', '/api/reel/sources', { videoIds: [theirs.id] })).data.error, 'video_not_found', 'somebody else\'s video is not a source');
+  assert.equal((await owner.req('POST', '/api/reel/render', { auto: true })).data.error, 'no_sources', 'nothing to render yet');
+  let reel = (await owner.ok('POST', '/api/reel/sources', { videoIds: [mine.id] })).reel;
+  assert.deepEqual([reel.status, reel.sources.length, reel.sources[0].kind, reel.draft, reel.published], ['empty', 1, 'video', null, null]);
+  assert.equal((await owner.ok('POST', '/api/reel/sources', { videoIds: [mine.id] })).reel.sources.length, 1, 'the same video is one source');
+
+  // a new upload just for the reel
+  const file = randomBytes(5000);
+  assert.equal((await owner.req('POST', '/api/reel/sources/upload', { filename: 'x.exe', size: 10, contentType: 'application/octet-stream' })).data.error, 'unsupported_type');
+  const up = await owner.ok('POST', '/api/reel/sources/upload', { filename: 'ערב חמישי.mov', size: file.length, contentType: 'video/quicktime' });
+  assert.equal((await owner.req('POST', '/api/reel/render', { auto: true })).data.error, 'upload_in_progress');
+  assert.equal((await thief.req('PUT', `/api/reel/sources/${up.id}/parts/1`, undefined, file)).status, 404, 'only the owner uploads into their draft');
+  await owner.ok('PUT', `/api/reel/sources/${up.id}/parts/1`, undefined, file);
+  assert.deepEqual((await owner.ok('GET', `/api/reel/sources/${up.id}/upload`)).uploadedParts, [1]);
+  assert.equal((await owner.ok('POST', `/api/reel/sources/${up.id}/complete`)).status, 'ready');
+  assert.equal((await owner.ok('POST', `/api/reel/sources/${up.id}/complete`)).status, 'ready', 'completing twice changes nothing');
+
+  // automatic creation: the draft is saved, then rendered; the page can be closed meanwhile
+  reel = (await owner.ok('POST', '/api/reel/render', { auto: true })).reel;
+  assert.equal(reel.status, 'queued');
+  const s1 = await waitReelSpec((s) => s.title === 'נועה לוי');
+  assert.deepEqual([s1.brand, s1.segments, s1.sources.length, s1.sources.map((s) => s.analysed).sort().join()], ['VolleyAlley', null, 2, 'false,true']);
+  assert.ok(Array.isArray(s1.sources.find((s) => s.analysed)!.candidates), 'the analysis offers its exchanges');
+  assert.equal((await waitReel(owner, (r) => r.status === 'rendering', 'rendering')).draft, null);
+  // the owner asks again before the first run finished: the first run can no longer write or report anything
+  await owner.ok('POST', '/api/reel/render', { auto: true });
+  const s2 = await waitReelSpec((s) => s.reel_id === s1.reel_id && s.token !== s1.token);
+  assert.equal((await putReel(s1, 'reel.mp4', 'OLD')).status, 409, 'an upload of the older run is refused');
+  assert.equal((await (await reelDone(s1, { ok: true, duration: 12, width: 720, height: 1280, segments: [] })).json() as any).ignored, true);
+  assert.equal((await owner.ok('GET', '/api/reel')).reel.draft, null);
+  assert.equal((await (await deliverReel(s2)).json() as any).ok, true);
+  reel = await waitReel(owner, (r) => r.status === 'ready', 'ready');
+  assert.deepEqual([reel.draft.token, reel.draft.stale, reel.draft.published, reel.draft.segments.length, reel.segments.length, reel.published], [s2.token, false, false, 2, 2, null]);
+  assert.ok(reel.draft.segments.some((g: any) => g.uncertain) && reel.draft.segments.every((g: any) => reel.sources.some((s: any) => s.id === g.sourceId)), 'each excerpt names its source; a guess is marked');
+  assert.equal((await (await reelDone(s2, { ok: false, error: 'late', retryable: false })).json() as any).ignored, true, 'a repeated callback changes nothing');
+  assert.equal((await owner.ok('GET', '/api/reel')).reel.status, 'ready');
+  const draft1 = { clip: reel.draft.videoUrl as string, poster: reel.draft.posterUrl as string };
+  await alive(draft1, 'the owner previews the exact render');
+  assert.match((await getBytes(draft1.clip)).text, new RegExp(`^REEL\\[${s2.token}\\]`));
+
+  // nobody else: not on the profile, not with the owner's link shape, not the sources
+  assert.equal(await reelLinks(viewer, ownerName), null, 'a draft is not on the profile');
+  assert.equal((await viewer.ok('GET', '/api/reel')).reel, null);
+  assert.equal((await getBytes(draft1.clip.split('?')[0])).status, 403, 'no signature, no draft');
+  assert.equal((await getBytes(`/internal/reels/${s2.reel_id}/src/${up.id}`)).status, 403, 'an uploaded source has no public address');
+  assert.equal((await viewer.req('DELETE', `/api/reel/sources/${up.id}`)).status, 404);
+
+  // publishing: an explicit confirmation, and the render the owner watched
+  assert.equal((await owner.req('POST', '/api/reel/publish', { token: s2.token })).data.error, 'rights_not_confirmed');
+  assert.equal((await owner.req('POST', '/api/reel/publish', { confirmRights: true, token: s1.token })).data.error, 'not_ready');
+  reel = (await owner.ok('POST', '/api/reel/publish', { confirmRights: true, token: s2.token })).reel;
+  assert.deepEqual([reel.published.token, reel.draft.published], [s2.token, true]);
+  const seen1 = (await reelLinks(viewer, ownerName))!;
+  await alive(seen1, 'a signed-in member watches the published reel');
+  assert.match((await getBytes(seen1.clip, { range: 'bytes=0-3' })).text, /^REEL$/, 'seeking works');
+  assert.notEqual(seen1.clip.split('?')[0], (await reelLinks(thief, ownerName))!.clip.split('?')[0], 'each viewer gets a link of their own');
+  assert.equal((await viewer.req('GET', `/api/videos/${mine.id}`)).status, 404, 'the analysis behind the reel stays private');
+  assert.equal((await getBytes(seen1.clip.replace(/\/u_[a-z0-9]+\//, '/a/'))).status, 403, 'a viewer\'s signature does not open the owner\'s address');
+
+  // the owner changes one excerpt; the render fails: the draft and the published reel are both still there
+  const upSrc = reel.sources.find((s: any) => s.kind === 'upload');
+  assert.deepEqual([upSrc.duration, upSrc.hasAudio, upSrc.candidates.length], [30, true, 1], 'what the service learned about an unanalysed upload is kept for the editor');
+  const edit = reel.segments.map((g: any) => (g.sourceId === upSrc.id ? { sourceId: g.sourceId, start: 10, end: 16.5 } : { sourceId: g.sourceId, start: g.start, end: g.end }));
+  assert.equal((await owner.req('POST', '/api/reel/render', { segments: [{ sourceId: upSrc.id, start: 1, end: 2 }] })).data.error, 'segment_too_short');
+  assert.equal((await owner.req('POST', '/api/reel/render', { segments: [{ sourceId: upSrc.id, start: 1, end: 9 }, { sourceId: upSrc.id, start: 5, end: 12 }] })).data.error, 'segments_overlap');
+  assert.equal((await owner.req('POST', '/api/reel/render', { segments: [{ sourceId: upSrc.id, start: 25, end: 40 }] })).data.error, 'segment_outside_source');
+  assert.equal((await owner.req('POST', '/api/reel/render', { segments: [{ sourceId: 'rs_nope', start: 1, end: 9 }] })).data.error, 'unknown_source');
+  reel = (await owner.ok('POST', '/api/reel/render', { segments: edit, mute: true })).reel;
+  assert.deepEqual([reel.status, reel.draft.stale, reel.draft.token, reel.published.token, reel.mute], ['queued', true, s2.token, s2.token, true]);
+  const s3 = await waitReelSpec((s) => s.reel_id === s1.reel_id && ![s1.token, s2.token].includes(s.token));
+  assert.deepEqual([s3.mute, s3.segments!.find((g) => g.source === upSrc.id)], [true, { source: upSrc.id, start: 10, end: 16.5 }]);
+  await reelDone(s3, { ok: false, error: 'ffmpeg reel step failed', retryable: false });
+  reel = await waitReel(owner, (r) => r.status === 'failed', 'failed');
+  assert.deepEqual([reel.draft.token, reel.published.token, reel.segments.find((g: any) => g.sourceId === upSrc.id).start], [s2.token, s2.token, 10], 'the edit, the last render and the published reel survive a failure');
+  await alive(seen1, 'the published reel during a failed re-render');
+  assert.equal((await owner.req('POST', '/api/reel/publish', { confirmRights: true, token: s3.token })).data.error, 'not_ready', 'a render that failed cannot be published');
+
+  // retry: a new run; ready as a draft, published only when the owner says so
+  await owner.ok('POST', '/api/reel/retry');
+  assert.equal((await owner.req('POST', '/api/reel/retry')).data.error, 'not_failed');
+  const s4 = await waitReelSpec((s) => s.reel_id === s1.reel_id && ![s1.token, s2.token, s3.token].includes(s.token));
+  await deliverReel(s4);
+  reel = await waitReel(owner, (r) => r.status === 'ready' && r.draft.token === s4.token, 'second draft');
+  assert.deepEqual([reel.draft.stale, reel.draft.published, reel.published.token], [false, false, s2.token]);
+  await alive(seen1, 'the old reel stays up while the replacement waits for the owner');
+  assert.equal((await getBytes(draft1.clip.replace(s2.token, s4.token))).status, 403, 'a signature for one render does not open another');
+  await owner.ok('POST', '/api/reel/publish', { confirmRights: true, token: s4.token });
+  await dead(seen1, 'the replaced render is gone');
+  const seen2 = (await reelLinks(viewer, ownerName))!;
+  await alive(seen2, 'the replacement');
+  assert.match((await getBytes(seen2.clip)).text, new RegExp(`^REEL\\[${s4.token}\\]`));
+
+  // unpublish: links stop at once; the draft stays and can be published again
+  reel = (await owner.ok('POST', '/api/reel/unpublish')).reel;
+  assert.deepEqual([reel.published, reel.draft.token], [null, s4.token]);
+  await dead(seen2, 'unpublished');
+  assert.equal(await reelLinks(viewer, ownerName), null);
+  await alive({ clip: reel.draft.videoUrl, poster: reel.draft.posterUrl }, 'the owner still has the draft');
+  await owner.ok('POST', '/api/reel/publish', { confirmRights: true, token: s4.token });
+  const seen3 = (await reelLinks(viewer, ownerName))!;
+  await alive(seen3, 'published again');
+
+  // deleting an analysis removes it as a source; discarding the draft leaves the published reel
+  await owner.ok('DELETE', `/api/videos/${mine.id}`);
+  reel = (await owner.ok('GET', '/api/reel')).reel;
+  assert.deepEqual([reel.sources.map((s: any) => s.kind), reel.segments.map((g: any) => g.sourceId)], [['upload'], [upSrc.id]]);
+  reel = (await owner.ok('DELETE', '/api/reel/draft')).reel;
+  assert.deepEqual([reel.status, reel.sources.length, reel.draft, reel.published.token], ['empty', 0, null, s4.token]);
+  await alive(seen3, 'the published reel after the draft was discarded');
+  assert.equal((await getBytes(`/internal/reels/${s1.reel_id}/src/${upSrc.id}?${s4.sources.find((s) => s.id === upSrc.id)!.url.split('?')[1]}`)).status, 404, 'the uploaded source is deleted with the draft');
+  svc.reelMode = 'auto';
+});
+
+test('reel: private profiles, removed followers, blocks and account deletion cut access to links already issued', async () => {
+  svc.mode = 'auto'; svc.reelMode = 'auto';
+  const { c: owner, username: ownerName } = await account('Rpriv', 'יואב');
+  const { c: fan, username: fanName } = await account('Rfan', 'נועה');
+  const { c: other, username: otherName } = await account('Rother', 'דנה');
+  const file = randomBytes(3000);
+  const up = await owner.ok('POST', '/api/reel/sources/upload', { filename: 'a.mp4', size: file.length, contentType: 'video/mp4' });
+  await owner.ok('PUT', `/api/reel/sources/${up.id}/parts/1`, undefined, file);
+  await owner.ok('POST', `/api/reel/sources/${up.id}/complete`);
+  await owner.ok('POST', '/api/reel/render', { auto: true });
+  const r = await waitReel(owner, (x) => x.status === 'ready', 'ready');
+  await owner.ok('POST', '/api/reel/publish', { confirmRights: true, token: r.draft.token });
+  await fan.ok('PUT', `/api/users/${ownerName}/follow`);
+  const fanL = (await reelLinks(fan, ownerName))!, otherL = (await reelLinks(other, ownerName))!;
+  await alive(fanL, 'open profile, follower'); await alive(otherL, 'open profile, any member');
+
+  await owner.ok('PUT', '/api/privacy', { isPrivate: true });
+  await alive(fanL, 'approved follower of a private profile');
+  await dead(otherL, 'a stranger after the profile became private');
+  const restricted = await other.ok('GET', `/api/users/${ownerName}`);
+  assert.deepEqual([restricted.restricted, restricted.reel], [true, null]);
+  await owner.ok('DELETE', `/api/followers/${fanName}`);
+  await dead(fanL, 'a removed follower');
+  assert.equal((await fan.ok('GET', `/api/users/${ownerName}`)).reel, null);
+
+  await owner.ok('PUT', '/api/privacy', { isPrivate: false });
+  await alive(otherL, 'open again');
+  await owner.ok('POST', '/api/blocks', { username: otherName });
+  await dead(otherL, 'blocked by the owner');
+  assert.equal((await other.req('GET', `/api/users/${ownerName}`)).data.reel ?? null, null);
+  await owner.ok('DELETE', `/api/blocks/${otherName}`);
+  await other.ok('POST', '/api/blocks', { username: ownerName });
+  await dead(otherL, 'the viewer blocked the owner');
+  await other.ok('DELETE', `/api/blocks/${ownerName}`);
+  await alive(otherL, 'unblocked');
+  // signing out everywhere ends the viewer's links too
+  await other.ok('POST', '/api/auth/logout');
+  await dead(otherL, 'the viewer has no session any more');
+  await alive(fanL, 'another viewer is unaffected');
+});
+
+// ---- venue directory, discovery, communities ---------------------------------------------------------------
+const el = (type: string, id: number, lat: number, lon: number, tags: Record<string, string>) => (type === 'node' ? { type, id, lat, lon, tags } : { type, id, center: { lat, lon }, tags });
+const OSM_HAIFA = [el('way', 7, 32.8, 35.0, { sport: 'padel', name: 'Ace Padel Club', 'addr:city': 'חיפה' })];
+const OSM_TLV = [
+  el('way', 2, 32.08, 34.78, { sport: 'padel', name: 'Ace Padel Club', 'name:he': 'אייס פאדל', 'addr:city': 'תל אביב', 'addr:street': 'רוקח', 'addr:housenumber': '12', phone: '+972 3-555-0100', website: 'https://ace.example.test' }),
+  el('node', 4, 32.0801, 34.7801, { sport: 'padel', name: 'Ace Padel Club' }), // a pitch of the same venue
+  el('node', 5, 32.0802, 34.7802, { sport: 'padel' }), // an unnamed pitch
+  el('node', 6, 32.086, 34.786, { sport: 'tennis;padel', name: 'Ace Padel' }), // the same place under a shorter name, or a neighbour?
+  el('node', 1, 32.05, 34.76, { sport: 'padel', name: 'Padel Time' }), // probably the venue the app already knows, which has no place on record
+];
+const adminQueue = async (admin: Client) => admin.ok('GET', '/api/admin/venues');
+const syncUntil = async (admin: Client, provider: 'osm' | 'google') => {
+  const seen: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const r = (await admin.ok('POST', '/api/admin/venues/sync/run', { provider })).started[provider] as string;
+    seen.push(r);
+    if (['done', 'capped', 'failed', 'disabled', 'no_key'].includes(r)) return seen;
+  }
+  throw new Error(`sync did not finish: ${seen.join()}`);
+};
+
+test('venues: discovery is idempotent, capped and resumable; a venue has exactly one community; browsing never calls a provider', async () => {
+  svc.mode = 'auto';
+  const admin = new Client();
+  await admin.ok('POST', '/api/auth/register', details('Venueadmin', 'venueadmin@example.test'));
+  const adminMe = await admin.ok('POST', '/api/auth/code', { code: await lastCode('venueadmin@example.test') });
+  assert.equal(adminMe.username.toLowerCase(), 'venueadmin');
+  assert.equal((await admin.ok('GET', '/api/me')).isAdmin, true);
+  const { c: a, username: an } = await account('Vena', 'עומר');
+  const { c: b, username: bn } = await account('Venb', 'דנה');
+  const { c: x } = await account('Venc', 'יואב');
+  assert.equal((await a.ok('GET', '/api/me')).isAdmin, false);
+  for (const [m, p] of [['GET', '/api/admin/venues'], ['POST', '/api/admin/venues/sync/run'], ['POST', '/api/admin/venues/c_padeltime/close'], ['PATCH', '/api/admin/venues/c_padeltime']] as const) assert.equal((await a.req(m, p, m === 'GET' ? undefined : {})).status, 404, `${p} is for admins`);
+
+  // a suggestion another test in this file left waiting is not this test's subject
+  const left = (await adminQueue(admin)).counts.waiting;
+  // -- first import, interrupted in the middle by a provider error
+  svc.osm = { '32.4': OSM_HAIFA, '31.9': OSM_TLV };
+  svc.provider.failOsmAt = 2;
+  assert.deepEqual((await admin.ok('POST', '/api/admin/venues/sync/run', { provider: 'osm' })).started, { osm: 'will_retry' });
+  let st = (await adminQueue(admin)).sync;
+  assert.deepEqual([st.runs[0].status, st.runs[0].step, st.runs[0].failures, st.runs[0].error, svc.provider.osm], ['running', 1, 1, 'http_500', 2], 'the checkpoint stays at the search that failed');
+  assert.deepEqual(await syncUntil(admin, 'osm'), ['advanced', 'done'], 'the run resumes where it stopped');
+  let q = await adminQueue(admin);
+  assert.deepEqual([q.sync.runs[0].status, q.sync.runs[0].requests, svc.provider.osm, q.sync.gaps.osm], ['done', 8, 8, []], 'seven regions, one of them asked twice');
+  const names = () => q.queue.filter((c: any) => c.source === 'osm').map((c: any) => `${c.name}|${c.city ?? ''}`).sort();
+  assert.deepEqual(names(), ['Ace Padel Club|חיפה', 'Ace Padel Club|תל אביב', 'Ace Padel|', 'Padel Time|'], 'one candidate per venue: pitches collapse, branches stay apart');
+  const cand = (name: string, city = '') => q.queue.find((c: any) => c.name === name && (c.city ?? '') === city);
+  const aceTlv = cand('Ace Padel Club', 'תל אביב'), aceHaifa = cand('Ace Padel Club', 'חיפה'), aceShort = cand('Ace Padel'), ptDup = cand('Padel Time');
+  assert.deepEqual([aceShort.evidence.possibleDuplicateOf, ptDup.evidence.possibleDuplicateOf, aceTlv.evidence.possibleDuplicateOf, aceHaifa.evidence.possibleDuplicateOf], [aceTlv.id, 'c_padeltime', null, null], 'ambiguous matches wait for a person, with what they may duplicate');
+  // other tests in this file may have left a member's suggestion waiting; the search added exactly four
+  assert.deepEqual([q.counts.verified, q.counts.communities, q.counts.waiting - left], [2, 0, 4]);
+  // nothing a search found is visible to members before review
+  const dir0 = await a.ok('GET', '/api/venues');
+  assert.deepEqual(dir0.venues.map((v: any) => v.name).sort(), ['Padel Game Time', 'Padel Time']);
+  assert.equal(dir0.isAdmin, false);
+
+  // -- an identical second run changes nothing
+  assert.deepEqual(await syncUntil(admin, 'osm'), ['advanced', 'done']);
+  q = await adminQueue(admin);
+  assert.deepEqual([q.sync.runs[0].candidates, q.sync.runs[0].matched, q.counts.waiting - left, names().length], [0, 4, 4, 4], 'the second run only recognises what it already has');
+
+  // -- review: verify, reject, merge
+  const v1 = await admin.ok('POST', `/api/admin/venues/${aceTlv.id}/verify`);
+  const [v2, j1, j2] = await Promise.all([admin.ok('POST', `/api/admin/venues/${aceTlv.id}/verify`), a.ok('POST', `/api/venues/${aceTlv.id}/join`), b.ok('POST', `/api/venues/${aceTlv.id}/join`)]);
+  assert.deepEqual([v2.conversationId, j1.conversationId, j2.conversationId], [v1.conversationId, v1.conversationId, v1.conversationId], 'verifying twice and joining at the same moment end in one community');
+  const conv = v1.conversationId as string;
+  const vh = await admin.ok('POST', `/api/admin/venues/${aceHaifa.id}/verify`);
+  assert.notEqual(vh.conversationId, conv, 'a branch in another city is its own venue and community');
+  await admin.ok('POST', `/api/admin/venues/${aceShort.id}/merge`, { into: aceTlv.id });
+  await admin.ok('POST', `/api/admin/venues/${ptDup.id}/reject`);
+  assert.equal((await admin.req('POST', `/api/admin/venues/${aceTlv.id}/reject`)).data.error, 'already_verified', 'a verified venue is closed or merged, never dropped');
+  assert.deepEqual(await syncUntil(admin, 'osm'), ['advanced', 'done']);
+  q = await adminQueue(admin);
+  assert.deepEqual([q.sync.runs[0].candidates, q.counts.waiting - left, q.counts.verified, q.counts.communities], [0, 0, 4, 2], 'a merged or rejected candidate is not proposed again');
+
+  // -- Google: ids only, capped, and nothing but ids stored
+  const g0 = svc.provider.google;
+  assert.deepEqual((await syncUntil(admin, 'google')).pop(), 'capped');
+  q = await adminQueue(admin);
+  const run = q.sync.runs[0];
+  assert.deepEqual([run.provider, run.status, run.requests, run.request_cap, svc.provider.google - g0], ['google', 'capped', 10, 10, 10], 'the run stops at its request cap');
+  assert.ok(svc.provider.googleCalls.every((c) => c.mask === 'places.id,nextPageToken' && c.key === 'test-places-key' && c.region === 'IL'), 'every request asks for place ids only');
+  assert.deepEqual([run.results, run.candidates, run.matched], [65, 60, 5], 'three pages of one search, and ids seen again are recognised');
+  assert.ok(q.sync.gaps.capped.includes('google:tel-aviv'), 'a search that hit the result limit is reported as incomplete coverage');
+  assert.ok(q.sync.gaps.google.length > 20, 'searches the capped run never reached are reported');
+  const gq = q.queue.filter((c: any) => c.source === 'google');
+  assert.equal(gq.length, 60);
+  assert.ok(gq.every((c: any) => c.name === 'מועמד לבדיקה' && !c.address && !c.phone && !c.website && c.lat === null && c.external[0].provider === 'google' && /^ChIJ/.test(c.external[0].id)), 'a Google candidate is a place id and nothing else');
+  assert.deepEqual((await syncUntil(admin, 'google')).pop(), 'capped');
+  assert.equal((await adminQueue(admin)).queue.filter((c: any) => c.source === 'google').length, 60, 'a second run adds no duplicates');
+  // settings: the schedule is 14 days unless an admin picks 7 or 30; a provider can be switched off
+  assert.deepEqual([q.sync.intervalDays, q.sync.requestCap, q.sync.osm, q.sync.google], [14, 10, true, true]);
+  assert.equal((await admin.req('PUT', '/api/admin/venues/sync', { intervalDays: 10 })).status, 400);
+  const set = (await admin.ok('PUT', '/api/admin/venues/sync', { intervalDays: 30, google: false })).sync;
+  assert.deepEqual([set.intervalDays, set.google], [30, false]);
+  assert.deepEqual((await admin.ok('POST', '/api/admin/venues/sync/run', { provider: 'google' })).started, { google: 'disabled' });
+
+  // ======== from here on: members browse, chat and propose matches. No provider request may happen. ========
+  const before = { osm: svc.provider.osm, google: svc.provider.google };
+
+  // -- venue details: only verified fields; actions only with a verified destination
+  let v = (await a.ok('GET', `/api/venues/${aceTlv.id}`)).venue;
+  assert.deepEqual([v.name, v.nameHe, v.city, v.address, v.phone, v.phoneHref, v.website, v.booking, v.attribution], ['Ace Padel Club', 'אייס פאדל', 'תל אביב', 'רוקח 12, תל אביב', '+972 3-555-0100', 'tel:+97235550100', 'https://ace.example.test', 'site', 'osm'], 'what the admin approved, with its source; a plain website is not a booking link');
+  assert.deepEqual([v.location, v.details.phone.source, typeof v.details.phone.verifiedAt], [{ lat: 32.08, lng: 34.78 }, 'osm', 'number']);
+  for (const bad of [{ bookingUrl: 'http://ace.example.test/book' }, { bookingUrl: 'javascript:alert(1)' }, { bookingAppUrl: 'javascript://x' }, { phone: 'call me' }, { lat: 10, lng: 10 }]) assert.equal((await admin.req('PATCH', `/api/admin/venues/${aceTlv.id}`, bad)).status, 400, JSON.stringify(bad));
+  await admin.ok('PATCH', `/api/admin/venues/${aceTlv.id}`, { bookingUrl: 'https://book.example.test/ace', bookingAppUrl: 'playtomic://tenant/ace', aliases: ['אייס', 'ACE TLV'], description: 'ארבעה מגרשים מקורים', courtsN: 4, source: 'venue' });
+  v = (await a.ok('GET', `/api/venues/${aceTlv.id}`)).venue;
+  assert.deepEqual([v.booking, v.bookingUrl, v.bookingAppUrl, v.details.booking_url.source, v.courtsN], ['book', 'https://book.example.test/ace', 'playtomic://tenant/ace', 'venue', 4]);
+  const partial = (await a.ok('GET', '/api/venues/c_padeltime')).venue;
+  assert.deepEqual([partial.address, partial.phone, partial.phoneHref, partial.location, partial.booking, partial.bookingUrl, partial.website], [null, null, null, null, null, null, null], 'a venue with nothing verified offers no action');
+  const haifa = (await a.ok('GET', `/api/venues/${aceHaifa.id}`)).venue;
+  assert.deepEqual([haifa.city, haifa.phone, haifa.booking, haifa.location], ['חיפה', null, null, { lat: 32.8, lng: 35 }], 'the branch has its own details');
+
+  // -- directory: search in Hebrew and English, aliases, city filter, joined
+  const find = async (c: Client, qs: string) => (await c.ok('GET', `/api/venues?${qs}`)).venues.map((k: any) => `${k.name}|${k.city ?? ''}`);
+  assert.deepEqual(await find(a, 'q=ace'), ['Ace Padel Club|חיפה', 'Ace Padel Club|תל אביב']);
+  assert.deepEqual(await find(a, `q=${encodeURIComponent('אייס')}`), ['Ace Padel Club|תל אביב'], 'the Hebrew name and aliases are searchable');
+  assert.deepEqual(await find(a, 'q=ACE%20tlv'), ['Ace Padel Club|תל אביב']);
+  assert.deepEqual(await find(a, `city=${encodeURIComponent('חיפה')}`), ['Ace Padel Club|חיפה']);
+  assert.deepEqual(await find(a, 'joined=1'), ['Ace Padel Club|תל אביב']);
+  assert.deepEqual(await find(x, 'joined=1'), []);
+  assert.deepEqual((await a.ok('GET', '/api/venues')).cities.map((c: any) => c.city), ['חיפה', 'תל אביב']);
+  // a missing venue is suggested, not created
+  const sug = await x.ok('POST', '/api/venues/suggest', { name: 'Padel Yam', city: 'נתניה', note: 'ליד החוף' });
+  assert.equal(sug.venue.status, 'suggested');
+  assert.equal((await x.ok('POST', '/api/venues/suggest', { name: 'padel yam', city: 'נתניה' })).existing, true);
+  assert.equal((await x.ok('POST', '/api/venues/suggest', { name: 'Ace Padel Club', city: 'חיפה' })).existing, true, 'a venue that exists is pointed out instead');
+  assert.deepEqual((await x.ok('GET', '/api/venues')).suggested.map((c: any) => c.name), ['Padel Yam']);
+  assert.deepEqual(await find(a, 'q=yam'), []);
+  assert.equal((await x.req('POST', `/api/venues/${sug.venue.id}/join`)).status, 404, 'no community before verification');
+
+  // -- before joining: that the community exists and how big it is; no messages, no names
+  const pre = (await x.ok('GET', `/api/venues/${aceTlv.id}`)).venue.community;
+  assert.deepEqual([pre.id, pre.joined, pre.members, pre.unread], [null, false, 2, 0]);
+  for (const [m, p] of [['GET', `/api/chat/${conv}`], ['GET', `/api/chat/${conv}/messages`], ['POST', `/api/chat/${conv}/messages`], ['POST', `/api/chat/${conv}/games`]] as const) assert.equal((await x.req(m, p, m === 'GET' ? undefined : { body: 'x' })).status, 404, `${p} before joining`);
+
+  // -- the community chat: venue card, messages, unread, mute
+  const head = await a.ok('GET', `/api/chat/${conv}`);
+  assert.deepEqual([head.kind, head.title, head.venue.id, head.venue.city, head.venue.address, head.venue.booking, head.role, head.muted], ['group', 'Ace Padel Club', aceTlv.id, 'תל אביב', 'רוקח 12, תל אביב', 'book', 'member', false]);
+  assert.equal((await a.req('PATCH', `/api/chat/${conv}`, { title: 'שלי' })).status, 403, 'a community has no owner among its members');
+  await a.ok('POST', `/api/chat/${conv}/messages`, { body: 'מי בא הערב?' });
+  const listed = await convIn(b, conv);
+  assert.deepEqual([listed.venue.id, listed.venue.name, listed.unread, listed.muted], [aceTlv.id, 'Ace Padel Club', 1, false]);
+  assert.equal((await b.ok('GET', '/api/chat/unread')).unread, 1);
+  assert.equal((await b.ok('GET', `/api/venues/${aceTlv.id}`)).venue.community.unread, 1);
+  assert.equal((await b.ok('POST', `/api/venues/${aceTlv.id}/mute`, { muted: true })).muted, true);
+  assert.equal((await b.ok('GET', '/api/chat/unread')).unread, 0, 'a muted community does not count');
+  assert.equal((await convIn(b, conv)).muted, true);
+  await b.ok('POST', `/api/venues/${aceTlv.id}/mute`, { muted: false });
+  // direct chats and private groups are untouched
+  const grp = (await a.ok('POST', '/api/chat/groups', { title: 'חמישי', usernames: [bn] })).id;
+  assert.deepEqual([(await a.ok('GET', `/api/chat/${grp}`)).venue, (await convIn(a, grp)).venue], [null, null]);
+
+  // -- a match proposal: the venue is the community's venue, whatever the request says
+  const prop = { startsAt: '2027-07-01T20:00', capacity: 2, note: 'מביאים כדורים', courtNo: '3', level: '3.5' };
+  assert.equal((await x.req('POST', `/api/chat/${conv}/games`, prop)).status, 404);
+  let gm = (await a.ok('POST', `/api/chat/${conv}/games`, { ...prop, courtId: 'c_padeltime' })).game;
+  assert.deepEqual([gm.court.id, gm.court.name, gm.startsAt, gm.courtNo, gm.level, gm.state, gm.left, gm.organizer.name], [aceTlv.id, 'Ace Padel Club', Date.UTC(2027, 6, 1, 17, 0), '3', '3.5', 'open', 1, 'עומר']);
+  await x.ok('POST', `/api/venues/${aceTlv.id}/join`);
+  // the last place, asked for by two members at the same moment
+  for (let round = 0; round < 5; round++) {
+    const res = await Promise.all([b.req('POST', `/api/games/${gm.id}/join`), x.req('POST', `/api/games/${gm.id}/join`)]);
+    assert.deepEqual(res.map((r) => r.status).sort(), [200, 409], `round ${round}`);
+    const winner = res[0].status === 200 ? b : x;
+    const card = (await a.ok('GET', `/api/chat/${conv}/messages?after=999999999&gsince=0`)).games.find((k: any) => k.id === gm.id);
+    assert.deepEqual([card.state, card.left, card.players.length], ['full', 0, 2]);
+    assert.equal((await winner.ok('POST', `/api/games/${gm.id}/leave`)).game.state, 'open', 'withdrawing reopens the proposal');
+  }
+  const sys = (await a.ok('GET', `/api/chat/${conv}/messages`)).messages.filter((k: any) => k.kind === 'system' && k.body === 'game_full');
+  assert.equal(sys.length, 5, 'the chat is told once each time the proposal fills up');
+  assert.equal((await b.req('PATCH', `/api/games/${gm.id}`, prop)).data.error, 'not_organizer');
+  gm = (await a.ok('PATCH', `/api/games/${gm.id}`, { ...prop, capacity: 4, courtNo: null, level: 'מתחילים', courtId: 'c_padeltime' })).game;
+  assert.deepEqual([gm.capacity, gm.courtNo, gm.level, gm.court.id], [4, null, 'מתחילים', aceTlv.id]);
+  await b.ok('POST', `/api/games/${gm.id}/join`);
+  // leaving the community gives the place back and ends access; joining again is allowed
+  await b.ok('POST', `/api/venues/${aceTlv.id}/leave`);
+  assert.equal((await b.req('GET', `/api/chat/${conv}/messages`)).status, 404);
+  assert.equal(await convIn(b, conv), undefined);
+  assert.equal((await a.ok('GET', `/api/chat/${conv}/messages?after=999999999&gsince=0`)).games.find((k: any) => k.id === gm.id).players.length, 1);
+  await b.ok('POST', `/api/venues/${aceTlv.id}/join`);
+  assert.equal((await b.ok('GET', `/api/chat/${conv}/messages`)).messages.length > 0, true);
+  const cancelled = (await a.ok('POST', `/api/games/${gm.id}/cancel`)).game;
+  assert.deepEqual([cancelled.state, cancelled.status], ['cancelled', 'cancelled']);
+  assert.equal((await b.req('POST', `/api/games/${gm.id}/join`)).data.error, 'game_cancelled');
+  assert.ok((await b.ok('GET', `/api/chat/${conv}/messages`)).messages.some((k: any) => k.kind === 'system' && k.body === 'game_cancelled'), 'a cancellation is announced');
+
+  // -- reports of a wrong detail, corrections, moderation, closure
+  assert.equal((await b.req('POST', `/api/venues/${aceTlv.id}/report`, { field: 'nonsense' })).status, 400);
+  await b.ok('POST', `/api/venues/${aceTlv.id}/report`, { field: 'phone', note: 'המספר מנותק' });
+  await b.ok('POST', `/api/venues/${aceTlv.id}/report`, { field: 'phone', note: 'המספר הוחלף' });
+  q = await adminQueue(admin);
+  assert.deepEqual(q.reports.map((r: any) => [r.court_id, r.field, r.note]), [[aceTlv.id, 'phone', 'המספר הוחלף']], 'one open report per member and field');
+  const msgs0 = (await a.ok('GET', `/api/chat/${conv}/messages`)).messages.length;
+  await admin.ok('PATCH', `/api/admin/venues/${aceTlv.id}`, { phone: '03-555-0199', name: 'Ace Padel TLV', source: 'venue' });
+  await admin.ok('POST', `/api/admin/venue-reports/${q.reports[0].id}/resolve`);
+  const fixed = await a.ok('GET', `/api/chat/${conv}`);
+  assert.deepEqual([fixed.title, fixed.venue.name, fixed.venue.phoneHref, fixed.venue.details.phone.source], ['Ace Padel TLV', 'Ace Padel TLV', 'tel:035550199', 'venue']);
+  assert.equal((await a.ok('GET', `/api/chat/${conv}/messages`)).messages.length, msgs0, 'a correction leaves the chat history alone');
+  assert.deepEqual(await find(a, 'q=ace%20padel%20club'), ['Ace Padel Club|חיפה'], 'the search follows the corrected name');
+  assert.equal((await adminQueue(admin)).reports.length, 0);
+  await admin.ok('PATCH', `/api/admin/venues/${aceTlv.id}`, { phone: null });
+  assert.deepEqual([(await a.ok('GET', `/api/venues/${aceTlv.id}`)).venue.phoneHref, (await a.ok('GET', `/api/venues/${aceTlv.id}`)).venue.details.phone], [null, undefined], 'a removed detail takes its action away');
+  // a removed member cannot read, write or come back
+  const bad = (await x.ok('POST', `/api/chat/${conv}/messages`, { body: 'ספאם' })).id;
+  await admin.ok('DELETE', `/api/admin/messages/${bad}`);
+  assert.ok(!(await a.ok('GET', `/api/chat/${conv}/messages`)).messages.some((k: any) => k.body === 'ספאם'));
+  await admin.ok('POST', `/api/admin/venues/${aceTlv.id}/remove-member`, { username: (await x.ok('GET', '/api/me')).username });
+  assert.equal((await x.req('GET', `/api/chat/${conv}/messages`)).status, 404);
+  assert.equal((await x.req('POST', `/api/venues/${aceTlv.id}/join`)).data.error, 'removed_from_community');
+  assert.equal((await x.ok('GET', `/api/venues/${aceTlv.id}`)).venue.community.banned, true);
+  // a blocked member's messages are hidden from the one who blocked them, as in any group
+  await a.ok('POST', '/api/blocks', { username: bn });
+  await b.ok('POST', `/api/chat/${conv}/messages`, { body: 'הודעה ממי שנחסם' });
+  assert.equal((await a.ok('GET', `/api/chat/${conv}/messages`)).messages.find((k: any) => k.author.username === bn && k.kind === 'text')?.hidden, true);
+  await a.ok('DELETE', `/api/blocks/${bn}`);
+  // a verified closure: the venue and its history stay, nothing new is written
+  await admin.ok('POST', `/api/admin/venues/${aceTlv.id}/close`);
+  assert.equal((await a.req('POST', `/api/chat/${conv}/messages`, { body: 'x' })).data.error, 'venue_closed');
+  assert.equal((await a.req('POST', `/api/chat/${conv}/games`, prop)).data.error, 'venue_closed');
+  assert.ok((await a.ok('GET', `/api/chat/${conv}/messages`)).messages.length >= msgs0);
+  assert.deepEqual([(await a.ok('GET', `/api/chat/${conv}`)).venue.closed, (await a.ok('GET', '/api/venues?q=tlv')).venues[0].closed], [true, true]);
+  await admin.ok('POST', `/api/admin/venues/${aceTlv.id}/reopen`);
+  await a.ok('POST', `/api/chat/${conv}/messages`, { body: 'חזרנו' });
+  void an;
+
+  assert.deepEqual({ osm: svc.provider.osm, google: svc.provider.google }, before, 'browsing, searching, chatting, proposing a match and editing venues sent no provider request');
 });

@@ -7,6 +7,8 @@ import { routeAuth } from './authflow';
 import { routeShares, videoShares } from './shares';
 import { onVideoDeleted, routeFeed, routePostInternal } from './feed';
 import { routeChat } from './chat';
+import { onVideoDeletedForReels, routeReelInternal, routeReels } from './reels';
+import { routeVenues } from './venues';
 import type { Env } from './env';
 import { bottomEdgeY, manualCalibrations, sameSpan, segmentStates, withManualSummary } from './calibration';
 import { createIngestJob, enqueueAnalysis, handleJobCallback, InputHeader, isDeleted, JobRow, keys, VideoRow, mediaServiceUrl } from './jobs';
@@ -59,7 +61,7 @@ export async function routeApi(req: Request, env: Env, url: URL): Promise<Respon
   if (!found.verified) throw new HttpError(403, 'email_unverified');
   const session = found;
   const withCookie = (r: Response) => r;
-  const handled = (await routeAccount(req, env, p, m, session, url)) ?? (await routeSocial(req, env, p, m, session)) ?? (await routeMarket(req, env, p, m, session, url)) ?? (await routeShares(req, env, p, m, session)) ?? (await routeFeed(req, env, p, m, session, url)) ?? (await routeChat(req, env, p, m, session, url));
+  const handled = (await routeAccount(req, env, p, m, session, url)) ?? (await routeSocial(req, env, p, m, session)) ?? (await routeMarket(req, env, p, m, session, url)) ?? (await routeReels(req, env, p, m, session)) ?? (await routeVenues(req, env, p, m, session, url)) ?? (await routeShares(req, env, p, m, session)) ?? (await routeFeed(req, env, p, m, session, url)) ?? (await routeChat(req, env, p, m, session, url));
   if (handled) return withCookie(handled);
 
   if (p === '/api/videos' && m === 'GET') {
@@ -388,6 +390,7 @@ export async function deleteVideo(env: Env, video: VideoRow) {
     }
     await purgePrefix(env, keys.prefix(video.id));
     await onVideoDeleted(env, video.id);
+    await onVideoDeletedForReels(env, video.id);
   }
   await env.DB.batch([
     env.DB.prepare('DELETE FROM reports WHERE video_id = ?').bind(video.id),
@@ -453,6 +456,8 @@ export async function routeInternal(req: Request, env: Env, url: URL): Promise<R
   const p = url.pathname;
   const forPost = await routePostInternal(req, env, url);
   if (forPost) return forPost;
+  const forReel = await routeReelInternal(req, env, url);
+  if (forReel) return forReel;
   // source download for the media service (signed GET URL, 6 h)
   let mm = /^\/internal\/media\/(v_[a-z0-9]+)\/source$/.exec(p);
   if (mm && req.method === 'GET') {

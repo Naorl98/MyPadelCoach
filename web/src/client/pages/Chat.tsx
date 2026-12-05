@@ -4,6 +4,8 @@ import { useContext } from 'react';
 import { fill, I18n, useT } from '../i18n';
 import { errText, useMe } from '../me';
 import { useX } from '../strings';
+import { VenueCard } from './Venues';
+import { GAME_LEVELS } from '../../shared/venue';
 import { IL_TZ, utcToIsrael } from '../../shared/time';
 import { AuthCard } from './Profile';
 import { listingName, Price } from './Market';
@@ -72,12 +74,19 @@ export function ChatHome({ onSeen }: { onSeen: () => void }) {
   if (!me) return <p className="muted">{t.loading}</p>;
   if (!me.registered) return <MembersOnly />;
   const pending = list?.filter((c) => c.state !== 'active') ?? [];
-  const active = list?.filter((c) => c.state === 'active') ?? [];
+  const active = list?.filter((c) => c.state === 'active' && !c.venue) ?? [];
+  const communities = list?.filter((c) => c.state === 'active' && c.venue) ?? [];
   return (
     <>
       <div className="row between"><h1>{x.chat.title}</h1><a className="btn primary" href="#/chat/new">{x.chat.newChat}</a></div>
       {!list && <p className="muted">{t.loading}</p>}
       {pending.length > 0 && <section className="stack tight"><h2>{x.chat.requests}</h2><ul className="convlist">{pending.map((c) => <ConvRow key={c.id} c={c} />)}</ul></section>}
+      <section className="stack tight" aria-labelledby="venues-h">
+        <div className="row between"><h2 id="venues-h">{x.venue.title}</h2><a className="btn small" href="#/chat/venues">{x.venue.directory}</a></div>
+        {communities.length > 0
+          ? <ul className="convlist">{communities.map((c) => <ConvRow key={c.id} c={c} />)}</ul>
+          : <a className="card venuecta" href="#/chat/venues">{x.venue.lede}</a>}
+      </section>
       {list && !list.length && <p className="notice">{x.chat.empty}</p>}
       {active.length > 0 && <ul className="convlist">{active.map((c) => <ConvRow key={c.id} c={c} />)}</ul>}
     </>
@@ -168,7 +177,7 @@ export function SharePick({ postId }: { postId: string }) {
 }
 
 // ---- game card -------------------------------------------------------------------------------------------
-function GameForm({ game, onSubmit, onCancel }: { game?: Game; onSubmit: (g: GameIn) => Promise<void>; onCancel: () => void }) {
+function GameForm({ game, venue, onSubmit, onCancel }: { game?: Game; venue?: { id: string; name: string } | null; onSubmit: (g: GameIn) => Promise<void>; onCancel: () => void }) {
   const t = useT();
   const x = useX();
   const [courts, setCourts] = useState<Court[]>([]);
@@ -176,26 +185,32 @@ function GameForm({ game, onSubmit, onCancel }: { game?: Game; onSubmit: (g: Gam
   const [startsAt, setStartsAt] = useState(game ? utcToIsrael(game.startsAt) : '');
   const [capacity, setCapacity] = useState(game?.capacity ?? 4);
   const [note, setNote] = useState(game?.note ?? '');
+  const [courtNo, setCourtNo] = useState(game?.courtNo ?? '');
+  const [level, setLevel] = useState(game?.level ?? '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.courts('').then((r) => setCourts(r.courts.filter((c) => c.status !== 'suggested'))).catch(() => undefined); }, []);
+  useEffect(() => { if (venue) return; api.courts('').then((r) => setCourts(r.courts.filter((c) => c.status !== 'suggested'))).catch(() => undefined); }, []);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr('');
-    try { await onSubmit({ courtId, startsAt, capacity, note: note.trim() }); } catch (e2) { setErr(errText(e2, x.game.errors, t.errors)); setBusy(false); }
+    try { await onSubmit({ ...(venue ? {} : { courtId }), startsAt, capacity, note: note.trim(), courtNo: courtNo.trim() || null, level: level || null }); } catch (e2) { setErr(errText(e2, x.game.errors, t.errors)); setBusy(false); }
   };
   return (
     <form className="card stack gameform" onSubmit={submit}>
-      <b>{x.game.title}</b>
-      <p className="muted small">{x.game.purpose}</p>
-      <label className="field"><span>{x.game.court}</span>
+      <b>{venue ? x.venue.propose : x.game.title}</b>
+      <p className="muted small">{venue ? x.venue.proposeHint : x.game.purpose}</p>
+      {venue ? <p className="notice" dir="auto">{fill(x.venue.venueFixed, { name: venue.name })}</p> : <label className="field"><span>{x.game.court}</span>
         <select required value={courtId} onChange={(e) => setCourtId(e.target.value)}><option value="" disabled>{x.game.court}</option>{courts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ''}</option>)}</select>
-      </label>
+      </label>}
       <label className="field"><span>{x.game.when} <small className="pill">{x.game.israelTime}</small></span>
         <input type="datetime-local" required value={startsAt} min={utcToIsrael(Date.now())} onChange={(e) => setStartsAt(e.target.value.slice(0, 16))} />
       </label>
       <label className="field"><span>{x.game.players}</span>
         <select value={capacity} onChange={(e) => setCapacity(Number(e.target.value))}>{[2, 3, 4, 5, 6, 8, 10, 12].map((n) => <option key={n} value={n}>{n}</option>)}</select>
+      </label>
+      <label className="field"><span>{x.venue.courtNo} <small className="muted">{x.game.optional}</small></span><input dir="auto" maxLength={12} value={courtNo} onChange={(e) => setCourtNo(e.target.value)} /></label>
+      <label className="field"><span>{x.venue.level} <small className="muted">{x.game.optional}</small></span>
+        <select value={level} onChange={(e) => setLevel(e.target.value)}><option value="">-</option>{[...new Set([...GAME_LEVELS, ...(level ? [level] : [])])].map((l) => <option key={l} value={l}>{l}</option>)}</select>
       </label>
       <label className="field"><span>{x.game.note} <small className="muted">{x.game.optional}</small></span><input dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {err && <p className="notice error" role="alert">{err}</p>}
@@ -204,7 +219,7 @@ function GameForm({ game, onSubmit, onCancel }: { game?: Game; onSubmit: (g: Gam
   );
 }
 
-function GameCard({ game, onChange }: { game: Game; onChange: (g: Game) => void }) {
+function GameCard({ game, venue, onChange }: { game: Game; venue?: { id: string; name: string } | null; onChange: (g: Game) => void }) {
   const t = useT();
   const x = useX();
   const { locale } = useContext(I18n);
@@ -212,21 +227,22 @@ function GameCard({ game, onChange }: { game: Game; onChange: (g: Game) => void 
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const when = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'he-IL', { timeZone: IL_TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(game.startsAt));
-  const past = game.startsAt < Date.now();
+  const past = game.state ? game.state === 'expired' : game.startsAt < Date.now();
   const cancelled = game.status === 'cancelled';
-  const state = cancelled ? x.game.cancelled : past ? x.game.past : game.left === 0 ? x.game.full : game.left === 1 ? x.game.left1 : fill(x.game.left, { n: game.left });
+  const state = cancelled ? x.game.cancelled : past ? (venue ? x.venue.expired : x.game.past) : game.left === 0 ? x.game.full : game.left === 1 ? x.game.left1 : fill(x.game.left, { n: game.left });
   const act = async (a: 'join' | 'leave' | 'cancel') => {
     if (a === 'cancel' && !confirm(x.game.cancelConfirm)) return;
     setBusy(true); setErr('');
     try { onChange((await api.gameAct(game.id, a)).game); } catch (e) { setErr(errText(e, x.game.errors, t.errors)); }
     setBusy(false);
   };
-  if (editing) return <GameForm game={game} onCancel={() => setEditing(false)} onSubmit={async (g) => { onChange((await api.gameEdit(game.id, g)).game); setEditing(false); }} />;
+  if (editing) return <GameForm game={game} venue={venue} onCancel={() => setEditing(false)} onSubmit={async (g) => { onChange((await api.gameEdit(game.id, g)).game); setEditing(false); }} />;
   return (
     <article className={`gamecard ${cancelled ? 'off' : ''}`} aria-label={x.game.title}>
-      <header><b>{x.game.title}</b><span className={`pill ${cancelled ? 'bad' : game.left === 0 ? 'warn' : 'good'}`} role="status">{state}</span></header>
+      <header><b>{venue ? x.venue.propose : x.game.title}</b><span className={`pill ${cancelled ? 'bad' : game.left === 0 ? 'warn' : 'good'}`} role="status">{state}</span></header>
       <p className="gwhen">{when} <small className="muted">{x.game.israelTime}</small></p>
       <p dir="auto"><b>{game.court.name}</b>{game.court.city ? `, ${game.court.city}` : ''}</p>
+      {(game.courtNo || game.level) && <p className="small" dir="auto">{[game.courtNo ? fill(x.venue.courtNoShort, { n: game.courtNo }) : '', game.level ? fill(x.venue.levelShort, { level: game.level }) : ''].filter(Boolean).join(' · ')}</p>}
       {game.note && <p dir="auto">{game.note}</p>}
       <p className="muted small">{fill(x.game.coming, { n: game.players.length, cap: game.capacity })}: <span dir="auto">{game.players.map((p) => nameOf(x, p)).join(', ')}</span></p>
       <p className="muted small">{fill(x.game.organizer, { name: nameOf(x, game.organizer) })}</p>
@@ -239,7 +255,7 @@ function GameCard({ game, onChange }: { game: Game; onChange: (g: Game) => void 
           {game.isOrganizer && <><button className="btn small" onClick={() => setEditing(true)}>{x.game.edit}</button><button className="btn small danger" disabled={busy} onClick={() => act('cancel')}>{x.game.cancel}</button></>}
         </div>
       )}
-      <p className="muted small">{x.game.purpose}</p>
+      <p className="muted small">{venue ? x.venue.proposeHint : x.game.purpose}</p>
     </article>
   );
 }
@@ -370,6 +386,7 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
         {active && <button className="btn small" aria-expanded={panel === 'info'} onClick={() => setPanel(panel === 'info' ? 'none' : 'info')}>{x.chat.info}</button>}
       </header>
       {skipped.current && <p className="notice">{fill(x.chat.skipped, { names: skipped.current })}</p>}
+      {info.venue && active && <VenueCard venue={info.venue} muted={!!info.muted} onChanged={loadInfo} onLeft={() => { onSeen(); go('/chat/venues'); }} />}
       {panel === 'info' && <InfoPanel info={info} reload={loadInfo} onLeft={() => go('/chat')} />}
       {info.state === 'invited' && (
         <div className="card stack"><p>{fill(x.chat.inviteBanner, { name: info.inviter ?? '', title: info.title, n: info.membersCount })}</p>
@@ -396,7 +413,7 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
                         <span><b dir="auto">{listingName(x, m.listing)}</b><Price value={m.listing.priceIls} />{m.listing.status === 'sold' && <small className="pill quiet">{x.market.sold}</small>}</span>
                       </a>
                     ))}
-                  {game && <GameCard game={game} onChange={(g) => merge([g])} />}
+                  {game && <GameCard game={game} venue={info.venue} onChange={(g) => merge([g])} />}
                   {m.body && <p dir="auto">{m.body}</p>}
                 </>
               )}
@@ -413,11 +430,11 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
             {info.peer?.username && <button className="btn danger" onClick={() => api.block(info.peer!.username!, true).then(() => { onSeen(); go('/chat'); })}>{x.chat.block}</button>}</div></div>
       )}
       {active && peerState === 'requested' && <p className="muted small center">{x.chat.pending}</p>}
-      {panel === 'game' && <GameForm onCancel={() => setPanel('none')} onSubmit={async (g) => { merge([(await api.gameCreate(id, g)).game]); setPanel('none'); await poll(); }} />}
+      {panel === 'game' && <GameForm venue={info.venue} onCancel={() => setPanel('none')} onSubmit={async (g) => { merge([(await api.gameCreate(id, g)).game]); setPanel('none'); await poll(); }} />}
       {err && <p className="notice error" role="alert">{err}</p>}
-      {active && (blockedWrite ? <p className="notice">{blockedWrite}</p> : (
+      {active && (info.venue?.closed ? <p className="notice">{x.venue.closedNote}</p> : blockedWrite ? <p className="notice">{blockedWrite}</p> : (
         <form className="composer chatbox" onSubmit={send}>
-          {panel !== 'game' && <button type="button" className="btn small gamebtn" onPointerDown={(e) => e.preventDefault()} onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); setPanel('game'); }}>{x.game.create}</button>}
+          {panel !== 'game' && <button type="button" className="btn small gamebtn" onPointerDown={(e) => e.preventDefault()} onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); setPanel('game'); }}>{info.venue ? x.venue.propose : x.game.create}</button>}
           <div className="row nowrap">
             <textarea dir="auto" rows={1} maxLength={2000} enterKeyHint="send" aria-label={x.chat.write} placeholder={x.chat.write} value={text} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />

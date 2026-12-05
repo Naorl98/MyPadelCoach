@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Víbora",
+    "name": "VolleyAlley",
     "slug": "vibora",
     "scheme": "vibora",
     "version": "0.1.0",
@@ -11,12 +11,18 @@
     "ios": {
       "bundleIdentifier": "com.naorl98.vibora",
       "supportsTablet": false,
-      "config": { "usesNonExemptEncryption": false },
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
-        "CFBundleDisplayName": "Víbora",
+        "CFBundleDisplayName": "VolleyAlley",
         "CFBundleAllowMixedLocalizations": true,
-        "CFBundleLocalizations": ["he", "en"],
-        "CFBundleDevelopmentRegion": "he"
+        "CFBundleLocalizations": [
+          "he",
+          "en"
+        ],
+        "CFBundleDevelopmentRegion": "he",
+        "ExpoLocalization_supportsRTL": false
       }
     },
     "android": {
@@ -26,23 +32,60 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
-    "web": { "favicon": "./assets/favicon.png", "bundler": "metro", "output": "single" },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-image",
       "expo-video",
       "expo-font",
-      ["expo-localization", { "supportsRTL": false }],
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "resizeMode": "contain", "backgroundColor": "#0A1F16" }],
-      ["expo-image-picker", {
-        "photosPermission": "Víbora uses the photos you choose for your racket listing, your profile picture and the clips you upload.",
-        "cameraPermission": "Víbora uses the camera to photograph the racket you are selling, your profile picture, and to record a match video for analysis.",
-        "microphonePermission": "Víbora records sound together with a match video you film for analysis."
-      }]
+      [
+        "expo-localization",
+        {
+          "supportsRTL": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#0A1F16"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "VolleyAlley uses the photos you choose for your racket listing, your profile picture and the clips you upload.",
+          "cameraPermission": "VolleyAlley uses the camera to photograph the racket you are selling, your profile picture, and to record a match video for analysis.",
+          "microphonePermission": "VolleyAlley records sound together with a match video you film for analysis."
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "supportsRTL": false,
+      "eas": {
+        "projectId": "469fcd5f-5d54-43c8-a3b2-60c2850ee40b"
+      }
+    },
+    "owner": "naorl98"
   }
 }

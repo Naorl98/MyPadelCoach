@@ -1,11 +1,14 @@
 // Conversation details: members, inviting, renaming and leaving a group; blocking and reporting in a direct chat.
+// A venue community has no owner: its members are listed as the server gives them, and it can be muted or left.
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { ConvInfo, ReportReason } from '../../../../../web/src/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
+import { LOCAL } from '../../../lib/strings';
 import { Avatar, Btn, Card, Chip, Field, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
+import { membersText } from '../../../ui/venue';
 import { convTitle } from './index';
 
 const REASONS: ReportReason[] = ['abuse', 'spam', 'privacy', 'other'];
@@ -32,12 +35,13 @@ export default function ChatInfo() {
     try { const note = await f(); if (note) setErr(note); else if (done) setOk(done); await load(); } catch (e) { setErr(errorText(e, t, ch.errors)); }
   };
   if (!info) return <Screen tabs title={ch.info}>{err ? <Notice tone="error">{err}</Notice> : <Loading label={t.loading} />}</Screen>;
-  const owner = info.kind === 'group' && info.role === 'owner';
+  const venue = info.kind === 'group' ? info.venue ?? null : null;
+  const owner = info.kind === 'group' && info.role === 'owner' && !venue;
   const peer = info.peer;
   const reasons = x.post.reasons as Record<string, string>;
   const leave = async () => {
-    if (!(await confirm(ch.leave, ch.leaveConfirm, ch.leave, t.cancel, true))) return;
-    try { await api.chatLeave(id); router.dismissTo('/chat'); } catch (e) { setErr(errorText(e, t, ch.errors)); }
+    if (!(await confirm(venue ? x.venue.leave : ch.leave, venue ? x.venue.leaveConfirm : ch.leaveConfirm, venue ? x.venue.leave : ch.leave, t.cancel, true))) return;
+    try { if (venue) await api.venueLeave(venue.id); else await api.chatLeave(id); router.dismissTo('/chat'); } catch (e) { setErr(errorText(e, t, ch.errors)); }
   };
   return (
     <Screen tabs title={convTitle(info, deleted)}>
@@ -45,7 +49,8 @@ export default function ChatInfo() {
       {!!ok && <Notice tone="good">{ok}</Notice>}
       {info.kind === 'group' ? (
         <>
-          <H2>{`${ch.members} · ${fill(ch.membersN, { n: info.membersCount })}`}</H2>
+          <H2>{venue ? `${LOCAL[locale].venue.membersList} · ${membersText(x.venue, info.membersCount)}` : `${ch.members} · ${fill(ch.membersN, { n: info.membersCount })}`}</H2>
+          {!!venue && info.members.length < info.membersCount && <Small>{fill(LOCAL[locale].venue.membersShown, { n: info.members.length, total: info.membersCount })}</Small>}
           <Card style={{ gap: 0 }}>
             {info.members.map((m, i) => (
               <View key={m.username ?? i} style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingVertical: 8 }}>
@@ -72,7 +77,8 @@ export default function ChatInfo() {
               <Btn label={ch.rename} disabled={!title.trim() || title.trim() === info.title} onPress={() => void run(async () => { await api.chatRename(id, title.trim()); })} />
             </Card>
           )}
-          {info.state === 'active' && <Btn kind="danger" label={ch.leave} onPress={() => void leave()} />}
+          {!!venue && info.state === 'active' && <Btn icon={info.muted ? 'notifications-outline' : 'notifications-off-outline'} label={info.muted ? x.venue.unmute : x.venue.mute} testID="venue-mute" onPress={() => void run(async () => { await api.venueMute(venue.id, !info.muted); })} />}
+          {info.state === 'active' && <Btn kind="danger" label={venue ? x.venue.leave : ch.leave} onPress={() => void leave()} />}
         </>
       ) : peer?.username ? (
         <>

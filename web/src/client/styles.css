@@ -1,5 +1,5 @@
 /* Mobile-first. Logical properties only (inline/block), so RTL and LTR share one stylesheet. */
-/* RallyAlley type: Assistant for text, Karantina for the wordmark, page titles, times and prices. Self-hosted. */
+/* VolleyAlley type: Assistant for text, Karantina for the wordmark, page titles, times and prices. Self-hosted. */
 @font-face { font-family: Assistant; src: url('/fonts/Assistant-hebrew.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
 @font-face { font-family: Assistant; src: url('/fonts/Assistant-latin.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: Karantina; src: url('/fonts/Karantina-400-hebrew.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
@@ -8,11 +8,11 @@
 @font-face { font-family: Karantina; src: url('/fonts/Karantina-700-latin.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
   /* the names are older than the palette: --navy is "night", --court is "turf blue" (the primary colour) */
-  --navy: #0C1524;
+  --navy: #0A1F16;
   --court: #1B5BD0;
   --court-soft: #E3ECFC;
   /* ball yellow: time chips and timestamps, the upload button, the price tag of the marketplace icon. Text on it is --ink. */
-  --ball: #D6F23A;
+  --ball: #B8F53B;
   --ink: #101B2D;
   --muted: #516079;
   --line: #D5DDE8;
@@ -604,3 +604,39 @@ input.numin { inline-size: 7em; }
 .people.players { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 /* A portrait clip on a phone: the pinned player must leave room to read the report under it. */
 @media (max-width: 640px) and (max-height: 1000px) { .player .frame { max-block-size: 34vh; } .player { gap: 6px; } }
+
+/* ---- highlight reel ---- */
+.reelbox { inline-size: min(100%, 300px); aspect-ratio: 9 / 16; border-radius: var(--r); overflow: hidden; background: var(--navy); flex: none; }
+.reelbox.sm { inline-size: 132px; }
+.reelbox video, .reelbox img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+.reelposter { position: relative; inline-size: 100%; block-size: 100%; padding: 0; border: 0; background: none; cursor: pointer; display: block; }
+.reelposter:focus-visible { outline: 3px solid #9cc0ff; outline-offset: -3px; }
+.playbtn { position: absolute; inset: 0; margin: auto; inline-size: 56px; block-size: 56px; border-radius: 50%; background: var(--ball); color: var(--navy); display: flex; align-items: center; justify-content: center; }
+.reelbox.sm .playbtn { inline-size: 44px; block-size: 44px; }
+.reelrow { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.reelrow > .grow { min-inline-size: 180px; flex: 1; }
+.reelcard { display: flex; }
+.pill.start { align-self: flex-start; margin-inline-start: 0; }
+.block { display: block; }
+.small.bad { color: var(--bad); font-weight: 700; }
+.tightlist { gap: 8px; }
+.tightlist > li { gap: 8px; }
+.offers { border-block-start: 1px solid var(--line); padding-block-start: 8px; }
+.seglist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.segrow { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.trims { display: flex; gap: 14px; flex-wrap: wrap; }
+.trim { display: inline-flex; align-items: center; gap: 6px; }
+.trim .btn { min-inline-size: 44px; min-block-size: 44px; font-size: 1.2rem; padding: 0; }
+.soundsegs { flex: 1; min-inline-size: 200px; }
+
+/* ---- venue communities ---- */
+.venuecard { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--line); border-inline-start: 5px solid var(--good); border-radius: 12px; padding: 10px 12px; }
+.venuecard.off { border-inline-start-color: var(--bad); }
+.venuecard .pill { margin-inline-start: 6px; }
+.vactions { flex-wrap: wrap; }
+.vactions .btn { min-block-size: 44px; }
+.vdl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
+.vdl dt { font-weight: 700; }
+.vdl dd { margin: 0; overflow-wrap: anywhere; }
+.avatar.venue { background: var(--good-soft); color: var(--good); }
+.venuecta { display: block; color: var(--muted); }

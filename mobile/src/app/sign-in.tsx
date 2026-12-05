@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, BRAND, errorText, fill, useApp } from '../lib/app';
+import { api, errorText, fill, useApp } from '../lib/app';
 import { Btn, Chip, Col, Field, H1, Notice, Row, Screen, Small, Txt } from '../ui/kit';
-import { Emblem } from '../ui/brand';
+import { BrandName, Emblem } from '../ui/brand';
 
 export default function SignIn() {
   const { who, setWho, signOut, t, x, locale, setLocale } = useApp();
@@ -46,7 +46,7 @@ export default function SignIn() {
     <Screen>
       <View style={{ alignItems: 'center', gap: 8, paddingTop: insets.top + 28, paddingBottom: 8 }}>
         <Emblem size={112} />
-        <Txt ltr size={34} weight="800" center style={{ letterSpacing: 0.5 }}>{BRAND}</Txt>
+        <BrandName size={34} center />
         <Small center>{s.tagline}</Small>
       </View>
 

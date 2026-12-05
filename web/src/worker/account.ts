@@ -6,6 +6,8 @@ import { HttpError, json, newId, now, readJson } from './lib';
 import { mailConfigured } from './mail';
 import { estimateLevel, validAnswers } from '../shared/level';
 import { avatarUrl, deletionEnabled, relationship, socialCounts } from './social';
+import { publishedReelFor } from './reels';
+import { isAdmin } from './venues';
 
 export const VISIBLE_FIELDS = ['city', 'age', 'gender', 'hand', 'style', 'level', 'courts', 'videoCount'] as const;
 const DEFAULT_VISIBILITY: Record<(typeof VISIBLE_FIELDS)[number], boolean> = { city: true, age: false, gender: false, hand: false, style: true, level: true, courts: true, videoCount: false };
@@ -50,6 +52,7 @@ export async function me(env: Env, s: Session) {
     city: u.city, age: u.age, gender: u.gender, hand: u.hand, style: u.style, visibility: visibilityOf(u),
     level: await latestLevel(env, u.id), courts: await courtsOf(env, u.id), videoCount: await videoCount(env, u.id),
     isPrivate: !!u.is_private, avatarUrl: avatarUrl(u.username, u.avatar_rev), social: await socialCounts(env, u.id), deletionEnabled: deletionEnabled(env),
+    isAdmin: await isAdmin(env, u.id),
   };
 }
 
@@ -85,12 +88,14 @@ export async function routeAccount(req: Request, env: Env, p: string, m: string,
       ...rel, counts: { followers: c.followers, following: c.following, posts: c.posts },
     };
     // a private profile shows a stranger its name, picture and counts, and nothing else
-    if (!rel.canSeePosts && !rel.isMe) return json({ ...head, restricted: true, city: null, age: null, gender: null, hand: null, style: null, level: null, courts: null, videoCount: null });
+    if (!rel.canSeePosts && !rel.isMe) return json({ ...head, restricted: true, reel: null, city: null, age: null, gender: null, hand: null, style: null, level: null, courts: null, videoCount: null });
     // the community profile: only what the member chose to show; never e-mail, analyses or account details
     const vis = visibilityOf(u);
     const lvl = vis.level ? await latestLevel(env, u.id) : null;
     return json({
       ...head, restricted: false,
+      // the finished reel only: never its sources, its draft or the analyses behind it
+      reel: await publishedReelFor(env, u.id, s.userId),
       city: vis.city ? u.city : null, age: vis.age ? u.age : null, gender: vis.gender ? u.gender : null, hand: vis.hand ? u.hand : null, style: vis.style ? u.style : null,
       level: lvl ? { level: lvl.level, source: lvl.source } : null,
       courts: vis.courts ? await courtsOf(env, u.id) : null,

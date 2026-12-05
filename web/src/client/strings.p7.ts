@@ -1,8 +1,8 @@
-// The RallyAlley shell (top bar, avatar menu, upload sheet) and the second-hand racket marketplace.
+// The VolleyAlley shell (top bar, avatar menu, upload sheet) and the second-hand racket marketplace.
 const he = {
   aiCoach: 'מאמן AI',
   shell: {
-    home: 'RallyAlley, מעבר לפיד',
+    home: 'VolleyAlley, מעבר לפיד',
     menu: 'התפריט של {name}',
     menuRequests: 'התפריט של {name}, {n} בקשות מעקב ממתינות',
     myProfile: 'הפרופיל שלי',
@@ -22,7 +22,7 @@ const he = {
   },
   market: {
     title: 'מחבטים יד שנייה',
-    disclaimer: 'RallyAlley לא מעורבת בתשלום ולא בודקת את המחבטים. בדקו את המחבט לפני הקנייה.',
+    disclaimer: 'VolleyAlley לא מעורבת בתשלום ולא בודקת את המחבטים. בדקו את המחבט לפני הקנייה.',
     search: 'חיפוש לפי מותג או דגם',
     shapeFilter: 'סינון לפי צורה',
     allShapes: 'כל הצורות',
@@ -224,7 +224,7 @@ const he = {
 const en: typeof he = {
   aiCoach: 'AI coach',
   shell: {
-    home: 'RallyAlley, go to the feed',
+    home: 'VolleyAlley, go to the feed',
     menu: "{name}'s menu",
     menuRequests: "{name}'s menu, {n} follow requests waiting",
     myProfile: 'My profile',
@@ -244,7 +244,7 @@ const en: typeof he = {
   },
   market: {
     title: 'Second-hand rackets',
-    disclaimer: 'RallyAlley is not involved in the payment and does not inspect the rackets. Check the racket before you buy.',
+    disclaimer: 'VolleyAlley is not involved in the payment and does not inspect the rackets. Check the racket before you buy.',
     search: 'Search by brand or model',
     shapeFilter: 'Filter by shape',
     allShapes: 'All shapes',

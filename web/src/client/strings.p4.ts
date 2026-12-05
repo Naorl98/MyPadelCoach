@@ -62,7 +62,7 @@ const he = {
     shareNone: 'אין שיחות פעילות. פתחו שיחה ואז שתפו.',
     system: {
       created: '{name} פתח/ה את הקבוצה', joined: '{name} הצטרף/ה', left: '{name} יצא/ה מהקבוצה', removed: '{name} הסיר/ה חבר מהקבוצה', renamed: '{name} שינה/תה את שם הקבוצה',
-      game_cancelled: '{name} ביטל/ה את המשחק', game_updated: '{name} עדכן/ה את פרטי המשחק',
+      game_cancelled: '{name} ביטל/ה את המשחק', game_updated: '{name} עדכן/ה את פרטי המשחק', game_full: 'המשחק התמלא',
     } as Record<string, string>,
     errors: {
       user_not_found: 'לא נמצא משתמש בשם הזה.', self: 'אי אפשר לפתוח שיחה עם עצמך.', cannot_message: 'לא ניתן לשלוח הודעה למשתמש הזה.', request_pending: 'הבקשה עדיין ממתינה לאישור. אפשר יהיה להמשיך אחרי שתאושר.',
@@ -165,7 +165,7 @@ const en: typeof he = {
     shareNone: 'No active conversations. Start one, then share.',
     system: {
       created: '{name} created the group', joined: '{name} joined', left: '{name} left the group', removed: '{name} removed a member', renamed: '{name} renamed the group',
-      game_cancelled: '{name} cancelled the game', game_updated: '{name} updated the game details',
+      game_cancelled: '{name} cancelled the game', game_updated: '{name} updated the game details', game_full: 'The game is full',
     },
     errors: {
       user_not_found: 'No user with that name.', self: 'You cannot start a conversation with yourself.', cannot_message: 'You cannot message this user.', request_pending: 'Your request is still waiting. You can continue once it is accepted.',

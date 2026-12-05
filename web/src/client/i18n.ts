@@ -4,7 +4,7 @@
 import { createContext, useContext } from 'react';
 
 const he = {
-  appName: 'RallyAlley',
+  appName: 'VolleyAlley',
   tagline: 'מאמן הפאדל שלך, מתוך הווידאו',
   newAnalysis: 'ניתוח חדש',
   history: 'הניתוחים שלי',
@@ -227,7 +227,7 @@ const he = {
 };
 
 const en: typeof he = {
-  appName: 'RallyAlley',
+  appName: 'VolleyAlley',
   tagline: 'Your padel coach, straight from the video',
   newAnalysis: 'New analysis',
   history: 'My analyses',

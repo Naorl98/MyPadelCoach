@@ -36,11 +36,11 @@ export async function pickVideo(from: 'camera' | 'library'): Promise<PickedVideo
   return { uri: a.uri, name, size, type: blob?.type || a.mimeType || '', duration: a.duration ? a.duration / 1000 : null, blob };
 }
 
-export function validateVideo(v: PickedVideo): FileProblem | null {
+export function validateVideo(v: PickedVideo, maxBytes = MAX_BYTES): FileProblem | null {
   const ext = v.name.toLowerCase().split('.').pop() ?? '';
   if (!['mp4', 'mov', 'm4v'].includes(ext) && !['video/mp4', 'video/quicktime', 'video/x-m4v'].includes(v.type)) return 'type';
   if (v.size === 0) return 'empty';
-  if (v.size > MAX_BYTES) return 'size';
+  if (v.size > maxBytes) return 'size';
   return null;
 }
 
@@ -170,4 +170,25 @@ export async function uploadVideo(v: PickedVideo, o: UploadOptions): Promise<str
   await api.completeUpload(videoId);
   await forget(v);
   return videoId;
+}
+
+// ---- a new source for the highlight reel: the same parts, sent to the reel's own upload ----
+export const REEL_MAX_BYTES = 300 * 1024 ** 2;
+
+/**
+ * Uploads a video from the phone as a source of the member's highlight reel. Resolves with the source id.
+ * Rejects with Cancelled or ApiError; an upload that did not finish is removed from the draft (when the server can be reached).
+ */
+export async function uploadReelSource(v: PickedVideo, o: { onProgress: (sentBytes: number, totalBytes: number) => void; cancel: Canceller }): Promise<string> {
+  const ext = v.name.toLowerCase().split('.').pop();
+  const made = await api.reelUploadStart(v.name, v.size, v.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'));
+  try {
+    await putParts(v, `/api/reel/sources/${made.id}`, made.partSize, new Set(), (sent) => o.onProgress(sent, v.size), o.cancel);
+    if (o.cancel.cancelled) throw new Cancelled();
+    await api.reelUploadComplete(made.id);
+  } catch (e) {
+    await api.reelRemoveSource(made.id).catch(() => undefined);
+    throw e;
+  }
+  return made.id;
 }

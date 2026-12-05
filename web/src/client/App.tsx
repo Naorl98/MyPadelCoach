@@ -9,6 +9,8 @@ import { Compose } from './pages/Compose';
 import { Feed } from './pages/Feed';
 import { PostPage } from './pages/PostPage';
 import { Profile, UserList, UserPage } from './pages/Profile';
+import { ReelEditor } from './pages/Reel';
+import { VenueAdminPage, VenuePage, VenuesHome } from './pages/Venues';
 import { AccountPage, BlockedPage, DeleteAccount, Goodbye, LegalPage, RequestsPage, SessionsPage, Settings, SupportPage } from './pages/Settings';
 import type { LegalDoc } from './api';
 import { applyLocale, detectLocale, DICTS, I18n, Locale } from './i18n';
@@ -87,6 +89,7 @@ export function App() {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', refreshUnread); };
   }, [registered, refreshUnread]);
   useEffect(() => { if (!route.startsWith('/chat')) refreshUnread(); }, [route, refreshUnread]);
+  const venueId = one(/^\/chat\/venues\/(c_[A-Za-z0-9_]+)$/);
   const convId = one(/^\/chat\/(t_[a-z0-9]+)$/), chatTo = one(/^\/chat\/to\/([^/]+)$/), sharePost = one(/^\/chat\/share\/(p_[a-z0-9]+)$/);
   const composeFrom = /^\/post\/new\/(v_[a-z0-9]+)(?:\/([\d.]+)-([\d.]+))?$/.exec(route);
   const postId = one(/^\/p\/(p_[a-z0-9]+)$/);
@@ -102,6 +105,7 @@ export function App() {
   else if (route === '/new') page = <NewAnalysis />;
   else if (route === '/profile') page = <Profile />;
   else if (route === '/profile/edit') page = <Profile edit />;
+  else if (route === '/profile/reel') page = <ReelEditor />;
   else if (route === '/settings') page = <Settings />;
   else if (route === '/settings/account') page = <AccountPage />;
   else if (route === '/settings/requests') page = <RequestsPage />;
@@ -123,6 +127,9 @@ export function App() {
   else if (postId) page = <PostPage id={postId} />;
   else if (route === '/chat') page = <ChatHome onSeen={refreshUnread} />;
   else if (route === '/chat/new') page = <NewChat />;
+  else if (route === '/chat/venues') page = <VenuesHome />;
+  else if (route === '/chat/venues/admin') page = <VenueAdminPage />;
+  else if (venueId) page = <VenuePage key={venueId} id={venueId} />;
   else if (chatTo) page = <NewChat to={decodeURIComponent(chatTo)} />;
   else if (sharePost) page = <SharePick postId={sharePost} />;
   else if (convId) page = <Conversation key={convId} id={convId} onSeen={refreshUnread} />;

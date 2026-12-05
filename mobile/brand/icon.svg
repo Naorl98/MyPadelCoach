@@ -1,10 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><rect width="1024" height="1024" fill="#0A1F16"/><g transform="translate(512 512) scale(0.84) translate(-612 -535)">
-  <path fill="#B8F53B" d="M444 716 C318 652 214 540 214 404 C214 262 318 158 462 158 L612 146 L716 172 L786 222 L912 318 L918 364 L872 412 L760 446 L722 506 C708 590 632 668 532 716 L532 872 C532 898 512 912 488 912 C464 912 444 898 444 872 Z"/>
-  <g fill="#0A1F16">
-    <path d="M922 360 L712 372 L664 346 L694 402 L884 398 Z"/>
-    <path d="M618 226 L772 262 L800 308 L676 298 Z"/>
-    <rect x="430" y="742" width="116" height="20"/>
-    <circle cx="372" cy="318" r="37"/><circle cx="484" cy="318" r="37"/><circle cx="316" cy="416" r="37"/><circle cx="428" cy="416" r="37"/><circle cx="540" cy="416" r="37"/><circle cx="372" cy="514" r="37"/><circle cx="484" cy="514" r="37"/><circle cx="596" cy="514" r="37"/><circle cx="428" cy="612" r="37"/><circle cx="540" cy="612" r="37"/>
-  </g>
-  <path fill="#B8F53B" d="M712 256 L734 262 L728 300 L706 298 Z"/>
-  <path fill="#B8F53B" d="M900 372 L962 366 L1006 338 L982 380 L1012 414 L960 400 L896 398 Z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><rect width="1024" height="1024" fill="#0A1F16"/><path d="M1100 560 L724 830 L870 1100 L1100 1100 Z" fill="#0D2A1D" stroke="#1D4A35" stroke-width="28" stroke-linejoin="round"/><g transform="translate(512 512) scale(0.92) translate(-504 -536)"><mask id="r0" maskUnits="userSpaceOnUse" x="-300" y="-300" width="600" height="960"><g fill="#fff"><ellipse rx="262" ry="270"/><path d="M-200 160 L200 160 L62 400 L-62 400 Z"/><rect x="-62" y="360" width="124" height="262" rx="34"/></g>
+    <g fill="#000"><circle cx="-58" cy="-168" r="36"/><circle cx="58" cy="-168" r="36"/><circle cx="-174" cy="-56" r="36"/><circle cx="-58" cy="-56" r="36"/><circle cx="58" cy="-56" r="36"/><circle cx="174" cy="-56" r="36"/><circle cx="-174" cy="56" r="36"/><circle cx="-58" cy="56" r="36"/><circle cx="58" cy="56" r="36"/><circle cx="174" cy="56" r="36"/><circle cx="-58" cy="168" r="36"/><circle cx="58" cy="168" r="36"/>
+    <path d="M-108 286 L-18 286 L-18 384 L-48 384 Z"/><path d="M108 286 L18 286 L18 384 L48 384 Z"/><rect x="-70" y="436" width="140" height="18"/></g></mask>
+  <g transform="translate(596 404) rotate(38)"><rect x="-300" y="-300" width="600" height="960" fill="#F1F6EC" mask="url(#r0)"/></g>
+  <circle cx="232" cy="262" r="88" fill="#B8F53B"/></g></svg>

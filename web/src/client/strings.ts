@@ -7,6 +7,7 @@ import { P4 } from './strings.p4';
 import { P5 } from './strings.p5';
 import { P6 } from './strings.p6';
 import { P7 } from './strings.p7';
+import { P8 } from './strings.p8';
 
 const he = {
   tabs: { feed: 'פיד', coach: 'המאמן שלי', upload: 'העלאה', market: 'יד שנייה', chat: 'צ׳אט' },
@@ -88,7 +89,7 @@ const en: typeof he = {
   },
 };
 
-const X = { he: { ...he, ...P2.he, ...P3.he, ...P4.he, ...P5.he, ...P6.he, ...P7.he }, en: { ...en, ...P2.en, ...P3.en, ...P4.en, ...P5.en, ...P6.en, ...P7.en } };
+const X = { he: { ...he, ...P2.he, ...P3.he, ...P4.he, ...P5.he, ...P6.he, ...P7.he, ...P8.he }, en: { ...en, ...P2.en, ...P3.en, ...P4.en, ...P5.en, ...P6.en, ...P7.en, ...P8.en } };
 export type XStrings = typeof X.he;
 /** Both languages, for clients that do not use the web I18n context (the native app). */
 export const XDICTS = X;

@@ -3,6 +3,7 @@
   POST /v1/jobs              (HMAC-signed by the Worker) accept a job -> 202; 429 when at capacity
   POST /v1/jobs/{id}/cancel  (HMAC-signed) stop a job
   POST /v1/clips             (HMAC-signed) cut one short clip for a community post
+  POST /v1/reels             (HMAC-signed) choose excerpts and render a vertical highlight reel
   GET  /healthz
 
 A job is persisted to WORK_DIR/{job_id}/job.json before it is acknowledged. On startup, unfinished
@@ -31,6 +32,7 @@ from padelcv.clip import cut_clip
 from padelcv.export import export_artifacts
 from padelcv.media import MediaError
 from padelcv.pipeline import Ingest, IngestOptions
+from padelcv.reel import render_reel
 
 SECRET = os.environ.get("SERVICE_SECRET", "")
 WORK_DIR = os.environ.get("WORK_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "work", "jobs"))
@@ -321,6 +323,69 @@ async def create_clip(request: Request):
             return JSONResponse({"error": "at capacity"}, status_code=429)
         active_clips.add(key)
     clip_pool.submit(run_clip, spec)
+    return JSONResponse({"accepted": True}, status_code=202)
+
+
+# ---- highlight reels ---------------------------------------------------------------------------------
+# Longer than a clip (several sources, up to a minute of output), so reels have their own single worker and
+# do not hold up feed clips.
+reel_pool = ThreadPoolExecutor(max_workers=1)
+active_reels: set[str] = set()
+MAX_QUEUED_REELS = 3
+
+
+def run_reel(spec: dict) -> None:
+    key = f"{spec['reel_id']}:{spec['token']}"
+    wd = os.path.join(os.path.dirname(WORK_DIR), "reels", f"{spec['reel_id']}-{spec['token']}")
+    done = {"token": spec["token"], "ok": False}
+    try:
+        info = render_reel(spec, wd)
+        _put_file(spec["upload_url"], "reel.mp4", os.path.join(wd, "reel.mp4"), "video/mp4")
+        _put_file(spec["upload_url"], "poster.jpg", os.path.join(wd, "poster.jpg"), "image/jpeg")
+        done.update(ok=True, **info)
+        log.info("reel %s ready: %.1fs, %d excerpts", spec["reel_id"], info["duration"], len(info["segments"]))
+    except Cancelled:
+        log.info("reel %s superseded", spec["reel_id"])
+        done = None
+    except MediaError as e:
+        log.warning("reel %s failed: %s", spec["reel_id"], e)
+        done.update(error=str(e)[:200], retryable=False)
+    except Exception as e:  # noqa: BLE001
+        log.warning("reel %s failed: %s", spec["reel_id"], type(e).__name__)
+        done.update(error="reel processing failed", retryable=True)
+    finally:
+        shutil.rmtree(wd, ignore_errors=True)  # no footage and no intermediate stays on this machine
+        with lock:
+            active_reels.discard(key)
+    if done is not None:
+        try:
+            _post(spec["callback_url"], done)
+        except Exception:  # noqa: BLE001
+            log.warning("could not report reel %s; the Worker sweeper will retry it", spec["reel_id"])
+
+
+@app.post("/v1/reels")
+async def create_reel(request: Request):
+    raw = await request.body()
+    if not verify(request.headers.get("x-mpc-signature"), raw):
+        raise HTTPException(401, "bad signature")
+    spec = json.loads(raw)
+    for k in ("reel_id", "token", "upload_url", "callback_url"):
+        if not isinstance(spec.get(k), str) or not spec[k]:
+            raise HTTPException(400, f"missing {k}")
+    if not spec["reel_id"].replace("_", "").isalnum() or not spec["token"].replace("_", "").replace("-", "").isalnum():
+        raise HTTPException(400, "bad reel id")
+    srcs = spec.get("sources")
+    if not isinstance(srcs, list) or not 1 <= len(srcs) <= 12 or any(not isinstance(s.get("id"), str) or not isinstance(s.get("url"), str) for s in srcs):
+        raise HTTPException(400, "bad sources")
+    key = f"{spec['reel_id']}:{spec['token']}"
+    with lock:
+        if key in active_reels:
+            return JSONResponse({"accepted": True, "duplicate": True}, status_code=202)
+        if len(active_reels) >= MAX_QUEUED_REELS:
+            return JSONResponse({"error": "at capacity"}, status_code=429)
+        active_reels.add(key)
+    reel_pool.submit(run_reel, spec)
     return JSONResponse({"accepted": True}, status_code=202)
 
 

@@ -13,7 +13,7 @@ export const names = (s: string) => s.split(/[\s,]+/).map((v) => v.replace(/^@/,
 /** A short, readable name for a signed-in device, from the label the server kept (a user-agent string). */
 export function deviceLabel(ua: string | null): string | null {
   if (!ua) return null;
-  if (/vibora|expo|okhttp|CFNetwork|Darwin/i.test(ua)) return /Android|okhttp/i.test(ua) ? 'Víbora · Android' : 'Víbora · iPhone';
+  if (/vibora|expo|okhttp|CFNetwork|Darwin/i.test(ua)) return /Android|okhttp/i.test(ua) ? 'VolleyAlley · Android' : 'VolleyAlley · iPhone';
   const browser = /Edg(e|A|iOS)?\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /Firefox\/|FxiOS\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : null;
   const os = /iPhone|iPod/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : null;
   return [browser, os].filter(Boolean).join(' · ') || null;

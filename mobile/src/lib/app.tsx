@@ -10,7 +10,7 @@ import { ApiError, createClient, type TokenStore } from './client';
 export { ApiError };
 /** The existing production Worker. The browser preview goes through a same-origin proxy instead (scripts/preview.mjs). */
 export const SERVER = 'https://my-padel-coach.naorlad98.workers.dev';
-export const BRAND = 'Víbora';
+export const BRAND = 'VolleyAlley';
 const web = Platform.OS === 'web';
 
 // ---- small device storage: secure storage on the phone, localStorage in the browser preview ----
@@ -34,7 +34,7 @@ export const api = client.api;
 export const media = (path: string | null | undefined) => (path ? { uri: client.url(path), headers: client.authHeaders() } : null);
 
 // ---- strings: the website's dictionaries, with the product name of the app ----
-const rebrand = <T,>(v: T): T => (typeof v === 'string' ? (v.replace(/RallyAlley/g, BRAND) as T) : Array.isArray(v) ? (v.map(rebrand) as T) : v && typeof v === 'object' ? (Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rebrand(x)])) as T) : v);
+const rebrand = <T,>(v: T): T => (typeof v === 'string' ? (v.replace(/RallyAlley|Víbora/g, BRAND) as T) : Array.isArray(v) ? (v.map(rebrand) as T) : v && typeof v === 'object' ? (Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rebrand(x)])) as T) : v);
 const T: Record<Locale, Strings> = { he: rebrand(DICTS.he), en: rebrand(DICTS.en) };
 const X: Record<Locale, XStrings> = { he: rebrand(XDICTS.he), en: rebrand(XDICTS.en) };
 export { fill };

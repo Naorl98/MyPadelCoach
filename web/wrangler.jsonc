@@ -9,7 +9,7 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/media/*", "/internal/*", "/pm/*", "/p/*", "/u/*"]
+    "run_worker_first": ["/api/*", "/media/*", "/internal/*", "/pm/*", "/rm/*", "/p/*", "/u/*"]
   },
   "vars": {
     "ENVIRONMENT": "local",
@@ -48,8 +48,13 @@
         "PUBLIC_BASE_URL": "https://my-padel-coach.naorlad98.workers.dev",
       // Sender for verification codes and password resets. The domain is verified in the Resend account;
       // the key (RESEND_API_KEY, a Worker secret) is a sending-only key scoped to this domain.
-      "MAIL_FROM": "RallyAlley <no-reply@nakama-software.com>",
-        "MAX_UPLOAD_BYTES": "8589934592"
+      "MAIL_FROM": "VolleyAlley <no-reply@nakama-software.com>",
+        "MAX_UPLOAD_BYTES": "8589934592",
+        // Venue discovery. Google is asked for place ids only (field mask places.id,nextPageToken: the
+        // "Text Search Essentials (IDs Only)" SKU). The key is the Worker secret GOOGLE_PLACES_API_KEY.
+        // "off" here stops Google discovery whatever the admin page says.
+        "VENUE_SYNC_GOOGLE": "on",
+        "VENUE_SYNC_REQUEST_CAP": "120"
       },
       "d1_databases": [
         { "binding": "DB", "database_name": "my-padel-coach", "database_id": "f0d4744d-a356-4e79-9d66-bffb3c4b697d", "migrations_dir": "migrations" }

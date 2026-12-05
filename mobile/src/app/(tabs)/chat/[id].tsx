@@ -1,13 +1,17 @@
 // One conversation: messages, shared clips and listings, game cards, and the composer above the keyboard.
+// A venue community also pins the venue's card on top: its details, quick actions and the community menu.
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Pressable, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { ConvInfo, Game, Msg } from '../../../../../web/src/client/api';
 import { utcToIsrael } from '../../../../../web/src/shared/time';
 import { api, errorText, fill, media, useApp } from '../../../lib/app';
+import { LOCAL } from '../../../lib/strings';
 import { Btn, C, Card, IconBtn, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm, price } from '../../../ui/market';
+import { VenueActions, VenueDetails, VenueReport, membersText } from '../../../ui/venue';
 import { convTitle } from './index';
 
 export const gameWhen = (ms: number) => { const s = utcToIsrael(ms); return `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11)}`; };
@@ -15,7 +19,7 @@ export const gameWhen = (ms: number) => { const s = utcToIsrael(ms); return `${s
 export default function Conversation() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, x, locale } = useApp();
-  const ch = x.chat, g = x.game;
+  const ch = x.chat, g = x.game, v = x.venue;
   const { row, rtl } = useDir();
   const [info, setInfo] = useState<ConvInfo | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -26,6 +30,8 @@ export default function Conversation() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [menu, setMenu] = useState(false);
   const cursor = useRef({ last: 0, gsince: 0, loaded: false, busy: false });
   const list = useRef<ComponentRef<typeof FlatList<Msg>>>(null);
   const deleted = locale === 'he' ? 'חשבון שנמחק' : 'Deleted account';
@@ -74,7 +80,7 @@ export default function Conversation() {
     const body = text.trim();
     if (!body || busy) return;
     setBusy(true); setErr(null);
-    try { await api.chatSend(id, { body }); setText(''); await poll(); } catch (e) { setErr(errorText(e, t, ch.errors)); } finally { setBusy(false); }
+    try { await api.chatSend(id, { body }); setText(''); await poll(); } catch (e) { setErr(errorText(e, t, { ...v.errors, ...ch.errors })); if ((e as { code?: string }).code === 'venue_closed') void loadInfo(); } finally { setBusy(false); }
   };
   const answer = async (accept: boolean) => {
     setBusy(true);
@@ -85,20 +91,35 @@ export default function Conversation() {
     try { merge([(await api.gameAct(gm.id, what)).game]); setErr(null); } catch (e) { setErr(errorText(e, t, g.errors)); }
   };
 
+  const venue = info?.kind === 'group' ? info.venue ?? null : null;
+  const propose = () => router.push({ pathname: '/chat/game', params: { conv: id, ...(venue ? { venue: venue.name } : {}) } });
+  const mute = async () => {
+    if (!venue || !info) return;
+    try { const r = await api.venueMute(venue.id, !info.muted); setInfo({ ...info, muted: r.muted }); setErr(null); } catch (e) { setErr(errorText(e, t, v.errors)); }
+  };
+  const leaveCommunity = async () => {
+    if (!venue || !(await confirm(v.leave, v.leaveConfirm, v.leave, t.cancel, true))) return;
+    try { await api.venueLeave(venue.id); router.dismissTo('/chat'); } catch (e) { setErr(errorText(e, t, v.errors)); }
+  };
+
   const gameCard = (gm: Game) => {
     const past = gm.startsAt < Date.now();
+    // the server names the state; an older server leaves it to the fields it always sent
+    const state = gm.state ?? (gm.status === 'cancelled' ? 'cancelled' : past ? 'expired' : gm.left === 0 ? 'full' : 'open');
+    const live = gm.state ? state === 'open' || state === 'full' : gm.status === 'open' && !past;
     return (
       <Card style={{ gap: 6, alignSelf: 'stretch' }}>
-        <Txt weight="700">{gm.court.name}{gm.court.city ? `, ${gm.court.city}` : ''}</Txt>
+        <Txt weight="700">{gm.court.name}{gm.court.city ? `, ${gm.court.city}` : ''}{gm.courtNo ? ` · ${fill(v.courtNoShort, { n: gm.courtNo })}` : ''}</Txt>
         <Txt tone="lime" weight="700" ltr style={{ textAlign: rtl ? 'right' : 'left' }}>{gameWhen(gm.startsAt)}</Txt>
         <Small>{g.israelTime} · {fill(g.organizer, { name: gm.organizer.name ?? gm.organizer.username ?? deleted })}</Small>
+        {!!gm.level && <Small tone="ink">{fill(v.levelShort, { level: gm.level })}</Small>}
         {!!gm.note && <Txt size={14.5}>{gm.note}</Txt>}
         <Small>{gm.players.map((p) => p.name ?? p.username ?? deleted).join(', ')}</Small>
-        <Small tone={gm.status === 'cancelled' ? 'danger' : 'muted'}>{gm.status === 'cancelled' ? g.cancelled : past ? g.past : gm.left === 0 ? g.full : gm.left === 1 ? g.left1 : fill(g.left, { n: gm.left })}</Small>
-        {gm.status === 'open' && !past && (
+        <Small tone={state === 'cancelled' ? 'danger' : 'muted'}>{state === 'cancelled' ? g.cancelled : state === 'expired' ? (gm.state ? v.expired : g.past) : state === 'full' ? g.full : gm.left === 1 ? g.left1 : fill(g.left, { n: gm.left })}</Small>
+        {live && (
           <Row wrap>
             {gm.joined ? <Btn small label={g.leave} onPress={() => void act(gm, 'leave')} /> : gm.left > 0 ? <Btn small kind="primary" label={g.join} onPress={() => void act(gm, 'join')} /> : null}
-            {gm.isOrganizer && <Btn small label={g.edit} onPress={() => router.push({ pathname: '/chat/game', params: { conv: id, game: gm.id, courtId: gm.court.id, courtName: gm.court.name, at: utcToIsrael(gm.startsAt), capacity: String(gm.capacity), note: gm.note } })} />}
+            {gm.isOrganizer && <Btn small label={g.edit} onPress={() => router.push({ pathname: '/chat/game', params: { conv: id, game: gm.id, courtId: gm.court.id, courtName: gm.court.name, at: utcToIsrael(gm.startsAt), capacity: String(gm.capacity), note: gm.note, ...(venue ? { venue: venue.name, courtNo: gm.courtNo ?? '', level: gm.level ?? '' } : {}) } })} />}
             {gm.isOrganizer && <Btn small kind="danger" label={g.cancel} onPress={() => void act(gm, 'cancel')} />}
           </Row>
         )}
@@ -141,18 +162,22 @@ export default function Conversation() {
   };
 
   const title = info ? convTitle(info, deleted) : '';
-  const canWrite = !!info && !gone && (info.state === 'active') && !(info.kind === 'direct' && info.peer?.blocked);
+  const closed = !!venue?.closed;
+  const canWrite = !!info && !gone && (info.state === 'active') && !(info.kind === 'direct' && info.peer?.blocked) && !closed;
   const composer = canWrite ? (
     <View style={{ flexDirection: row, gap: 8, alignItems: 'flex-end' }}>
       <TextInput value={text} onChangeText={setText} placeholder={ch.write} placeholderTextColor={C.muted} multiline maxLength={1000} accessibilityLabel={ch.write}
         style={{ flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.ink, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} />
       <View style={rtl ? { transform: [{ scaleX: -1 }] } : undefined}><IconBtn name="send" label={ch.send} color={text.trim() ? C.lime : C.muted} onPress={() => void send()} /></View>
     </View>
-  ) : undefined;
+  ) : closed && info?.state === 'active' && !gone ? <Small center>{v.closedNote}</Small> : undefined;
+  const place = venue ? [venue.city, venue.address].filter(Boolean).join(' · ') : '';
 
   return (
     <Screen tabs title={title} scroll={false} footer={composer}
-      right={info && !gone ? <Row gap={2}>{info.state === 'active' && <IconBtn name="tennisball-outline" label={g.create} onPress={() => router.push({ pathname: '/chat/game', params: { conv: id } })} />}<IconBtn name="information-circle-outline" label={ch.info} onPress={() => router.push({ pathname: '/chat/info', params: { id } })} /></Row> : undefined}>
+      right={info && !gone ? <Row gap={2}>{info.state === 'active' && !venue && <IconBtn name="tennisball-outline" label={g.create} onPress={propose} />}{venue && info.state === 'active'
+        ? <IconBtn name="ellipsis-vertical" label={LOCAL[locale].venue.communityMenu} onPress={() => setMenu((on) => !on)} />
+        : <IconBtn name="information-circle-outline" label={ch.info} onPress={() => router.push({ pathname: '/chat/info', params: { id } })} />}</Row> : undefined}>
       {gone ? <Notice tone="warn">{ch.errors.not_found}</Notice> : !info ? (err ? <Notice tone="error">{err}</Notice> : <Loading label={t.loading} />) : (
         <>
           {info.state === 'requested' && (
@@ -169,6 +194,37 @@ export default function Conversation() {
           )}
           {info.kind === 'direct' && info.state === 'active' && peerState === 'requested' && <View style={{ padding: 12 }}><Small>{ch.pending}</Small></View>}
           {info.kind === 'direct' && info.peer?.blocked && <View style={{ padding: 12 }}><Small>{ch.blockedByMe}</Small></View>}
+          {!!venue && info.state === 'active' && (
+            <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }} testID="venue-card">
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} accessibilityLabel={`${venue.name}. ${details ? v.hideDetails : v.details}`} onPress={() => setDetails((on) => !on)} style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
+                <Ionicons name="location" size={20} color={C.lime} />
+                <View style={{ flex: 1 }}>
+                  <Txt weight="700" numberOfLines={1}>{venue.name}</Txt>
+                  {!!place && <Small numberOfLines={1}>{place}</Small>}
+                </View>
+                <Small tone="lime">{details ? v.hideDetails : v.details}</Small>
+                <Ionicons name={details ? 'chevron-up' : 'chevron-down'} size={18} color={C.lime} />
+              </Pressable>
+              <VenueActions venue={venue} onPropose={closed ? undefined : propose} />
+              {menu && (
+                <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 }} testID="community-menu">
+                  <Small>{membersText(v, info.membersCount)}</Small>
+                  <Row wrap>
+                    <Btn small icon={info.muted ? 'notifications-outline' : 'notifications-off-outline'} label={info.muted ? v.unmute : v.mute} onPress={() => void mute()} />
+                    <Btn small icon="people-outline" label={LOCAL[locale].venue.membersList} onPress={() => { setMenu(false); router.push({ pathname: '/chat/info', params: { id } }); }} />
+                    <Btn small kind="danger" label={v.leave} onPress={() => void leaveCommunity()} />
+                  </Row>
+                </View>
+              )}
+              {details && (
+                <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} keyboardShouldPersistTaps="handled">
+                  {!closed && <Small>{v.proposeHint}</Small>}
+                  <VenueDetails venue={venue} />
+                  <VenueReport venueId={venue.id} />
+                </ScrollView>
+              )}
+            </View>
+          )}
           {!!err && <View style={{ paddingHorizontal: 12 }}><Notice tone="error">{err}</Notice></View>}
           <FlatList ref={list} data={msgs} keyExtractor={(m) => String(m.id)} renderItem={({ item }) => bubble(item)} style={{ flex: 1 }}
             contentContainerStyle={{ padding: 12, gap: 8 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive"
