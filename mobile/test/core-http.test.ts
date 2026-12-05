@@ -2,7 +2,13 @@
 // client against the real Worker.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createClient, sessionFromSetCookie, type TokenStore } from '../src/lib/client';
+import { makeApi } from '../src/legacy/client/api';
+import { HttpClient, type HttpClientOptions } from '../src/core/http/HttpClient';
+import { sessionFromSetCookie } from '../src/core/session/cookie';
+import type { TokenStore } from '../src/core/session/TokenStore';
+
+/** The HttpClient with the app's API on top, wired as in src/core/services.ts. */
+const createClient = (o: HttpClientOptions) => { const http = new HttpClient(o); return Object.assign(http, { api: makeApi(http.request) }); };
 
 export const mem = (v: string | null = null): TokenStore & { v: string | null } => ({ v, async get() { return this.v; }, async set(t) { this.v = t; } });
 
@@ -155,4 +161,22 @@ test('a server fault or no network leaves the session alone; a revoked session a
   await c.api.logout();
   assert.equal(store.v, null);
   assert.deepEqual(c.authHeaders(), {});
+});
+
+test('uploads and downloads get the session headers, and a refusal ends only the session they were sent with', async () => {
+  const { f } = iosServer();
+  const store = mem();
+  const c = createClient({ base: 'https://x.test', store, mode: 'header', fetch: f });
+  let told = 0;
+  c.onSignedOut(() => told++);
+  assert.deepEqual(await c.authorize(), { headers: {}, token: null });
+  await c.api.login(login);
+  const auth = await c.authorize();
+  assert.deepEqual(auth, { headers: { Cookie: 'mpc_session=tok1' }, token: 'tok1' });
+  await c.rejected('tok0'); // refused with an older session
+  assert.equal(store.v, 'tok1');
+  assert.equal(told, 0);
+  await c.rejected(auth.token);
+  assert.equal(store.v, null);
+  assert.equal(told, 1);
 });

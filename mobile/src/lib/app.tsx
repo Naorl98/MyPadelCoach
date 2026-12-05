@@ -3,19 +3,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DICTS, fill, type Locale, type Strings } from '@/legacy/client/i18n';
 import { XDICTS, type XStrings } from '@/legacy/client/strings';
 import type { Who } from '@/legacy/client/api';
-import { config } from '@/core/config';
-import { deviceStore } from '@/core/storage/deviceStore';
-import { clearSystemCookies, sessionMode, sessionStore } from '@/core/session/sessionPlatform';
-import { ApiError, createClient } from './client';
+import { ApiError } from '@/core/http/ApiError';
+import { api, config, deviceStore, http } from '@/core/services';
+import { clearSystemCookies } from '@/core/session/sessionPlatform';
 
-export { ApiError };
+export { ApiError, api };
 /** The website the app links to. */
 export const SERVER = config.websiteUrl;
 export const BRAND = config.brand;
 export const kv = deviceStore;
-
-export const client = createClient({ base: config.apiBaseUrl, store: sessionStore, mode: sessionMode });
-export const api = client.api;
+export const client = http;
 /** An address the server gave (`/api/market/…/photos/front?r=3`) as an image or video source with the session attached. */
 export const media = (path: string | null | undefined) => (path ? { uri: client.url(path), headers: client.authHeaders() } : null);
 

@@ -1,14 +1,11 @@
 import type { Identity, Report } from '../shared/coach/types';
 import type { CalibrationCheck, MarkedPoint } from '../shared/court';
 import type { Angle } from '../shared/rackets';
+// The app's error type lives in core (one class for every request the app makes).
+import { ApiError } from '@/core/http/ApiError';
 
 export type { Angle };
-
-export class ApiError extends Error {
-  constructor(public status: number, public code: string, message?: string, public data?: unknown) {
-    super(message || code);
-  }
-}
+export { ApiError };
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: Blob): Promise<T> {
   let res: Response;
