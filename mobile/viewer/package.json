@@ -1,0 +1,5 @@
+{
+  "//": "The viewer is built by esbuild (viewer/build.mjs), not by Metro. ES-module mode, as it had under web/, keeps the bundled page identical.",
+  "private": true,
+  "type": "module"
+}
