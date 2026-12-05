@@ -1,34 +1,20 @@
 // App-wide state: the server client, who is signed in, and the interface language.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Networking, Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
 import { DICTS, fill, type Locale, type Strings } from '@/legacy/client/i18n';
 import { XDICTS, type XStrings } from '@/legacy/client/strings';
 import type { Who } from '@/legacy/client/api';
-import { ApiError, createClient, type TokenStore } from './client';
+import { config } from '@/core/config';
+import { deviceStore } from '@/core/storage/deviceStore';
+import { clearSystemCookies, sessionMode, sessionStore } from '@/core/session/sessionPlatform';
+import { ApiError, createClient } from './client';
 
 export { ApiError };
-/** The existing production Worker. The browser preview goes through a same-origin proxy instead (scripts/preview.mjs). */
-export const SERVER = 'https://my-padel-coach.naorlad98.workers.dev';
-export const BRAND = 'VolleyAlley';
-const web = Platform.OS === 'web';
+/** The website the app links to. */
+export const SERVER = config.websiteUrl;
+export const BRAND = config.brand;
+export const kv = deviceStore;
 
-// ---- small device storage: secure storage on the phone, localStorage in the browser preview ----
-export const kv = {
-  async get(key: string): Promise<string | null> {
-    try { return web ? globalThis.localStorage?.getItem(key) ?? null : await SecureStore.getItemAsync(key); } catch { return null; }
-  },
-  async set(key: string, value: string | null): Promise<void> {
-    try {
-      if (web) { if (value === null) globalThis.localStorage?.removeItem(key); else globalThis.localStorage?.setItem(key, value); }
-      else if (value === null) await SecureStore.deleteItemAsync(key);
-      else await SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
-    } catch { /* storage unavailable: the session lasts until the app closes */ }
-  },
-};
-const sessionStore: TokenStore = { get: () => (web ? Promise.resolve(null) : kv.get('vibora.session')), set: (t) => (web ? Promise.resolve() : kv.set('vibora.session', t)) };
-
-export const client = createClient({ base: web ? '' : SERVER, store: sessionStore, mode: web ? 'browser' : 'header' });
+export const client = createClient({ base: config.apiBaseUrl, store: sessionStore, mode: sessionMode });
 export const api = client.api;
 /** An address the server gave (`/api/market/…/photos/front?r=3`) as an image or video source with the session attached. */
 export const media = (path: string | null | undefined) => (path ? { uri: client.url(path), headers: client.authHeaders() } : null);
@@ -77,8 +63,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [setWhoState]);
   useEffect(() => {
-    // A build before this one let iOS keep a copy of the session cookie in its own jar. The app does not use the jar.
-    if (!web) { try { Networking.clearCookies(() => undefined); } catch { /* not available: nothing to clear */ } }
+    clearSystemCookies();
     void kv.get('vibora.lang').then((l) => { if (l === 'en' || l === 'he') setLoc(l); });
     void refresh();
     return client.onSignedOut(() => setWhoState({ state: 'none', deviceAnalyses: 0, mailAvailable: true }));

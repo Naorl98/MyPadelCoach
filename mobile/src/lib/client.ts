@@ -3,11 +3,11 @@
 // value in the secure storage of the platform, and sends it back in a Cookie header. Nothing here uses React
 // or React Native, so the same code is exercised by the Node tests against the real server.
 import { ApiError, makeApi, type Requester } from '@/legacy/client/api';
+import { SESSION_COOKIE as COOKIE, sessionFromSetCookie } from '@/core/session/cookie';
+import type { TokenStore } from '@/core/session/TokenStore';
 
-export { ApiError };
-export const COOKIE = 'mpc_session';
-
-export interface TokenStore { get(): Promise<string | null>; set(token: string | null): Promise<void> }
+export { ApiError, COOKIE, sessionFromSetCookie };
+export type { TokenStore };
 export interface ClientOptions {
   /** e.g. https://my-padel-coach.naorlad98.workers.dev ; '' for a same-origin browser preview */
   base: string;
@@ -15,14 +15,6 @@ export interface ClientOptions {
   /** 'header': send the stored session in a Cookie header (native, Node). 'browser': the cookie jar of the browser (web preview). */
   mode: 'header' | 'browser';
   fetch?: typeof fetch;
-}
-
-/** The session value from a Set-Cookie header: a string, '' when the server cleared it, undefined when absent. */
-export function sessionFromSetCookie(header: string | null | undefined): string | undefined {
-  if (!header) return undefined;
-  const m = new RegExp(`(?:^|[,;\\s])${COOKIE}=([^;,]*)`).exec(header);
-  if (!m) return undefined;
-  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
 }
 
 export function createClient(o: ClientOptions) {
