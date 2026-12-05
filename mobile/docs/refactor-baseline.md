@@ -13,7 +13,7 @@ Run from `mobile/`.
 | Check | Command | Baseline |
 |---|---|---|
 | Type check | `npm run typecheck` (app, then the 360° viewer) | passes |
-| Tests | `npm test` | 32 pass, 0 fail (19 at phase 0, plus 13 viewer tests moved in phase 1) |
+| Tests | `npm test` | 55 pass, 0 fail (19 at phase 0; 13 viewer tests moved in phase 1; 23 core tests added in phase 2) |
 | Lint | `npm run lint` | 0 errors, 42 warnings (listed below) |
 | Self-contained | nothing in `mobile/` imports from outside it; CI installs and builds `mobile/` alone | passes (since phase 1) |
 | iOS bundle | `npx expo export -p ios --output-dir <folder outside the repo>` | builds |

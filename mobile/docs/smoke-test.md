@@ -28,7 +28,13 @@ Write down the step number and what you saw for anything that fails.
 | 9 | Venues | Open the venue directory and one venue | Details and quick actions show |
 | 10 | Coach | Open an existing analysis report and play a finding | Video jumps to the moment of the finding |
 | 11 | Upload | Tap the plus, choose a short video for analysis | Upload progress moves and completes (processing may wait for the analysis service) |
-| 12 | Language | Switch to English in settings, then back to Hebrew | Text and layout direction flip at once |
+| 12 | Language | Switch to English in settings, then back to Hebrew | Text and layout direction flip at once; closing and reopening the app keeps the language |
+| 13 | Upload, large | Upload an analysis video larger than 16 MB (a minute or more of phone video) | Progress moves steadily through the whole file and completes |
+| 14 | Upload, resume | Start step 13 again with another video, close the app halfway, reopen, choose the same video | The upload continues from where it stopped instead of starting at 0% |
+| 15 | Feed clip | Tap the plus, post a short clip to the feed | The post opens and its clip plays |
+| 16 | Photo | Change your profile picture (or a listing photo) | The new picture shows |
+
+Steps 13 to 16 were added with phase 2, which replaced the uploaders. Delete test posts and analyses afterwards.
 
 ## Result
 
