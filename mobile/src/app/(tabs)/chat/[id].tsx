@@ -5,14 +5,15 @@ import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ConvInfo, Game, Msg } from '@/legacy/client/api';
 import { utcToIsrael } from '@/legacy/shared/time';
-import { api, errorText, fill, media, useApp } from '../../../lib/app';
+import { errorText, fill, media, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
 import { Btn, C, Card, IconBtn, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm, price } from '../../../ui/market';
 import { VenueActions, VenueDetails, VenueReport, membersText } from '../../../ui/venue';
 import { convTitle } from './index';
+import { chatApi, type ConvInfo, type Game, type Msg } from '@/features/chat';
+import { venuesApi } from '@/features/venues';
 
 export const gameWhen = (ms: number) => { const s = utcToIsrael(ms); return `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11)}`; };
 
@@ -38,7 +39,7 @@ export default function Conversation() {
 
   const merge = useCallback((gs: Game[]) => { if (gs.length) setGames((old) => ({ ...old, ...Object.fromEntries(gs.map((v) => [v.id, v])) })); }, []);
   const loadInfo = useCallback(async () => {
-    try { setInfo(await api.chat(id)); } catch (e) { if ((e as { status?: number }).status === 404) setGone(true); else setErr(errorText(e, t, ch.errors)); }
+    try { setInfo(await chatApi.chat(id)); } catch (e) { if ((e as { status?: number }).status === 404) setGone(true); else setErr(errorText(e, t, ch.errors)); }
   }, [id, t, ch.errors]);
   const canRead = !!info && (info.state === 'active' || (info.state === 'requested' && info.kind === 'direct'));
   const poll = useCallback(async () => {
@@ -47,7 +48,7 @@ export default function Conversation() {
     c.busy = true;
     try {
       const first = !c.loaded;
-      const r = await api.chatMessages(id, first ? '' : `?after=${c.last}&gsince=${c.gsince}`);
+      const r = await chatApi.chatMessages(id, first ? '' : `?after=${c.last}&gsince=${c.gsince}`);
       c.loaded = true; c.gsince = r.now;
       setPeerState(r.peerState);
       merge(r.games);
@@ -55,7 +56,7 @@ export default function Conversation() {
       if (r.messages.length) {
         c.last = r.messages[r.messages.length - 1].id;
         setMsgs((old) => [...old, ...r.messages.filter((m) => !old.some((o) => o.id === m.id))]);
-        if (r.state === 'active') api.chatRead(id, c.last).catch(() => undefined);
+        if (r.state === 'active') chatApi.chatRead(id, c.last).catch(() => undefined);
         setTimeout(() => list.current?.scrollToEnd({ animated: !first }), 60);
       }
     } catch (e) { if ((e as { status?: number }).status === 404) setGone(true); }
@@ -74,32 +75,32 @@ export default function Conversation() {
 
   const older = async () => {
     if (!msgs.length) return;
-    try { const r = await api.chatMessages(id, `?before=${msgs[0].id}`); merge(r.games); setMore(r.more); setMsgs((old) => [...r.messages, ...old]); } catch (e) { setErr(errorText(e, t, ch.errors)); }
+    try { const r = await chatApi.chatMessages(id, `?before=${msgs[0].id}`); merge(r.games); setMore(r.more); setMsgs((old) => [...r.messages, ...old]); } catch (e) { setErr(errorText(e, t, ch.errors)); }
   };
   const send = async () => {
     const body = text.trim();
     if (!body || busy) return;
     setBusy(true); setErr(null);
-    try { await api.chatSend(id, { body }); setText(''); await poll(); } catch (e) { setErr(errorText(e, t, { ...v.errors, ...ch.errors })); if ((e as { code?: string }).code === 'venue_closed') void loadInfo(); } finally { setBusy(false); }
+    try { await chatApi.chatSend(id, { body }); setText(''); await poll(); } catch (e) { setErr(errorText(e, t, { ...v.errors, ...ch.errors })); if ((e as { code?: string }).code === 'venue_closed') void loadInfo(); } finally { setBusy(false); }
   };
   const answer = async (accept: boolean) => {
     setBusy(true);
-    try { await api.chatAnswer(id, accept); if (accept) await loadInfo(); else router.back(); } catch (e) { setErr(errorText(e, t, ch.errors)); } finally { setBusy(false); }
+    try { await chatApi.chatAnswer(id, accept); if (accept) await loadInfo(); else router.back(); } catch (e) { setErr(errorText(e, t, ch.errors)); } finally { setBusy(false); }
   };
   const act = async (gm: Game, what: 'join' | 'leave' | 'cancel') => {
     if (what === 'cancel' && !(await confirm(g.cancel, g.cancelConfirm, g.cancel, t.cancel, true))) return;
-    try { merge([(await api.gameAct(gm.id, what)).game]); setErr(null); } catch (e) { setErr(errorText(e, t, g.errors)); }
+    try { merge([(await chatApi.gameAct(gm.id, what)).game]); setErr(null); } catch (e) { setErr(errorText(e, t, g.errors)); }
   };
 
   const venue = info?.kind === 'group' ? info.venue ?? null : null;
   const propose = () => router.push({ pathname: '/chat/game', params: { conv: id, ...(venue ? { venue: venue.name } : {}) } });
   const mute = async () => {
     if (!venue || !info) return;
-    try { const r = await api.venueMute(venue.id, !info.muted); setInfo({ ...info, muted: r.muted }); setErr(null); } catch (e) { setErr(errorText(e, t, v.errors)); }
+    try { const r = await venuesApi.venueMute(venue.id, !info.muted); setInfo({ ...info, muted: r.muted }); setErr(null); } catch (e) { setErr(errorText(e, t, v.errors)); }
   };
   const leaveCommunity = async () => {
     if (!venue || !(await confirm(v.leave, v.leaveConfirm, v.leave, t.cancel, true))) return;
-    try { await api.venueLeave(venue.id); router.dismissTo('/chat'); } catch (e) { setErr(errorText(e, t, v.errors)); }
+    try { await venuesApi.venueLeave(venue.id); router.dismissTo('/chat'); } catch (e) { setErr(errorText(e, t, v.errors)); }
   };
 
   const gameCard = (gm: Game) => {

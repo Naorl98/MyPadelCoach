@@ -7,6 +7,8 @@ import type { CalibrationState, Mode, Selection, ShareItem, VideoDetail, VideoLi
 export class CoachApi {
   constructor(private readonly http: HttpClient) {}
 
+  /** Whether the server can store uploads (`storage`), checked before offering an analysis upload. */
+  readonly health = () => this.http.request<{ ok: boolean; env: string; storage: boolean }>('GET', '/api/health');
   readonly listVideos = () => this.http.request<{ videos: VideoListItem[] }>('GET', '/api/videos');
   readonly createVideo = (b: { filename: string; size: number; contentType: string; mode: Mode; focus: string[]; level: string }) =>
     this.http.request<{ videoId: string; partSize: number; parts: number }>('POST', '/api/videos', b);

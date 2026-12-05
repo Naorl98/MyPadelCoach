@@ -1,11 +1,11 @@
 // Photos on their way to the server. A picture from the camera or the library (HEIC included) is redrawn by
 // the system at no more than 1600px on its longest side and saved as JPEG, the same limits as the website, and
-// then sent as the body of a PUT with the member's session (core/upload).
+// then sent by the feature that owns it (ProfileApi.uploadAvatar, MarketApi.putListingPhoto).
 import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { media, uploads } from '@/core/services';
+import { media } from '@/core/services';
 
 export const PHOTO_MAX = 3 * 1024 * 1024;
 const web = Platform.OS === 'web';
@@ -52,10 +52,6 @@ export async function toJpeg(p: Picked, longest = 1600, square = false): Promise
   return out;
 }
 
-/** PUT a prepared JPEG. `onProgress` gets 0..1. Resolves with the server's JSON; rejects with ApiError like every other request. */
-export function putJpeg<T>(path: string, uri: string, onProgress?: (f: number) => void): Promise<T> {
-  return uploads.putFile<T>(path, { uri }, 'image/jpeg', { onProgress: onProgress ? (sent, total) => onProgress(total > 0 ? sent / total : 0) : undefined });
-}
 
 /** A protected picture as a data: URL (for the 360° page, which has no session of its own). */
 export function dataUrl(path: string): Promise<string> {

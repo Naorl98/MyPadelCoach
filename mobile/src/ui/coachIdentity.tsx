@@ -5,12 +5,12 @@ import { Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import type { Identity, Role } from '@/legacy/shared/coach/types';
-import type { Selection, SelectionTrack } from '@/legacy/client/api';
 import { autoTeam, together, type Assign } from '@/legacy/client/teamFill';
 import { identityOfEntries, isCandidate, pickableTracks, playerEntries } from '@/legacy/client/slots';
-import { api, client, fill, useApp } from '../lib/app';
+import { client, fill, useApp } from '../lib/app';
 import { Btn, C, Card, Chip, H2, Loading, Notice, Row, Small, Txt, useDir } from './kit';
 import { clock } from './coachParts';
+import { coachApi, type Selection, type SelectionTrack } from '@/features/coach';
 
 const ROLES: Role[] = ['me', 'partner', 'opp1', 'opp2'];
 // Marks drawn over the video frame, always on black with black lettering: light tints, readable on footage.
@@ -55,10 +55,10 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
     let live = true;
     (async () => {
       try {
-        const s = await api.selection(videoId);
+        const s = await coachApi.selection(videoId);
         const names = [...s.keyframes.map((k) => k.file), ...(s.tracks.map((v) => v.thumb?.file).filter(Boolean) as string[])];
         const u: Record<string, string> = {};
-        for (let i = 0; i < names.length; i += 150) Object.assign(u, (await api.mediaUrls(videoId, names.slice(i, i + 150))).urls);
+        for (let i = 0; i < names.length; i += 150) Object.assign(u, (await coachApi.mediaUrls(videoId, names.slice(i, i + 150))).urls);
         if (!live) return;
         setUrls(u); setSel(s);
         // start on the keyframe where the most candidate players are visible
@@ -141,7 +141,7 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
     const idn: Identity = identityOfEntries(assign, grouped?.expand ?? ((id: number) => [id]));
     if (!idn.me.length) return setErr(t.identityNeedMe);
     setSaving(true);
-    try { await api.setIdentity(videoId, idn); onDone(); } catch { setErr(t.errors.generic); setSaving(false); }
+    try { await coachApi.setIdentity(videoId, idn); onDone(); } catch { setErr(t.errors.generic); setSaving(false); }
   };
 
   return (

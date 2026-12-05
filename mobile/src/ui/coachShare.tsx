@@ -2,11 +2,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import type { ShareItem } from '@/legacy/client/api';
-import { api, errorText, fill, useApp } from '../lib/app';
+import { errorText, fill, useApp } from '../lib/app';
 import { Btn, C, Card, H2, Notice, Row, Small, Txt, useDir } from './kit';
 import { confirm } from './market';
 import { Pill } from './coachParts';
+import { coachApi, type ShareItem } from '@/features/coach';
 
 export function SharePanel({ videoId }: { videoId: string }) {
   const { t, x } = useApp();
@@ -17,17 +17,17 @@ export function SharePanel({ videoId }: { videoId: string }) {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => api.shares(videoId).then((r) => setShares(r.shares)).catch(() => undefined), [videoId]);
+  const load = useCallback(() => coachApi.shares(videoId).then((r) => setShares(r.shares)).catch(() => undefined), [videoId]);
   useEffect(() => { void load(); }, [load]);
 
   const create = async () => {
     setErr(null); setBusy(true);
-    try { const r = await api.createShare(videoId); setLink(r.url); setCopied(false); await load(); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
+    try { const r = await coachApi.createShare(videoId); setLink(r.url); setCopied(false); await load(); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
   };
   const copy = async () => { try { await Clipboard.setStringAsync(link ?? ''); setCopied(true); } catch { /* the link stays on screen to copy by hand */ } };
   const revoke = async (id: string) => {
     if (!(await confirm(sh.revoke, sh.revokeConfirm, sh.revoke, t.cancel, true))) return;
-    await api.revokeShare(videoId, id).catch(() => undefined);
+    await coachApi.revokeShare(videoId, id).catch(() => undefined);
     setLink(null);
     await load();
   };

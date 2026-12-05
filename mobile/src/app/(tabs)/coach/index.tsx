@@ -2,11 +2,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { VideoListItem } from '@/legacy/client/api';
-import { ApiError, api, fill, useApp } from '../../../lib/app';
+import { ApiError, fill, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
 import { clock, Pill, stateTone, videoState, type Group } from '../../../ui/coachParts';
+import { coachApi, type VideoListItem } from '@/features/coach';
 
 const BUSY = ['uploaded', 'processing', 'analyzing'];
 
@@ -22,7 +22,7 @@ export default function Coach() {
   errs.current = t.errors;
 
   const load = useCallback(async (): Promise<VideoListItem[] | null> => {
-    try { const r = await api.listVideos(); setVideos(r.videos); setErr(null); return r.videos; }
+    try { const r = await coachApi.listVideos(); setVideos(r.videos); setErr(null); return r.videos; }
     catch (e) { setErr(e instanceof ApiError && e.status === 0 ? errs.current.network : errs.current.generic); return null; }
   }, []);
   // poll only while this tab is on screen: often while something is in flight, rarely otherwise

@@ -3,13 +3,15 @@
 import { useCallback, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Listing } from '@/legacy/client/api';
 import { ANGLES, type Angle } from '@/legacy/shared/rackets';
-import { ApiError, api, errorText, fill, useApp } from '../../../lib/app';
+import { ApiError, errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Card, Chip, Col, Field, H1, H2, Loading, Notice, Row, Screen, Section, Small, Txt, useDir } from '../../../ui/kit';
 import { PhotoStrip, ZoomModal } from '../../../ui/Gallery';
 import Viewer360 from '../../../ui/Viewer360';
 import { confirm, listingName, matchesText, price, StatusTag } from '../../../ui/market';
+import { chatApi } from '@/features/chat';
+import { marketApi, type Listing } from '@/features/market';
+import { safetyApi } from '@/features/safety';
 
 export default function ListingPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,7 +34,7 @@ export default function ListingPage() {
   const [missing, setMissing] = useState<{ fields: string[]; photos: Angle[] } | null>(null);
 
   const load = useCallback(async () => {
-    try { setL((await api.listing(id)).listing); setGone(false); setErr(null); }
+    try { setL((await marketApi.listing(id)).listing); setGone(false); setErr(null); }
     catch (e) { if (e instanceof ApiError && e.status === 404) setGone(true); else setErr(errorText(e, t)); }
   }, [id, t]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -44,7 +46,7 @@ export default function ListingPage() {
   const all5 = ANGLES.every((a) => l.photos[a]);
   const act = async (what: 'publish' | 'sold' | 'unpublish') => {
     setBusy(what); setErr(null); setMissing(null);
-    try { await api.listingAct(l.id, what); await load(); }
+    try { await marketApi.listingAct(l.id, what); await load(); }
     catch (e) {
       const d = e instanceof ApiError ? (e.data as { missingFields?: string[]; missingPhotos?: Angle[] } | undefined) : undefined;
       if (e instanceof ApiError && (e.code === 'incomplete' || e.code === 'photos_missing')) setMissing({ fields: d?.missingFields ?? [], photos: d?.missingPhotos ?? [] });
@@ -55,19 +57,19 @@ export default function ListingPage() {
   const remove = async () => {
     if (!(await confirm(m.removeTitle, m.removeBody, m.remove, t.cancel, true))) return;
     setBusy('remove');
-    try { await api.deleteListing(l.id); router.replace('/market/mine'); } catch (e) { setErr(errorText(e, t, m.errors)); setBusy(null); }
+    try { await marketApi.deleteListing(l.id); router.replace('/market/mine'); } catch (e) { setErr(errorText(e, t, m.errors)); setBusy(null); }
   };
   const send = async () => {
     setBusy('contact'); setContactErr(null);
     try {
-      const r = await api.chatDirect(l.seller.username, (msg ?? '').trim(), undefined, l.id);
+      const r = await chatApi.chatDirect(l.seller.username, (msg ?? '').trim(), undefined, l.id);
       setMsg(null);
       router.push(`/chat/${r.id}`);
     } catch (e) { setContactErr(errorText(e, t, m.contactErrors)); } finally { setBusy(null); }
   };
   const report = async (reason: string) => {
     setBusy('report');
-    try { await api.flag('listing', l.id, reason); setReported(true); setReporting(false); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(null); }
+    try { await safetyApi.flag('listing', l.id, reason); setReported(true); setReporting(false); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(null); }
   };
   const fact = (label: string, value: string) => (
     <View key={label} style={{ flexDirection: row, justifyContent: 'space-between', gap: 12, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.line }}>

@@ -2,13 +2,13 @@
 // The other exports are the core services under the names screens already use; they move to direct core
 // imports when screens move into features (phase 4), and this file then shrinks to the signed-in state.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Who } from '@/legacy/client/api';
 import { ApiError } from '@/core/http/ApiError';
 import { I18nProvider, useI18n, type I18n } from '@/core/i18n';
-import { api, config, deviceStore, http, media as coreMedia } from '@/core/services';
+import { config, deviceStore, http, media as coreMedia } from '@/core/services';
 import { clearSystemCookies } from '@/core/session/sessionPlatform';
+import { authApi, type Who } from '@/features/auth';
 
-export { ApiError, api };
+export { ApiError };
 export { errorText, fill, type Locale } from '@/core/i18n';
 /** The website the app links to. */
 export const SERVER = config.websiteUrl;
@@ -47,7 +47,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const mine = turn.current;
     try {
-      const w = await api.who();
+      const w = await authApi.who();
       if (mine !== turn.current) return; // signed in or out meanwhile
       if (w.state === 'none') await http.forget(); // a stored session the server no longer knows
       setWhoState(w);
@@ -67,7 +67,7 @@ function SessionProvider({ children }: { children: ReactNode }) {
     who, refresh,
     setWho: (w) => setWhoState(w),
     signOut: async () => {
-      try { await api.logout(); } catch { /* offline: the device still forgets the session */ }
+      try { await authApi.logout(); } catch { /* offline: the device still forgets the session */ }
       await http.forget();
       setWhoState({ state: 'none', deviceAnalyses: 0, mailAvailable: true });
     },

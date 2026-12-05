@@ -2,10 +2,11 @@
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Btn, Section, Field, Notice, Screen, Txt } from '../../../ui/kit';
+import { coachApi } from '@/features/coach';
 
-type Invite = Awaited<ReturnType<typeof api.invite>>;
+type Invite = Awaited<ReturnType<typeof coachApi.invite>>;
 /** The token of an invitation, from a whole link (…/#/join/<token>) or from the token alone. */
 const tokenOf = (s: string) => (/join\/([A-Za-z0-9_-]{8,})/.exec(s)?.[1] ?? (/^[A-Za-z0-9_-]{8,}$/.test(s.trim()) ? s.trim() : null));
 
@@ -21,14 +22,14 @@ export default function Join() {
 
   const look = async (tok: string) => {
     setBusy(true); setErr(null); setInv(null);
-    try { setInv(await api.invite(tok)); } catch (e) { setErr(errorText(e, t, sh.joinErrors)); } finally { setBusy(false); }
+    try { setInv(await coachApi.invite(tok)); } catch (e) { setErr(errorText(e, t, sh.joinErrors)); } finally { setBusy(false); }
   };
   useEffect(() => { if (p.token) void look(p.token); }, [p.token]);
   const paste = async () => { try { const s = await Clipboard.getStringAsync(); if (s) { setText(s); const tok = tokenOf(s); if (tok) void look(tok); } } catch { /* typing the link works too */ } };
   const join = async () => {
     if (!token) return;
     setBusy(true); setErr(null);
-    try { const r = await api.acceptInvite(token); router.replace(`/coach/${r.videoId}`); } catch (e) { setErr(errorText(e, t, sh.joinErrors)); } finally { setBusy(false); }
+    try { const r = await coachApi.acceptInvite(token); router.replace(`/coach/${r.videoId}`); } catch (e) { setErr(errorText(e, t, sh.joinErrors)); } finally { setBusy(false); }
   };
   const label = locale === 'he' ? 'קישור ההזמנה' : 'Invitation link';
   return (

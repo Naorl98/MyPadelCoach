@@ -1,14 +1,18 @@
-// The session layer of the native app, run in Node against a fake server. test/live.test.ts runs the same
-// client against the real Worker.
+// The session layer of the native app, run in Node against a fake server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeApi } from '../src/legacy/client/api';
 import { HttpClient, type HttpClientOptions } from '../src/core/http/HttpClient';
 import { sessionFromSetCookie } from '../src/core/session/cookie';
 import type { TokenStore } from '../src/core/session/TokenStore';
+import { AuthApi } from '../src/features/auth/AuthApi';
+import { ChatApi } from '../src/features/chat/ChatApi';
+import { CoachApi } from '../src/features/coach/CoachApi';
 
-/** The HttpClient with the app's API on top, wired as in src/core/services.ts. */
-const createClient = (o: HttpClientOptions) => { const http = new HttpClient(o); return Object.assign(http, { api: makeApi(http.request) }); };
+/** The HttpClient with the feature APIs these tests call on top, wired as in src/features/<name>/index.ts. */
+const createClient = (o: HttpClientOptions) => {
+  const http = new HttpClient(o);
+  return Object.assign(http, { api: { ...new AuthApi(http), ...new ChatApi(http), ...new CoachApi(http) } });
+};
 
 export const mem = (v: string | null = null): TokenStore & { v: string | null } => ({ v, async get() { return this.v; }, async set(t) { this.v = t; } });
 

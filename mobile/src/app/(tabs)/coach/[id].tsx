@@ -2,14 +2,14 @@
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { VideoDetail } from '@/legacy/client/api';
-import { ApiError, api, fill, useApp } from '../../../lib/app';
+import { ApiError, fill, useApp } from '../../../lib/app';
 import { Btn, Card, H2, IconBtn, Loading, Notice, Screen, Small, Txt } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { Bar } from '../../../ui/coachParts';
 import { IdentityPicker } from '../../../ui/coachIdentity';
 import { ReportView } from '../../../ui/coachReport';
 import { SharePanel } from '../../../ui/coachShare';
+import { coachApi, type VideoDetail } from '@/features/coach';
 
 export default function VideoPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,7 +22,7 @@ export default function VideoPage() {
   errs.current = t.errors;
 
   const load = useCallback(async (): Promise<VideoDetail | null> => {
-    try { const r = await api.video(id); setD(r); setErr(null); return r; }
+    try { const r = await coachApi.video(id); setD(r); setErr(null); return r; }
     catch (e) {
       const m = errs.current;
       setErr(e instanceof ApiError && e.status === 404 ? m.notFound : e instanceof ApiError && e.status === 0 ? m.network : m.generic);
@@ -50,7 +50,7 @@ export default function VideoPage() {
   };
   const remove = async () => {
     if (!(await confirm(t.delete, t.deleteConfirm, t.delete, t.cancel, true))) return;
-    try { await api.remove(id); router.dismissTo('/coach'); } catch { setErr(t.errors.generic); }
+    try { await coachApi.remove(id); router.dismissTo('/coach'); } catch { setErr(t.errors.generic); }
   };
 
   if (!d) return <Screen tabs title={t.reportTitle}>{err ? <Notice tone="error">{err}</Notice> : <Loading label={t.loading} />}</Screen>;
@@ -94,7 +94,7 @@ export default function VideoPage() {
         <Card testID="video-failed">
           <H2>{cancelled ? t.cancelledTitle : t.failedTitle}</H2>
           {!cancelled && !!v.statusDetail && <Small>{v.statusDetail}</Small>}
-          {(cancelled || !job || job.retryable) && <Btn kind="primary" label={t.retry} onPress={() => void act(() => api.retry(id))} />}
+          {(cancelled || !job || job.retryable) && <Btn kind="primary" label={t.retry} onPress={() => void act(() => coachApi.retry(id))} />}
         </Card>
       ) : (
         <Card testID="video-processing" accessibilityLiveRegion="polite">
@@ -103,7 +103,7 @@ export default function VideoPage() {
           <Small>{(known ? (t.stages as Record<string, string>)[stage] ?? stage : job?.status === 'dispatched' ? t.waitingForWorker : t.stages.queued) + (known && job ? ` · ${Math.round(job.progress * 100)}%` : '')}</Small>
           {!!job && job.attempts > 1 && <Small>{fill(t.attempt, { a: job.attempts, m: job.maxAttempts })}</Small>}
           <Small>{t.processingLeave}</Small>
-          <Btn small label={t.cancel} onPress={() => void act(() => api.cancel(id))} />
+          <Btn small label={t.cancel} onPress={() => void act(() => coachApi.cancel(id))} />
         </Card>
       )}
       {tail}

@@ -2,10 +2,10 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ListedUser } from '@/legacy/client/api';
-import { api, ApiError, errorText, fill, useApp } from '../../../lib/app';
+import { ApiError, errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Section, Chip, Empty, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
+import { profileApi, type ListedUser } from '@/features/profile';
 
 export default function UserList() {
   const p = useLocalSearchParams<{ username: string; kind?: string }>();
@@ -19,7 +19,7 @@ export default function UserList() {
   const mine = who.state === 'verified' && who.username === p.username;
   const load = useCallback(async () => {
     setList(null);
-    try { setList((await api.userList(p.username, kind)).users); setErr(null); } catch (e) {
+    try { setList((await profileApi.userList(p.username, kind)).users); setErr(null); } catch (e) {
       setErr(e instanceof ApiError && e.status === 403 ? s.listPrivate : errorText(e, t, s.errors));
     }
   }, [p.username, kind, t, s]);
@@ -28,14 +28,14 @@ export default function UserList() {
   const follow = async (u: ListedUser) => {
     setBusy(true); setErr(null);
     try {
-      const r = await api.follow(u.username, u.following === 'none');
+      const r = await profileApi.follow(u.username, u.following === 'none');
       setList((old) => old?.map((o) => (o.username === u.username ? { ...o, following: r.following } : o)) ?? null);
     } catch (e) { setErr(errorText(e, t, s.errors)); } finally { setBusy(false); }
   };
   const remove = async (u: ListedUser) => {
     if (!(await confirm(fill(s.removeTitle, { name: u.name }), s.removeBody, s.removeDo, t.cancel, true))) return;
     setBusy(true); setErr(null);
-    try { await api.removeFollower(u.username); setList((old) => old?.filter((o) => o.username !== u.username) ?? null); void refresh(); } catch (e) { setErr(errorText(e, t, s.errors)); } finally { setBusy(false); }
+    try { await profileApi.removeFollower(u.username); setList((old) => old?.filter((o) => o.username !== u.username) ?? null); void refresh(); } catch (e) { setErr(errorText(e, t, s.errors)); } finally { setBusy(false); }
   };
   const title = kind === 'followers' ? (mine ? s.myFollowersTitle : s.followersTitle) : (mine ? s.myFollowingTitle : s.followingTitle);
   const empty = kind === 'followers' ? (mine ? s.myNoFollowers : s.noFollowers) : (mine ? s.myNoFollowing : s.noFollowing);

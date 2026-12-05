@@ -5,10 +5,11 @@ import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-nat
 import { Tabs, router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, fill, useApp } from '../../lib/app';
+import { fill, useApp } from '../../lib/app';
 import { TAB_ORDER, barRow } from '../../lib/tabs';
 import { C, TAB_H } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
+import { chatApi } from '@/features/chat';
 
 
 function useKeyboardOpen() {
@@ -31,7 +32,7 @@ function Bar({ state, navigateToTab }: BottomTabBarProps) {
 
   useEffect(() => {
     let live = true;
-    const load = () => api.unread().then((u) => { if (live) setUnread(u.unread + u.requests); }, () => undefined);
+    const load = () => chatApi.unread().then((u) => { if (live) setUnread(u.unread + u.requests); }, () => undefined);
     void load();
     const id = setInterval(load, 30000);
     return () => { live = false; clearInterval(id); };

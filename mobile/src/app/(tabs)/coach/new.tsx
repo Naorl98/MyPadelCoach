@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import type { Mode } from '@/legacy/client/api';
-import { ApiError, api, useApp } from '../../../lib/app';
+import { ApiError, useApp } from '../../../lib/app';
 import { cancel, canceller, Cancelled, pendingUploadFor, pickVideo, uploadVideo, validateVideo, type Canceller, type PickedVideo } from '../../../lib/videoUpload';
 import { Btn, C, Card, Chip, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { Bar, clock, mb } from '../../../ui/coachParts';
+import { coachApi, type Mode } from '@/features/coach';
 
 const MODES: Mode[] = ['bad', 'good', 'open', 'points', 'match'];
 const FOCUS = ['positioning', 'recovery', 'coordination', 'footwork'] as const;
@@ -24,7 +24,7 @@ export default function NewAnalysis() {
   const [busy, setBusy] = useState(false);
   const [noStorage, setNoStorage] = useState(false);
   const stop = useRef<Canceller | null>(null);
-  useEffect(() => { api.health().then((h) => setNoStorage(h.storage === false)).catch(() => undefined); }, []);
+  useEffect(() => { coachApi.health().then((h) => setNoStorage(h.storage === false)).catch(() => undefined); }, []);
   // leaving the screen stops the transfer; the parts already sent stay on the server
   useEffect(() => () => { if (stop.current) cancel(stop.current); }, []);
 

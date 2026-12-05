@@ -6,10 +6,11 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import type { Court } from '@/legacy/client/api';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Btn, C, Section, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
-import { FEED_MAX_FILE, clock, uploadPostFile } from '../../../ui/feedPost';
+import { FEED_MAX_FILE, clock } from '../../../ui/feedPost';
+import { feedApi } from '@/features/feed';
+import { venuesApi, type Court } from '@/features/venues';
 
 const CLIP_MIN_S = 2;
 const CLIP_MAX_S = 60;
@@ -91,7 +92,7 @@ export default function Compose() {
 
   useEffect(() => {
     let live = true;
-    const id = setTimeout(() => { api.courts(courtQ.trim()).then((r) => { if (live) setCourts(r.courts.filter((v) => v.status !== 'suggested')); }).catch(() => undefined); }, courtQ ? 250 : 0);
+    const id = setTimeout(() => { venuesApi.courts(courtQ.trim()).then((r) => { if (live) setCourts(r.courts.filter((v) => v.status !== 'suggested')); }).catch(() => undefined); }, courtQ ? 250 : 0);
     return () => { live = false; clearTimeout(id); };
   }, [courtQ]);
 
@@ -119,10 +120,10 @@ export default function Compose() {
     if (!file) return;
     setBusy(true); setErr(null);
     try {
-      const made = await api.createPost({ origin: 'upload', filename: file.name, size: file.size, contentType: file.type, start: range.start, end: range.end, caption: caption.trim(), courtId: courtId || null });
+      const made = await feedApi.createPost({ origin: 'upload', filename: file.name, size: file.size, contentType: file.type, start: range.start, end: range.end, caption: caption.trim(), courtId: courtId || null });
       setPct(0);
-      await uploadPostFile(file.uri, file.size, made.id, made.partSize ?? file.size, (sent) => setPct(Math.min(100, Math.round((sent / file.size) * 100))));
-      await api.completePost(made.id);
+      await feedApi.uploadPostFile(made.id, { uri: file.uri, size: file.size }, made.partSize ?? file.size, (sent) => setPct(Math.min(100, Math.round((sent / file.size) * 100))));
+      await feedApi.completePost(made.id);
       router.replace(`/feed/post/${made.id}`);
     } catch (e) {
       setErr(errorText(e, t, c.errors));

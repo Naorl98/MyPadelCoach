@@ -6,13 +6,13 @@ import { Modal, Platform, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Linking from 'expo-linking';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Venue, VenueCommunity, VenueDetailKey, VenueReportField } from '@/legacy/client/api';
 import { utcToIsrael } from '@/legacy/shared/time';
 import { formatPhone } from '@/legacy/shared/venue';
-import { api, errorText, fill, useApp } from '../lib/app';
+import { errorText, fill, useApp } from '../lib/app';
 import { LOCAL } from '../lib/strings';
 import { bookingAction, navOptions, openFirst } from '../lib/venueLinks';
 import { Btn, C, Chip, Field, Section, IconBtn, Notice, Row, Small, Txt, useDir } from './kit';
+import { venuesApi, type Venue, type VenueCommunity, type VenueDetailKey, type VenueReportField } from '@/features/venues';
 
 const REPORT_FIELDS: VenueReportField[] = ['phone', 'address', 'booking', 'website', 'closed', 'other'];
 const day = (ms: number) => { const s = utcToIsrael(ms); return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`; };
@@ -102,7 +102,7 @@ export function VenueReport({ venueId }: { venueId: string }) {
   const send = async () => {
     if (!field) return;
     setBusy(true); setMsg(null);
-    try { await api.venueReport(venueId, field, note.trim() || undefined); setOpen(false); setField(null); setNote(''); setMsg({ ok: true, text: v.reportThanks }); }
+    try { await venuesApi.venueReport(venueId, field, note.trim() || undefined); setOpen(false); setField(null); setNote(''); setMsg({ ok: true, text: v.reportThanks }); }
     catch (e) { setMsg({ ok: false, text: errorText(e, t, v.errors) }); } finally { setBusy(false); }
   };
   return (

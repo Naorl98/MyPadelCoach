@@ -5,11 +5,11 @@ import { Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-nat
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { VideoPlayer } from 'expo-video';
-import type { Comment, Post } from '@/legacy/client/api';
-import { ApiError, api, errorText, fill, useApp } from '../../../../lib/app';
+import { ApiError, errorText, fill, useApp } from '../../../../lib/app';
 import { Avatar, Btn, C, Card, Field, H2, IconBtn, Loading, Notice, Row, Screen, Section, Small, Txt, useDir } from '../../../../ui/kit';
 import { Clip, LikeBtn, PostHeader, ReportBox, ShareSheet, clock, postLink } from '../../../../ui/feedPost';
 import { confirm } from '../../../../ui/market';
+import { feedApi, type Comment, type Post } from '@/features/feed';
 
 export default function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,7 +42,7 @@ export default function PostScreen() {
   const now = () => { try { return Math.round((player.current?.currentTime ?? 0) * 10) / 10; } catch { return 0; } };
 
   const load = useCallback(async (): Promise<Post | null> => {
-    try { const r = await api.post(id); setPost(r.post); setErr(null); return r.post; } catch (e) {
+    try { const r = await feedApi.post(id); setPost(r.post); setErr(null); return r.post; } catch (e) {
       if (e instanceof ApiError && e.status === 404) setGone(true); else setErr(errorText(e, t));
       return null;
     }
@@ -51,7 +51,7 @@ export default function PostScreen() {
     const all: Comment[] = [];
     let after = 0;
     for (let i = 0; i < 10; i++) {
-      const r = await api.comments(id, after);
+      const r = await feedApi.comments(id, after);
       all.push(...r.comments);
       if (!r.next) break;
       after = r.next;
@@ -78,7 +78,7 @@ export default function PostScreen() {
   const act = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); await load(); } catch (e) { setErr(errorText(e, t, x.compose.errors)); } finally { setBusy(false); } };
   const del = async () => {
     if (!post || !(await confirm(x.post.delete, x.post.deleteConfirm, x.post.delete, t.cancel, true))) return;
-    try { await api.deletePost(post.id); router.dismissTo('/feed'); } catch (e) { setErr(errorText(e, t)); }
+    try { await feedApi.deletePost(post.id); router.dismissTo('/feed'); } catch (e) { setErr(errorText(e, t)); }
   };
   const seek = (s: number) => {
     const p = player.current;
@@ -91,7 +91,7 @@ export default function PostScreen() {
     setSending(true); setCerr(null);
     const feedback = !replyTo && atOn;
     try {
-      await api.addComment(post.id, { body: body.trim(), parentId: replyTo?.id ?? null, kind: feedback ? 'feedback' : 'comment', atS: feedback ? at : null });
+      await feedApi.addComment(post.id, { body: body.trim(), parentId: replyTo?.id ?? null, kind: feedback ? 'feedback' : 'comment', atS: feedback ? at : null });
       setBody(''); setReplyTo(null); setAtOn(false);
       await loadComments();
     } catch (e) { setCerr(errorText(e, t)); } finally { setSending(false); }
@@ -131,7 +131,7 @@ export default function PostScreen() {
         {post.status === 'failed' && (
           <View style={{ gap: 8 }}>
             <Notice tone="error">{post.statusDetail === 'source_gone' ? x.post.failedGone : x.post.failed}</Notice>
-            {post.statusDetail !== 'source_gone' && <Btn small busy={busy} label={x.post.retry} onPress={() => void act(() => api.retryPost(post.id))} />}
+            {post.statusDetail !== 'source_gone' && <Btn small busy={busy} label={x.post.retry} onPress={() => void act(() => feedApi.retryPost(post.id))} />}
           </View>
         )}
         {!!post.clipUrl && (
@@ -144,7 +144,7 @@ export default function PostScreen() {
               <Switch value={rights} onValueChange={setRights} trackColor={{ true: C.accent, false: C.line }} thumbColor={C.card} accessibilityLabel={x.post.rights} testID="rights" />
               <Txt size={14.5} style={{ flex: 1 }}>{x.post.rights}</Txt>
             </View>
-            <Btn kind="primary" busy={busy} disabled={!rights} label={post.status === 'unpublished' ? x.post.republish : x.post.publish} onPress={() => void act(() => api.publishPost(post.id))} testID="publish" />
+            <Btn kind="primary" busy={busy} disabled={!rights} label={post.status === 'unpublished' ? x.post.republish : x.post.publish} onPress={() => void act(() => feedApi.publishPost(post.id))} testID="publish" />
           </>
         )}
         <Btn kind="danger" label={x.post.delete} onPress={() => void del()} />
@@ -168,7 +168,7 @@ export default function PostScreen() {
       {!c.deleted && (
         <View style={{ flexDirection: row, gap: 18 }}>
           {!child && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { setReplyTo(c); input.current?.focus(); }}><Small tone="accent">{x.post.reply}</Small></Pressable>}
-          {(c.mine || post.mine) && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void api.deleteComment(c.id).catch(() => undefined).then(loadComments)}><Small tone="danger">{x.post.deleteComment}</Small></Pressable>}
+          {(c.mine || post.mine) && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void feedApi.deleteComment(c.id).catch(() => undefined).then(loadComments)}><Small tone="danger">{x.post.deleteComment}</Small></Pressable>}
           {!c.mine && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setReportingC(c.id)}><Small>{x.post.report}</Small></Pressable>}
         </View>
       )}
@@ -206,7 +206,7 @@ export default function PostScreen() {
         {editing ? (
           <View style={{ gap: 8 }}>
             <Field label={x.post.editCaption} value={caption} onChangeText={setCaption} multiline maxLength={500} />
-            <Row><Btn small kind="primary" busy={busy} label={x.post.saveCaption} onPress={() => void act(async () => { await api.patchPost(post.id, { caption }); setEditing(false); })} /><Btn small label={t.cancel} onPress={() => setEditing(false)} /></Row>
+            <Row><Btn small kind="primary" busy={busy} label={x.post.saveCaption} onPress={() => void act(async () => { await feedApi.patchPost(post.id, { caption }); setEditing(false); })} /><Btn small label={t.cancel} onPress={() => setEditing(false)} /></Row>
           </View>
         ) : !!post.caption && <Txt>{post.caption}</Txt>}
         <View style={{ flexDirection: row, alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -230,7 +230,7 @@ export default function PostScreen() {
           <Section style={{ gap: 8 }}>
             <Txt weight="700">{x.feed.mine}</Txt>
             <Btn small label={x.post.editCaption} onPress={() => { setCaption(post.caption); setEditing(true); scroller.current?.scrollTo({ y: 0, animated: true }); }} />
-            <Btn small busy={busy} label={x.post.unpublish} onPress={async () => { if (await confirm(x.post.unpublish, x.post.unpublishConfirm, x.post.unpublish, t.cancel)) void act(() => api.unpublishPost(post.id)); }} />
+            <Btn small busy={busy} label={x.post.unpublish} onPress={async () => { if (await confirm(x.post.unpublish, x.post.unpublishConfirm, x.post.unpublish, t.cancel)) void act(() => feedApi.unpublishPost(post.id)); }} />
             <Btn small kind="danger" label={x.post.delete} onPress={() => void del()} />
           </Section>
         )}

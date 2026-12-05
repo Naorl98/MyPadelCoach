@@ -2,9 +2,9 @@
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import type { Listing } from '@/legacy/client/api';
 import { fill, media, useApp } from '../lib/app';
 import { C, R, Row, Small, Txt } from './kit';
+import type { Listing } from '@/features/market';
 
 export const listingName = (l: Pick<Listing, 'brand' | 'model'>, untitled: string) => `${l.brand} ${l.model}`.trim() || untitled;
 export const price = (n: number | null, none: string) => (n === null ? none : `₪${n.toLocaleString('en-US')}`);

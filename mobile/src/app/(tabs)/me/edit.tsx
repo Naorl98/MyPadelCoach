@@ -2,12 +2,13 @@
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 import { router } from 'expo-router';
-import type { Court } from '@/legacy/client/api';
-import { api, errorText, useApp } from '../../../lib/app';
-import { pickPhoto, putJpeg, toJpeg } from '../../../lib/photo';
+import { errorText, useApp } from '../../../lib/app';
+import { pickPhoto, toJpeg } from '../../../lib/photo';
 import { Avatar, Btn, C, Section, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { LevelBadge } from '../../../ui/profileParts';
+import { profileApi } from '@/features/profile';
+import { venuesApi, type Court } from '@/features/venues';
 
 function CourtPicker({ value, onChange }: { value: Court[]; onChange: (c: Court[]) => void }) {
   const { x } = useApp();
@@ -18,14 +19,14 @@ function CourtPicker({ value, onChange }: { value: Court[]; onChange: (c: Court[
   const [name, setName] = useState('');
   useEffect(() => {
     let live = true;
-    const id = setTimeout(() => { api.courts(q.trim()).then((r) => { if (live) setFound(r.courts.slice(0, 12)); }).catch(() => undefined); }, 250);
+    const id = setTimeout(() => { venuesApi.courts(q.trim()).then((r) => { if (live) setFound(r.courts.slice(0, 12)); }).catch(() => undefined); }, 250);
     return () => { live = false; clearTimeout(id); };
   }, [q]);
   const has = (c: Court) => value.some((v) => v.id === c.id);
   const toggle = (c: Court) => onChange(has(c) ? value.filter((v) => v.id !== c.id) : value.length < 8 ? [...value, c] : value);
   const suggest = async () => {
     if (name.trim().length < 2) return;
-    const r = await api.suggestCourt(name.trim()).catch(() => null);
+    const r = await venuesApi.suggestCourt(name.trim()).catch(() => null);
     if (r) { if (!has(r.court)) onChange([...value, r.court]); setName(''); setSuggesting(false); setQ(''); }
   };
   const list = [...value, ...found.filter((c) => !has(c))];
@@ -86,19 +87,19 @@ export default function EditProfile() {
     try {
       let jpeg;
       try { jpeg = await toJpeg(picked, 512, true); } catch { setPhotoErr(s.photoErrors.unreadable); return; }
-      await putJpeg('/api/profile/avatar', jpeg.uri);
+      await profileApi.uploadAvatar(jpeg.uri);
       await refresh();
     } catch (e) { setPhotoErr(errorText(e, t, s.photoErrors)); } finally { setPhotoBusy(false); }
   };
   const removePhoto = async () => {
     if (!(await confirm(s.removePhotoTitle, s.removePhotoBody, s.removePhoto, t.cancel, true))) return;
     setPhotoBusy(true); setPhotoErr(null);
-    try { await api.removeAvatar(); await refresh(); } catch (e) { setPhotoErr(errorText(e, t, s.photoErrors)); } finally { setPhotoBusy(false); }
+    try { await profileApi.removeAvatar(); await refresh(); } catch (e) { setPhotoErr(errorText(e, t, s.photoErrors)); } finally { setPhotoBusy(false); }
   };
   const save = async () => {
     setBusy(true); setErr(null);
     try {
-      await api.saveProfile({ displayName: f.displayName.trim(), city: f.city.trim() || null, age: f.age ? Number(f.age) : null, gender: f.gender || null, hand: f.hand || null, style: f.style || null, visibility: vis, courtIds: courts.map((c) => c.id) });
+      await profileApi.saveProfile({ displayName: f.displayName.trim(), city: f.city.trim() || null, age: f.age ? Number(f.age) : null, gender: f.gender || null, hand: f.hand || null, style: f.style || null, visibility: vis, courtIds: courts.map((c) => c.id) });
       await refresh();
       router.back();
     } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }

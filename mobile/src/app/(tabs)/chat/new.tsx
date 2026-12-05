@@ -1,8 +1,9 @@
 // Start a direct conversation (the first message is sent as a request) or create a group.
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Btn, Section, Chip, Field, Notice, Row, Screen, Small } from '../../../ui/kit';
+import { chatApi } from '@/features/chat';
 
 export default function NewChat() {
   const params = useLocalSearchParams<{ to?: string }>();
@@ -20,11 +21,11 @@ export default function NewChat() {
     setBusy(true); setErr(null);
     try {
       if (kind === 'direct') {
-        const r = await api.chatDirect(username.trim().replace(/^@/, ''), body.trim() || undefined);
+        const r = await chatApi.chatDirect(username.trim().replace(/^@/, ''), body.trim() || undefined);
         router.replace(`/chat/${r.id}`);
       } else {
         const names = members.split(/[\s,]+/).map((s) => s.replace(/^@/, '')).filter(Boolean);
-        const r = await api.chatGroup(title.trim(), names);
+        const r = await chatApi.chatGroup(title.trim(), names);
         if (r.skipped.length) setErr(fill(ch.skipped, { names: r.skipped.join(', ') }));
         router.replace(`/chat/${r.id}`);
       }

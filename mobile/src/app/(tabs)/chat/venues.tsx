@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { Court, VenueListItem } from '@/legacy/client/api';
-import { api, errorText, useApp } from '../../../lib/app';
+import { errorText, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Count, Section, Empty, Field, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { VenueMark, communityLine } from '../../../ui/venue';
+import { venuesApi, type Court, type VenueListItem } from '@/features/venues';
 
 interface Found { venues: VenueListItem[]; cities: { city: string; n: number }[]; suggested: Court[] }
 
@@ -34,7 +34,7 @@ export default function Venues() {
     if (!focus) return;
     let live = true;
     const id = setTimeout(() => {
-      api.venues(q.trim(), city, joined).then((r) => { if (live) { setData(r); setErr(null); } }, (e) => { if (live) setErr(errorText(e, t, v.errors)); });
+      venuesApi.venues(q.trim(), city, joined).then((r) => { if (live) { setData(r); setErr(null); } }, (e) => { if (live) setErr(errorText(e, t, v.errors)); });
     }, first.current ? 0 : 300);
     first.current = false;
     return () => { live = false; clearTimeout(id); };
@@ -43,7 +43,7 @@ export default function Venues() {
   const suggest = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await api.venueSuggest(name.trim(), sCity.trim() || undefined, note.trim() || undefined);
+      const r = await venuesApi.venueSuggest(name.trim(), sCity.trim() || undefined, note.trim() || undefined);
       setMsg(r.existing ? { ok: false, text: v.suggestExists } : { ok: true, text: v.suggestThanks });
       if (!r.existing) { setName(''); setSCity(''); setNote(''); setForm(false); }
       setFocus((n) => n + 1);

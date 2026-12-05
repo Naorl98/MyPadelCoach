@@ -5,12 +5,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { Condition, Listing, ListingIn, Shape } from '@/legacy/client/api';
 import { ANGLES, CATALOG, CONDITIONS, SHAPES, type Angle } from '@/legacy/shared/rackets';
-import { ApiError, api, errorText, fill, media, useApp } from '../../../../lib/app';
-import { pickPhoto, putJpeg, toJpeg } from '../../../../lib/photo';
+import { ApiError, errorText, fill, media, useApp } from '../../../../lib/app';
+import { pickPhoto, toJpeg } from '../../../../lib/photo';
 import { Btn, C, Section, Chip, Col, Field, H2, Loading, Notice, R, Row, Screen, Small, Txt, useDir } from '../../../../ui/kit';
 import { confirm } from '../../../../ui/market';
+import { marketApi, type Condition, type Listing, type ListingIn, type Shape } from '@/features/market';
 
 interface Form { brand: string; model: string; shape: Shape | null; price: string; description: string; condition: Condition | null; damage: 'none_known' | 'has' | null; damageNote: string; matchesKind: 'exact' | 'approx' | 'unknown' | null; matchesN: string }
 const EMPTY: Form = { brand: '', model: '', shape: null, price: '', description: '', condition: null, damage: null, damageNote: '', matchesKind: null, matchesN: '' };
@@ -40,7 +40,7 @@ export default function Edit() {
 
   useEffect(() => {
     if (params.id === 'new') return;
-    api.listing(params.id).then((r) => {
+    marketApi.listing(params.id).then((r) => {
       if (!r.listing.mine) { router.replace(`/market/${params.id}`); return; }
       setL(r.listing); setF(fromListing(r.listing));
     }, (e) => setErr(errorText(e, t, m.errors))).finally(() => setLoading(false));
@@ -49,7 +49,7 @@ export default function Edit() {
   /** The id of the draft, creating it on the server when this is a new listing. */
   const ensure = useCallback(async (): Promise<string> => {
     if (idRef.current) return idRef.current;
-    const r = await api.createListing(toBody(f));
+    const r = await marketApi.createListing(toBody(f));
     idRef.current = r.listing.id; setId(r.listing.id); setL(r.listing);
     return r.listing.id;
   }, [f]);
@@ -63,7 +63,7 @@ export default function Edit() {
     setErr(null); setOk(null); setMissing(null);
     try {
       const lid = await ensure();
-      const r = await api.patchListing(lid, toBody(f));
+      const r = await marketApi.patchListing(lid, toBody(f));
       setL(r.listing);
       return lid;
     } catch (e) { fail(e); return null; }
@@ -73,7 +73,7 @@ export default function Edit() {
   const onPublish = async () => {
     setBusy('publish');
     const lid = await save();
-    if (lid) { try { await api.listingAct(lid, 'publish'); router.replace(`/market/${lid}`); } catch (e) { fail(e); } }
+    if (lid) { try { await marketApi.listingAct(lid, 'publish'); router.replace(`/market/${lid}`); } catch (e) { fail(e); } }
     setBusy(null);
   };
 
@@ -87,8 +87,8 @@ export default function Edit() {
       const jpg = await toJpeg(picked);
       slot(a, { local: jpg.uri, progress: 0.02 });
       const lid = await ensure();
-      await putJpeg(`/api/market/${lid}/photos/${a}`, jpg.uri, (p) => slot(a, { local: jpg.uri, progress: Math.max(0.02, p) }));
-      setL((await api.listing(lid)).listing);
+      await marketApi.putListingPhoto(lid, a, jpg.uri, (p) => slot(a, { local: jpg.uri, progress: Math.max(0.02, p) }));
+      setL((await marketApi.listing(lid)).listing);
       slot(a, undefined);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : e instanceof Error ? e.message : '';
@@ -97,11 +97,11 @@ export default function Edit() {
   };
   const removePhoto = async (a: Angle) => {
     if (!id) return;
-    try { await api.deleteListingPhoto(id, a); setL((await api.listing(id)).listing); } catch (e) { slot(a, { error: m.photoErrors[e instanceof ApiError ? e.code : ''] ?? errorText(e, t) }); }
+    try { await marketApi.deleteListingPhoto(id, a); setL((await marketApi.listing(id)).listing); } catch (e) { slot(a, { error: m.photoErrors[e instanceof ApiError ? e.code : ''] ?? errorText(e, t) }); }
   };
   const remove = async () => {
     if (!id || !(await confirm(m.removeTitle, m.removeBody, m.remove, t.cancel, true))) return;
-    try { await api.deleteListing(id); router.replace('/market/mine'); } catch (e) { setErr(errorText(e, t, m.errors)); }
+    try { await marketApi.deleteListing(id); router.replace('/market/mine'); } catch (e) { setErr(errorText(e, t, m.errors)); }
   };
 
   if (loading) return <Screen tabs title={m.editTitle}><Loading label={t.loading} /></Screen>;

@@ -2,9 +2,9 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { FollowRequest } from '@/legacy/client/api';
-import { api, errorText, useApp } from '../../../lib/app';
+import { errorText, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Section, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { profileApi, type FollowRequest } from '@/features/profile';
 
 export default function Requests() {
   const { t, x, refresh } = useApp();
@@ -14,12 +14,12 @@ export default function Requests() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    try { setList((await api.followRequests()).requests); setErr(null); } catch (e) { setErr(errorText(e, t, x.social.errors)); }
+    try { setList((await profileApi.followRequests()).requests); setErr(null); } catch (e) { setErr(errorText(e, t, x.social.errors)); }
   }, [t, x]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   const answer = async (u: FollowRequest, accept: boolean) => {
     setBusy(true); setErr(null);
-    try { await api.answerFollowRequest(u.username, accept); setList((old) => old?.filter((o) => o.username !== u.username) ?? null); void refresh(); } catch (e) { setErr(errorText(e, t, x.social.errors)); } finally { setBusy(false); }
+    try { await profileApi.answerFollowRequest(u.username, accept); setList((old) => old?.filter((o) => o.username !== u.username) ?? null); void refresh(); } catch (e) { setErr(errorText(e, t, x.social.errors)); } finally { setBusy(false); }
   };
   return (
     <Screen tabs title={s.requestsTitle} onRefresh={() => void load()} refreshing={false}>

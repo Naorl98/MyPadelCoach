@@ -2,10 +2,10 @@
 // and the way in. Messages and member names are not available here; the server gives them to members only.
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Venue, VenueCommunity } from '@/legacy/client/api';
-import { api, errorText, useApp } from '../../../lib/app';
+import { errorText, useApp } from '../../../lib/app';
 import { Btn, Card, H1, Loading, Notice, Row, Screen, Small } from '../../../ui/kit';
 import { VenueActions, VenueDetails, VenueMark, VenueReport, communityLine } from '../../../ui/venue';
+import { venuesApi, type Venue, type VenueCommunity } from '@/features/venues';
 
 export default function VenuePage() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -15,12 +15,12 @@ export default function VenuePage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    try { setVenue((await api.venue(id)).venue); setErr(null); } catch (e) { setErr(errorText(e, t, v.errors)); }
+    try { setVenue((await venuesApi.venue(id)).venue); setErr(null); } catch (e) { setErr(errorText(e, t, v.errors)); }
   }, [id, t, v.errors]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   const join = async () => {
     setBusy(true); setErr(null);
-    try { const r = await api.venueJoin(id); router.replace(`/chat/${r.conversationId}`); }
+    try { const r = await venuesApi.venueJoin(id); router.replace(`/chat/${r.conversationId}`); }
     catch (e) { setErr(errorText(e, t, v.errors)); void load(); } finally { setBusy(false); }
   };
   if (!venue) return <Screen tabs title={v.title}>{err ? <><Notice tone="error">{err}</Notice><Btn label={t.retry} onPress={() => void load()} /></> : <Loading label={t.loading} />}</Screen>;

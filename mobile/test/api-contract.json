@@ -550,6 +550,10 @@
   "method": "DELETE",
   "path": "/api/reel/draft"
  },
+ "coach.health([])": {
+  "method": "GET",
+  "path": "/api/health"
+ },
  "coach.listVideos([])": {
   "method": "GET",
   "path": "/api/videos"

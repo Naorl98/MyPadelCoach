@@ -4,11 +4,11 @@ import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import type { ConvItem } from '@/legacy/client/api';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Count, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
 import { VenueMark } from '../../../ui/venue';
+import { chatApi, type ConvItem } from '@/features/chat';
 
 export const convTitle = (c: Pick<ConvItem, 'kind' | 'title' | 'peer'>, deleted: string) => (c.kind === 'group' ? c.title : c.peer?.name ?? c.peer?.username ?? deleted);
 
@@ -21,7 +21,7 @@ export default function Chats() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     setBusy(true);
-    try { setItems((await api.chats()).conversations); setErr(null); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
+    try { setItems((await chatApi.chats()).conversations); setErr(null); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
   }, [t]);
   useFocusEffect(useCallback(() => { void load(); const id = setInterval(load, 15000); return () => clearInterval(id); }, [load]));
 

@@ -5,9 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import type { MyReel, ReelSeg, ReelVideo } from '@/legacy/client/api';
 import { REEL } from '@/legacy/shared/reel';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { STEP, editProblem, fromOffer, isUncertain, moveSeg, offers, stamp, totalSeconds, trimSeg, type Offer } from '../../../lib/reelEdit';
 import { LOCAL } from '../../../lib/strings';
 import { Cancelled, REEL_MAX_BYTES, cancel, canceller, pickVideo, uploadReelSource, validateVideo, type Canceller } from '../../../lib/videoUpload';
@@ -15,6 +14,7 @@ import { Btn, C, Card, Chip, H2, IconBtn, Loading, Notice, Row, Screen, Small, T
 import { confirm } from '../../../ui/market';
 import { Tag } from '../../../ui/profileParts';
 import { ReelPlayer } from '../../../ui/reel';
+import { reelsApi, type MyReel, type ReelSeg, type ReelVideo } from '@/features/reels';
 
 const step = { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center' as const, justifyContent: 'center' as const };
 
@@ -53,7 +53,7 @@ export default function ReelEditor() {
     }
   }, []);
   const load = useCallback(async () => {
-    try { take((await api.reel()).reel); loaded.current = true; } catch (e) { if (!loaded.current) setErr(errorText(e, t, r.errors)); }
+    try { take((await reelsApi.reel()).reel); loaded.current = true; } catch (e) { if (!loaded.current) setErr(errorText(e, t, r.errors)); }
   }, [take, t, r.errors]);
 
   const status = reel?.status ?? 'empty';
@@ -92,11 +92,11 @@ export default function ReelEditor() {
   // ---- sources ----
   const openVideos = async () => {
     setPicking((v) => !v); setChosen([]);
-    if (videos === null) { try { setVideos((await api.reelVideos()).videos); } catch (e) { setErr(errorText(e, t, r.errors)); } }
+    if (videos === null) { try { setVideos((await reelsApi.reelVideos()).videos); } catch (e) { setErr(errorText(e, t, r.errors)); } }
   };
-  const addChosen = async () => { if (await run('add', () => api.reelAddVideos(chosen), false)) { setPicking(false); setChosen([]); } };
+  const addChosen = async () => { if (await run('add', () => reelsApi.reelAddVideos(chosen), false)) { setPicking(false); setChosen([]); } };
   const removeSource = async (id: string) => {
-    if (!(await run(`rm-${id}`, () => api.reelRemoveSource(id), false))) return;
+    if (!(await run(`rm-${id}`, () => reelsApi.reelRemoveSource(id), false))) return;
     // excerpts cut from it leave the edit on screen too, as they did on the server
     if (segs?.some((g) => g.sourceId === id)) {
       const left = segs.filter((g) => g.sourceId !== id);
@@ -120,20 +120,20 @@ export default function ReelEditor() {
   // ---- the edit ----
   const auto = async () => {
     if (segs?.length && !(await confirm(r.autoAgain, r.autoAgainConfirm, r.autoAgain, t.cancel))) return;
-    if (await run('auto', () => api.reelRender({ auto: true }))) { setEditing(false); setPicker(null); }
+    if (await run('auto', () => reelsApi.reelRender({ auto: true }))) { setEditing(false); setPicker(null); }
   };
   const regenerate = async () => {
     if (!segs) return;
-    if (await run('render', () => api.reelRender({ segments: segs.map((g) => ({ sourceId: g.sourceId, start: g.start, end: g.end })), mute }))) setPicker(null);
+    if (await run('render', () => reelsApi.reelRender({ segments: segs.map((g) => ({ sourceId: g.sourceId, start: g.start, end: g.end })), mute }))) setPicker(null);
   };
   const choose = (o: Offer) => {
     if (!segs || picker === null) return;
     change(picker === 'add' ? [...segs, fromOffer(o)] : segs.map((g, i) => (i === picker ? fromOffer(o) : g)));
     setPicker(null);
   };
-  const publish = async () => { if (draft && rights) await run('publish', () => api.reelPublish(draft.token)); };
-  const unpublish = async () => { if (await confirm(r.unpublish, r.unpublishConfirm, r.unpublish, t.cancel, true)) await run('unpublish', () => api.reelUnpublish(), false); };
-  const discard = async () => { if (await confirm(r.discard, r.discardConfirm, r.discard, t.cancel, true)) { if (await run('discard', () => api.reelDiscardDraft())) { setEditing(false); setPicker(null); setVideos(null); } } };
+  const publish = async () => { if (draft && rights) await run('publish', () => reelsApi.reelPublish(draft.token)); };
+  const unpublish = async () => { if (await confirm(r.unpublish, r.unpublishConfirm, r.unpublish, t.cancel, true)) await run('unpublish', () => reelsApi.reelUnpublish(), false); };
+  const discard = async () => { if (await confirm(r.discard, r.discardConfirm, r.discard, t.cancel, true)) { if (await run('discard', () => reelsApi.reelDiscardDraft())) { setEditing(false); setPicker(null); setVideos(null); } } };
 
   const range = (g: Pick<ReelSeg, 'start' | 'end'>) => <Txt ltr weight="700" tone="accent">{`${stamp(g.start)}–${stamp(g.end)}`}</Txt>;
   const unsure = <Tag icon="help-circle-outline">{r.uncertain}</Tag>;
@@ -203,7 +203,7 @@ export default function ReelEditor() {
         <Card testID="reel-failed">
           <Notice tone="error">{`${r.status.failed}. ${r.errors[reel?.statusDetail ?? ''] ?? r.errors.render_failed}`}</Notice>
           {(!!draft || !!published) && <Small>{r.failedKeep}</Small>}
-          <Btn kind="primary" icon="refresh" label={r.retry} busy={busy === 'retry'} disabled={busy !== null} onPress={() => void run('retry', () => api.reelRetry(), false)} />
+          <Btn kind="primary" icon="refresh" label={r.retry} busy={busy === 'retry'} disabled={busy !== null} onPress={() => void run('retry', () => reelsApi.reelRetry(), false)} />
         </Card>
       )}
 

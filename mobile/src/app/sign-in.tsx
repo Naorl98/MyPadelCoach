@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { api, errorText, fill, useApp } from '../lib/app';
+import { errorText, fill, useApp } from '../lib/app';
 import { Btn, Chip, Col, Field, H1, Notice, Row, Screen, Small, Txt } from '../ui/kit';
 import { BrandName, Emblem } from '../ui/brand';
+import { authApi } from '@/features/auth';
 
 export default function SignIn() {
   const { who, setWho, signOut, t, x, locale, setLocale } = useApp();
@@ -37,13 +38,13 @@ export default function SignIn() {
     try { await f(); } catch (e) { setErr(errorText(e, t, errors)); } finally { setBusy(false); }
   };
   const submit = () => run(async () => {
-    if (mode === 'login') setWho(await api.login({ email: email.trim(), password, claim: false }));
-    else setWho(await api.register({ email: email.trim(), password, fullName: fullName.trim(), age: Number(age), gender, hand }));
+    if (mode === 'login') setWho(await authApi.login({ email: email.trim(), password, claim: false }));
+    else setWho(await authApi.register({ email: email.trim(), password, fullName: fullName.trim(), age: Number(age), gender, hand }));
     setPassword('');
   });
 
   // the answer is the same whether or not the address has an account; the link in the mail opens the website
-  const recover = () => run(async () => { await api.recover(email.trim()); setNote(x.auth.recoverSent); }, { ...s.errors, ...x.auth.errors });
+  const recover = () => run(async () => { await authApi.recover(email.trim()); setNote(x.auth.recoverSent); }, { ...s.errors, ...x.auth.errors });
 
   return (
     <Screen>
@@ -61,8 +62,8 @@ export default function SignIn() {
           <Field label={s.codeLabel} hint={s.codeHint} value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={6} ltr autoFocus style={{ fontSize: 24, letterSpacing: 6, textAlign: 'center' }} />
           {!!err && <Notice tone="error">{err}</Notice>}
           {!!note && <Notice tone="good">{note}</Notice>}
-          <Btn kind="primary" label={s.verify} busy={busy} disabled={code.length !== 6} onPress={() => run(async () => { setWho(await api.verifyCode(code)); })} />
-          <Btn label={wait > 0 ? fill(s.resendIn, { n: wait }) : s.resend} disabled={wait > 0 || busy} onPress={() => run(async () => { setWho(await api.resendCode()); setNote(s.resent); })} />
+          <Btn kind="primary" label={s.verify} busy={busy} disabled={code.length !== 6} onPress={() => run(async () => { setWho(await authApi.verifyCode(code)); })} />
+          <Btn label={wait > 0 ? fill(s.resendIn, { n: wait }) : s.resend} disabled={wait > 0 || busy} onPress={() => run(async () => { setWho(await authApi.resendCode()); setNote(s.resent); })} />
           <Btn kind="ghost" label={s.signOut} onPress={() => void signOut()} />
         </Col>
       ) : mode === 'recover' ? (

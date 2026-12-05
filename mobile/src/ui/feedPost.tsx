@@ -7,11 +7,12 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { ConvItem, Post } from '@/legacy/client/api';
 import { clock } from '@/legacy/client/i18n';
-import { uploads } from '@/core/services';
-import { api, client, errorText, media, useApp } from '../lib/app';
+import { client, errorText, media, useApp } from '../lib/app';
 import { Avatar, Btn, C, Card, IconBtn, Loading, Notice, Small, Txt, useDir } from './kit';
+import { chatApi, type ConvItem } from '@/features/chat';
+import { feedApi, type Post } from '@/features/feed';
+import { safetyApi } from '@/features/safety';
 
 export { clock };
 export const postLink = (id: string) => `${client.url('/')}#/p/${id}`;
@@ -75,7 +76,7 @@ export function LikeBtn({ post, onChange }: { post: Post; onChange: (p: Post) =>
   const toggle = async () => {
     const want = !post.liked;
     onChange({ ...post, liked: want, likes: post.likes + (want ? 1 : -1) }); // optimistic; corrected by the answer
-    try { const r = await api.like(post.id, want); onChange({ ...post, liked: r.liked, likes: r.likes }); } catch { onChange(post); }
+    try { const r = await feedApi.like(post.id, want); onChange({ ...post, liked: r.liked, likes: r.likes }); } catch { onChange(post); }
   };
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: post.liked }} accessibilityLabel={post.liked ? x.feed.unlike : x.feed.like} onPress={() => void toggle()} hitSlop={8}
@@ -91,7 +92,7 @@ export function ReportBox({ type, id, onDone }: { type: 'post' | 'comment'; id: 
   const { x } = useApp();
   const { row } = useDir();
   const [sent, setSent] = useState(false);
-  const send = async (reason: string) => { await api.flag(type, id, reason).catch(() => undefined); setSent(true); };
+  const send = async (reason: string) => { await safetyApi.flag(type, id, reason).catch(() => undefined); setSent(true); };
   if (sent) return <View style={{ gap: 8 }}><Notice tone="good">{x.post.reported}</Notice><Btn small label="OK" onPress={() => onDone(true)} /></View>;
   return (
     <Card style={{ gap: 8 }} testID={`report-${type}`}>
@@ -116,12 +117,12 @@ export function ShareSheet({ postId, onClose }: { postId: string | null; onClose
   useEffect(() => {
     if (!postId) return;
     setItems(null); setErr(null);
-    api.chats().then((r) => setItems(r.conversations.filter((c) => c.state === 'active'))).catch((e) => setErr(errorText(e, t, x.chat.errors)));
+    chatApi.chats().then((r) => setItems(r.conversations.filter((c) => c.state === 'active'))).catch((e) => setErr(errorText(e, t, x.chat.errors)));
   }, [postId, t, x.chat.errors]);
   const send = useCallback(async (c: ConvItem) => {
     if (!postId) return;
     setBusy(c.id); setErr(null);
-    try { await api.chatSend(c.id, { postId }); onClose(); router.push(`/chat/${c.id}`); } catch (e) { setErr(errorText(e, t, x.chat.errors)); } finally { setBusy(null); }
+    try { await chatApi.chatSend(c.id, { postId }); onClose(); router.push(`/chat/${c.id}`); } catch (e) { setErr(errorText(e, t, x.chat.errors)); } finally { setBusy(null); }
   }, [postId, onClose, t, x.chat.errors]);
   return (
     <Modal visible={!!postId} transparent animationType="slide" onRequestClose={onClose}>
@@ -149,11 +150,7 @@ export function ShareSheet({ postId, onClose }: { postId: string | null; onClose
   );
 }
 
-// ---- upload of a clip: the same 16 MiB parts and retries as every other upload (core/upload) ---------------
+// ---- the largest clip file the feed accepts (the upload itself is features/feed FeedApi.uploadPostFile) ----
 
 export const FEED_MAX_FILE = 300 * 1024 * 1024;
 
-/** Sends the file at `uri` as the source of post `postId`. `onSent` gets the bytes sent so far. Rejects with ApiError. */
-export function uploadPostFile(uri: string, size: number, postId: string, partSize: number, onSent: (bytes: number) => void): Promise<void> {
-  return uploads.putParts(`/api/posts/${postId}`, { uri, size }, partSize, { onSent });
-}

@@ -141,6 +141,7 @@ export const CASES: [keyof Apis, string, unknown[]][] = [
   ['reels', 'reelUnpublish', []],
   ['reels', 'reelDiscardDraft', []],
 
+  ['coach', 'health', []],
   ['coach', 'listVideos', []],
   ['coach', 'createVideo', [{ filename: 'm.mp4', size: 100, contentType: 'video/mp4', mode: 'open', focus: ['positioning'], level: 'beginner' }]],
   ['coach', 'uploadState', ['v_1']],

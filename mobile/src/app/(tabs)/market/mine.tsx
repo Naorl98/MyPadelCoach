@@ -2,10 +2,10 @@
 import { useCallback, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { Listing } from '@/legacy/client/api';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Btn, Empty, H2, Loading, Notice, Screen, useDir } from '../../../ui/kit';
 import { ListingCard } from '../../../ui/market';
+import { marketApi, type Listing } from '@/features/market';
 
 export default function Mine() {
   const { t, x } = useApp();
@@ -17,7 +17,7 @@ export default function Mine() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     setBusy(true); setErr(null);
-    try { setItems((await api.marketMine()).listings); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
+    try { setItems((await marketApi.marketMine()).listings); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
   }, [t]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 

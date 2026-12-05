@@ -4,12 +4,12 @@ import { Pressable, Share, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import type { Post } from '@/legacy/client/api';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Empty, H1, IconBtn, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
 import { Clip, LikeBtn, PostHeader, ReportBox, ShareSheet, postLink } from '../../../ui/feedPost';
 import { confirm } from '../../../ui/market';
+import { feedApi, type Post } from '@/features/feed';
 
 function PostCard({ post, playing, onPlay, onChange, onShare, onGone }: { post: Post; playing: boolean; onPlay: () => void; onChange: (p: Post) => void; onShare: () => void; onGone: () => void }) {
   const { t, x } = useApp();
@@ -19,7 +19,7 @@ function PostCard({ post, playing, onPlay, onChange, onShare, onGone }: { post: 
   const open = () => router.push(`/feed/post/${post.id}`);
   const del = async () => {
     if (!(await confirm(x.post.delete, x.post.deleteConfirm, x.post.delete, t.cancel, true))) return;
-    try { await api.deletePost(post.id); onGone(); } catch { /* the card stays; the post screen shows the reason */ }
+    try { await feedApi.deletePost(post.id); onGone(); } catch { /* the card stays; the post screen shows the reason */ }
   };
   const copy = async () => { try { await Clipboard.setStringAsync(postLink(post.id)); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* nothing copied */ } };
   const published = post.status === 'published';
@@ -62,7 +62,7 @@ export default function Feed() {
     const g = ++gen.current;
     setBusy(true);
     try {
-      const r = tab === 'mine' ? { ...(await api.myPosts()), next: null } : await api.feed(cursor);
+      const r = tab === 'mine' ? { ...(await feedApi.myPosts()), next: null } : await feedApi.feed(cursor);
       if (g !== gen.current) return;
       setPosts((old) => (reset || !old ? r.posts : [...old, ...r.posts.filter((p) => !old.some((o) => o.id === p.id))]));
       setNext(r.next);

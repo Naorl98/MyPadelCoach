@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import type { Me, PublicProfile } from '@/legacy/client/api';
 import { useApp } from '../lib/app';
 import { Avatar, C, Count, Small, Txt, useDir } from './kit';
+import type { Me, PublicProfile } from '@/features/profile';
 
 export const fmtLevel = (level: number) => level.toFixed(1);
 export const names = (s: string) => s.split(/[\s,]+/).map((v) => v.replace(/^@/, '')).filter(Boolean);

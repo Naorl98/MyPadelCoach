@@ -6,11 +6,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import type { MyReel } from '@/legacy/client/api';
 import { clock } from '@/legacy/client/i18n';
-import { api, media, useApp } from '../lib/app';
+import { media, useApp } from '../lib/app';
 import { Btn, C, H2, Row, Small, Txt } from './kit';
 import { Tag } from './profileParts';
+import { reelsApi, type MyReel } from '@/features/reels';
 
 function Video({ uri, headers }: { uri: string; headers?: Record<string, string> }) {
   const player = useVideoPlayer(headers ? { uri, headers } : { uri }, (p) => { p.play(); });
@@ -49,7 +49,7 @@ export function MyReelSection() {
   const [reel, setReel] = useState<MyReel | null | undefined>(undefined);
   useFocusEffect(useCallback(() => {
     let live = true;
-    api.reel().then((v) => { if (live) setReel(v.reel); }, () => undefined);
+    reelsApi.reel().then((v) => { if (live) setReel(v.reel); }, () => undefined);
     return () => { live = false; };
   }, []));
   const none = !reel || (reel.status === 'empty' && !reel.draft && !reel.published && reel.sources.length === 0);

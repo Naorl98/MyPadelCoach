@@ -2,11 +2,11 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import type { SessionItem } from '@/legacy/client/api';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Btn, C, Section, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { deviceLabel, Tag } from '../../../ui/profileParts';
+import { authApi, type SessionItem } from '@/features/auth';
 
 export default function Sessions() {
   const { t, x, locale } = useApp();
@@ -17,7 +17,7 @@ export default function Sessions() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    try { setList((await api.sessions()).sessions); setErr(null); } catch (e) { setErr(errorText(e, t)); }
+    try { setList((await authApi.sessions()).sessions); setErr(null); } catch (e) { setErr(errorText(e, t)); }
   }, [t]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
@@ -29,7 +29,7 @@ export default function Sessions() {
     setBusy(true); setErr(null); setNote(null);
     try {
       const id = d === 'others' ? 'others' : d.id;
-      await api.endSession(id);
+      await authApi.endSession(id);
       setList((old) => old?.filter((o) => (id === 'others' ? o.current : o.id !== id)) ?? null);
       if (id === 'others') setNote(s.endOthersDone);
     } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }

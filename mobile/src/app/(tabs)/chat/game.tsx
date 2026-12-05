@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { Court } from '@/legacy/client/api';
 import { israelToUtc, utcToIsrael } from '@/legacy/shared/time';
 import { GAME_LEVELS } from '@/legacy/shared/venue';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
 import { Btn, C, Section, Chip, Field, Notice, Row, Screen, Txt } from '../../../ui/kit';
+import { chatApi } from '@/features/chat';
+import { venuesApi, type Court } from '@/features/venues';
 
 export default function GameForm() {
   const p = useLocalSearchParams<{ conv: string; game?: string; courtId?: string; courtName?: string; at?: string; capacity?: string; note?: string; venue?: string; courtNo?: string; level?: string }>();
@@ -32,7 +33,7 @@ export default function GameForm() {
   useEffect(() => {
     if (court || venue) return;
     let live = true;
-    const id = setTimeout(() => { api.courts(q.trim()).then((r) => { if (live) setFound(r.courts.slice(0, 8)); }).catch(() => undefined); }, 250);
+    const id = setTimeout(() => { venuesApi.courts(q.trim()).then((r) => { if (live) setFound(r.courts.slice(0, 8)); }).catch(() => undefined); }, 250);
     return () => { live = false; clearTimeout(id); };
   }, [q, court, venue]);
 
@@ -44,7 +45,7 @@ export default function GameForm() {
     try {
       // in a community no court is sent: the server places the proposal at the community's venue
       const body = venue ? { startsAt, capacity, note: note.trim(), courtNo: courtNo.trim() || null, level: level.trim() || null } : { courtId: (court as { id: string }).id, startsAt, capacity, note: note.trim() };
-      if (p.game) await api.gameEdit(p.game, body); else await api.gameCreate(p.conv, body);
+      if (p.game) await chatApi.gameEdit(p.game, body); else await chatApi.gameCreate(p.conv, body);
       router.back();
     } catch (e) { setErr(errorText(e, t, { ...v.errors, ...g.errors })); } finally { setBusy(false); }
   };

@@ -1,8 +1,8 @@
 // Editing the excerpts of the highlight reel on the phone: reorder, trim in half-second steps, replace.
 // Pure (no React, no device API), so the Node tests exercise it. The server checks the same rules again
 // (web/src/shared/reel.ts `checkSegments`).
-import type { ReelCand, ReelSeg, ReelSource } from '@/legacy/client/api';
 import { checkSegments } from '@/legacy/shared/reel';
+import type { ReelCand, ReelSeg, ReelSource } from '@/features/reels';
 
 export const STEP = 0.5;
 export interface SegLimits { minSeg: number; maxSeg: number }

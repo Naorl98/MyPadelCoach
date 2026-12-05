@@ -4,9 +4,9 @@ import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import type { Post } from '@/legacy/client/api';
-import { api, errorText, media, useApp } from '../lib/app';
+import { errorText, media, useApp } from '../lib/app';
 import { Btn, C, Empty, H2, Loading, Notice, Txt } from './kit';
+import { feedApi, type Post } from '@/features/feed';
 
 export function UserPosts({ username }: { username: string }) {
   const { t, x } = useApp();
@@ -19,7 +19,7 @@ export function UserPosts({ username }: { username: string }) {
   const load = useCallback(async (cursor: string | null) => {
     setBusy(true);
     try {
-      const r = await api.feed(cursor, username);
+      const r = await feedApi.feed(cursor, username);
       setPosts((old) => (!cursor || !old ? r.posts : [...old, ...r.posts.filter((p) => !old.some((o) => o.id === p.id))]));
       setNext(r.next); setErr(null);
     } catch (e) { setErr(errorText(e, t, s.errors)); } finally { setBusy(false); }

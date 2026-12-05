@@ -1,5 +1,5 @@
 import type { Identity, Role } from '../shared/coach/types';
-import type { Selection, SelectionTrack } from './api';
+import type { Selection, SelectionTrack } from '@/features/coach';
 
 /** Somebody of the filmed court. People on other courts and passers-by are never offered as players. */
 export const isCandidate = (x: { member?: boolean | null; on_court_frac: number }) => (x.member === undefined ? x.on_court_frac >= 0.5 : x.member === true);

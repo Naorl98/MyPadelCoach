@@ -2,9 +2,10 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { api, errorText, fill, useApp } from '../../../lib/app';
+import { errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Section, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
+import { safetyApi } from '@/features/safety';
 
 export default function Blocked() {
   const { t, x } = useApp();
@@ -14,13 +15,13 @@ export default function Blocked() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    try { setList((await api.blocks()).blocked); setErr(null); } catch (e) { setErr(errorText(e, t)); }
+    try { setList((await safetyApi.blocks()).blocked); setErr(null); } catch (e) { setErr(errorText(e, t)); }
   }, [t]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   const unblock = async (u: { username: string; name: string }) => {
     if (!(await confirm(fill(x.social.unblockTitle, { name: u.name }), x.social.unblockBody, x.social.unblock, t.cancel))) return;
     setBusy(true); setErr(null);
-    try { await api.block(u.username, false); setList((old) => old?.filter((o) => o.username !== u.username) ?? null); } catch (e) { setErr(errorText(e, t, x.social.errors)); } finally { setBusy(false); }
+    try { await safetyApi.block(u.username, false); setList((old) => old?.filter((o) => o.username !== u.username) ?? null); } catch (e) { setErr(errorText(e, t, x.social.errors)); } finally { setBusy(false); }
   };
   return (
     <Screen tabs title={s.blockedTitle} onRefresh={() => void load()} refreshing={false}>

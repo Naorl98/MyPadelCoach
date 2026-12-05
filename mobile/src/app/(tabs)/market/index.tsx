@@ -2,12 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { Listing, Shape } from '@/legacy/client/api';
 import { SHAPES } from '@/legacy/shared/rackets';
-import { api, errorText, useApp } from '../../../lib/app';
+import { errorText, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Empty, Field, H1, Loading, Notice, Row, Screen, Small, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
 import { ListingCard } from '../../../ui/market';
+import { marketApi, type Listing, type Shape } from '@/features/market';
 
 export default function Market() {
   const { t, x } = useApp();
@@ -26,7 +26,7 @@ export default function Market() {
     const mine = ++seq.current;
     setBusy(true); setErr(null);
     try {
-      const r = await api.market(cursor, q.trim(), shape);
+      const r = await marketApi.market(cursor, q.trim(), shape);
       if (mine !== seq.current) return;
       setItems((old) => (cursor && old ? [...old, ...r.listings] : r.listings));
       setNext(r.next);

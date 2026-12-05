@@ -4,10 +4,11 @@
 import { Platform } from 'react-native';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import type { Mode } from '@/legacy/client/api';
 import { uploads } from '@/core/services';
 import { Cancelled, cancel, canceller, type Canceller } from '@/core/upload';
-import { ApiError, api, kv } from './app';
+import { ApiError, kv } from './app';
+import { coachApi, type Mode } from '@/features/coach';
+import { reelsApi } from '@/features/reels';
 
 export { Cancelled, cancel, canceller, type Canceller };
 
@@ -77,7 +78,7 @@ export async function uploadVideo(v: PickedVideo, o: UploadOptions): Promise<str
   let resumed = false;
   if (videoId) {
     try {
-      const st = await api.uploadState(videoId);
+      const st = await coachApi.uploadState(videoId);
       if (st.status === 'uploading' && st.size === v.size) { partSize = st.partSize; done = new Set(st.uploadedParts); resumed = done.size > 0; }
       else if (st.status !== 'uploading') { await forget(v); return videoId; } // completed earlier
       else videoId = null;
@@ -88,14 +89,14 @@ export async function uploadVideo(v: PickedVideo, o: UploadOptions): Promise<str
   }
   if (!videoId) {
     const ext = v.name.toLowerCase().split('.').pop();
-    const created = await api.createVideo({ filename: v.name, size: v.size, contentType: v.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'), mode: o.mode, focus: o.focus, level: o.level });
+    const created = await coachApi.createVideo({ filename: v.name, size: v.size, contentType: v.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'), mode: o.mode, focus: o.focus, level: o.level });
     videoId = created.videoId;
     partSize = created.partSize;
     pending[fp] = { videoId, at: Date.now() };
     await savePending(pending);
   }
   await putParts(v, `/api/videos/${videoId}`, partSize, done, (sentBytes) => o.onProgress({ sentBytes, totalBytes: v.size, resumed }), o.cancel);
-  await api.completeUpload(videoId);
+  await coachApi.completeUpload(videoId);
   await forget(v);
   return videoId;
 }
@@ -109,13 +110,13 @@ export const REEL_MAX_BYTES = 300 * 1024 ** 2;
  */
 export async function uploadReelSource(v: PickedVideo, o: { onProgress: (sentBytes: number, totalBytes: number) => void; cancel: Canceller }): Promise<string> {
   const ext = v.name.toLowerCase().split('.').pop();
-  const made = await api.reelUploadStart(v.name, v.size, v.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'));
+  const made = await reelsApi.reelUploadStart(v.name, v.size, v.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4'));
   try {
     await putParts(v, `/api/reel/sources/${made.id}`, made.partSize, new Set(), (sent) => o.onProgress(sent, v.size), o.cancel);
     if (o.cancel.cancelled) throw new Cancelled();
-    await api.reelUploadComplete(made.id);
+    await reelsApi.reelUploadComplete(made.id);
   } catch (e) {
-    await api.reelRemoveSource(made.id).catch(() => undefined);
+    await reelsApi.reelRemoveSource(made.id).catch(() => undefined);
     throw e;
   }
   return made.id;

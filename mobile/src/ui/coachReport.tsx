@@ -5,11 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { Finding, Role } from '@/legacy/shared/coach/types';
-import type { CalibrationState, PointRow, Selection, VideoDetail } from '@/legacy/client/api';
-import { SERVER, api, client, fill, useApp } from '../lib/app';
+import { SERVER, client, fill, useApp } from '../lib/app';
 import { Btn, C, Card, Chip, H2, Notice, Row, Small, Txt, useDir } from './kit';
 import { clock, Pill, type PillTone } from './coachParts';
 import { ROLE_COLOR } from './coachIdentity';
+import { coachApi, type CalibrationState, type PointRow, type Selection, type VideoDetail } from '@/features/coach';
 
 interface Segment { start: number; end: number; key: string }
 
@@ -55,7 +55,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
   const player = useVideoPlayer(null, (p) => { p.timeUpdateEventInterval = 0.2; p.loop = false; });
   useEffect(() => {
     let live = true;
-    api.mediaUrls(v.id, ['playback.mp4']).then(async (r) => {
+    coachApi.mediaUrls(v.id, ['playback.mp4']).then(async (r) => {
       if (!live) return;
       const uri = client.url(r.urls['playback.mp4']);
       setSrc(uri);
@@ -65,8 +65,8 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
   }, [v.id, player]);
   // the court state and the overlay data depend on the saved calibration: reload them with every revision
   useEffect(() => {
-    api.selection(v.id).then(setSel).catch(() => setSel(null));
-    api.calibration(v.id).then(setCal).catch(() => setCal(null));
+    coachApi.selection(v.id).then(setSel).catch(() => setSel(null));
+    coachApi.calibration(v.id).then(setCal).catch(() => setCal(null));
   }, [v.id, v.analysisRev]);
   // segment playback: stop at the end of the evidence interval
   useEffect(() => {
@@ -289,7 +289,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
                 {playBtn(fill(t.point, { n: p.idx + 1 }), { start: p.start_s, end: p.end_s, key: p.id })}
                 <Small ltr style={{ flex: 1 }}>{range(p.start_s, p.end_s)}</Small>
                 <Pill tone={POINT_TONE[p.status]} label={t.pointStatus[p.status]} />
-                <Btn small kind="ghost" label={t.rerun} onPress={() => void api.rerunPoint(v.id, p.id).then(reload).catch(() => undefined)} />
+                <Btn small kind="ghost" label={t.rerun} onPress={() => void coachApi.rerunPoint(v.id, p.id).then(reload).catch(() => undefined)} />
               </View>
               {!!p.status_detail && <Small>{p.status_detail}</Small>}
             </View>
@@ -362,7 +362,7 @@ function ProposalReview({ videoId, points, activeKey, onPlay, onSaved }: { video
     if (!kept.length) return setErr(t.review.keepOne);
     setSaving(true);
     try {
-      await api.setPoints(videoId, kept.map((p) => ({ id: p.id, start: p.start, end: p.end, ...(p.proposal && p.decision === 'accept' ? { confirmed: true } : {}) })));
+      await coachApi.setPoints(videoId, kept.map((p) => ({ id: p.id, start: p.start, end: p.end, ...(p.proposal && p.decision === 'accept' ? { confirmed: true } : {}) })));
       await onSaved();
     } catch { setErr(t.errors.generic); setSaving(false); }
   };

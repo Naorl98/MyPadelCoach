@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import type { LegalDoc } from '@/legacy/client/api';
-import { api, errorText, SERVER, useApp } from '../../../lib/app';
+import { errorText, SERVER, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { Group, LinkRow } from '../../../ui/profileParts';
+import { profileApi, type LegalDoc } from '@/features/profile';
 
 const DOCS: LegalDoc[] = ['terms', 'privacy', 'community', 'accessibility'];
 const site = (hash: string) => void Linking.openURL(`${SERVER}/#/${hash}`).catch(() => undefined);
@@ -24,7 +24,7 @@ export default function Settings() {
   const privacy = async (isPrivate: boolean) => {
     if (!isPrivate && !(await confirm(s.publicTitle, `${s.publicBody} ${s.publicBodyRequests}`, s.publicDo, t.cancel))) return;
     setBusy(true); setErr(null);
-    try { await api.setPrivacy(isPrivate); await refresh(); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
+    try { await profileApi.setPrivacy(isPrivate); await refresh(); } catch (e) { setErr(errorText(e, t)); } finally { setBusy(false); }
   };
   const out = async () => {
     if (!(await confirm(s.logoutTitle, s.logoutBody, s.logout, t.cancel, true))) return;

@@ -1,13 +1,14 @@
 // Another member's profile: follow, message, their clips; block and report under "more".
 import { useCallback, useState } from 'react';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { PublicProfile, ReportReason } from '@/legacy/client/api';
-import { api, ApiError, errorText, fill, useApp } from '../../../../lib/app';
+import { ApiError, errorText, fill, useApp } from '../../../../lib/app';
 import { Btn, Card, Chip, Field, IconBtn, Loading, Notice, Row, Screen, Small, Txt } from '../../../../ui/kit';
 import { confirm } from '../../../../ui/market';
 import { Counts, Details, ProfileHead, Tag } from '../../../../ui/profileParts';
 import { UserPosts } from '../../../../ui/profilePosts';
 import { ReelPlayer } from '../../../../ui/reel';
+import { profileApi, type PublicProfile } from '@/features/profile';
+import { safetyApi, type ReportReason } from '@/features/safety';
 
 const REASONS: ReportReason[] = ['abuse', 'privacy', 'spam', 'other'];
 
@@ -24,7 +25,7 @@ export default function UserPage() {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [reportNote, setReportNote] = useState('');
   const load = useCallback(async () => {
-    try { setP(await api.publicProfile(username)); setErr(null); } catch (e) {
+    try { setP(await profileApi.publicProfile(username)); setErr(null); } catch (e) {
       const gone = e instanceof ApiError && e.status === 404;
       if (gone) setP(null);
       setErr({ gone, text: gone ? x.profile.notFound : errorText(e, t, s.errors) });
@@ -42,23 +43,23 @@ export default function UserPage() {
   const unfollow = async () => {
     const pending = p.following === 'pending';
     if (!(await confirm(fill(pending ? s.withdrawTitle : s.unfollowTitle, { name }), pending ? s.withdrawBody : s.unfollowBody, pending ? s.withdrawDo : s.unfollowDo, t.cancel))) return;
-    await run(() => api.follow(p.username, false));
+    await run(() => profileApi.follow(p.username, false));
   };
   const block = async () => {
     setMenu(false);
-    if (p.blockedByMe) { if (await confirm(fill(s.unblockTitle, { name }), s.unblockBody, s.unblock, t.cancel)) await run(() => api.block(p.username, false)); return; }
-    if (await confirm(fill(s.blockTitle, { name }), (s.blockBody as unknown as string[]).join('\n'), s.blockDo, t.cancel, true)) await run(() => api.block(p.username, true));
+    if (p.blockedByMe) { if (await confirm(fill(s.unblockTitle, { name }), s.unblockBody, s.unblock, t.cancel)) await run(() => safetyApi.block(p.username, false)); return; }
+    if (await confirm(fill(s.blockTitle, { name }), (s.blockBody as unknown as string[]).join('\n'), s.blockDo, t.cancel, true)) await run(() => safetyApi.block(p.username, true));
   };
   const report = async () => {
     if (!reason) { setNote({ ok: false, text: s.reportPick }); return; }
     setBusy(true); setNote(null);
-    try { await api.report('user', p.username, reason, reportNote.trim()); setReporting(false); setReason(null); setReportNote(''); setNote({ ok: true, text: s.reported }); } catch (e) { setNote({ ok: false, text: errorText(e, t, s.errors) }); } finally { setBusy(false); }
+    try { await safetyApi.report('user', p.username, reason, reportNote.trim()); setReporting(false); setReason(null); setReportNote(''); setNote({ ok: true, text: s.reported }); } catch (e) { setNote({ ok: false, text: errorText(e, t, s.errors) }); } finally { setBusy(false); }
   };
   const followBtn = p.following === 'active'
     ? <Btn label={s.followingNow} disabled={busy} style={{ flex: 1 }} testID="follow" onPress={() => void unfollow()} />
     : p.following === 'pending'
       ? <Btn label={s.requested} disabled={busy} style={{ flex: 1 }} testID="follow" onPress={() => void unfollow()} />
-      : <Btn kind="primary" label={p.followsMe ? s.followBack : s.follow} busy={busy} style={{ flex: 1 }} testID="follow" onPress={() => void run(() => api.follow(p.username, true))} />;
+      : <Btn kind="primary" label={p.followsMe ? s.followBack : s.follow} busy={busy} style={{ flex: 1 }} testID="follow" onPress={() => void run(() => profileApi.follow(p.username, true))} />;
 
   return (
     <Screen tabs title={`@${p.username}`} onRefresh={() => void load()} refreshing={false}
