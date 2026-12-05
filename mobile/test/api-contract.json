@@ -1,0 +1,658 @@
+{
+ "auth.who([])": {
+  "method": "GET",
+  "path": "/api/me"
+ },
+ "auth.register([{\"email\":\"a@b.c\",\"password\":\"secret12\",\"fullName\":\"Dana Levi\",\"age\":30,\"gender\":\"f\",\"hand\":\"right\"}])": {
+  "method": "POST",
+  "path": "/api/auth/register",
+  "body": {
+   "email": "a@b.c",
+   "password": "secret12",
+   "fullName": "Dana Levi",
+   "age": 30,
+   "gender": "f",
+   "hand": "right"
+  }
+ },
+ "auth.login([{\"email\":\"a@b.c\",\"password\":\"secret12\",\"claim\":false}])": {
+  "method": "POST",
+  "path": "/api/auth/login",
+  "body": {
+   "email": "a@b.c",
+   "password": "secret12",
+   "claim": false
+  }
+ },
+ "auth.logout([])": {
+  "method": "POST",
+  "path": "/api/auth/logout"
+ },
+ "auth.verifyCode([\"123456\"])": {
+  "method": "POST",
+  "path": "/api/auth/code",
+  "body": {
+   "code": "123456"
+  }
+ },
+ "auth.resendCode([])": {
+  "method": "POST",
+  "path": "/api/auth/code/resend"
+ },
+ "auth.recover([\"a@b.c\"])": {
+  "method": "POST",
+  "path": "/api/auth/recover",
+  "body": {
+   "email": "a@b.c"
+  }
+ },
+ "auth.changePassword([\"old-pass\",\"new-pass\"])": {
+  "method": "POST",
+  "path": "/api/auth/password",
+  "body": {
+   "current": "old-pass",
+   "next": "new-pass"
+  }
+ },
+ "auth.sessions([])": {
+  "method": "GET",
+  "path": "/api/sessions"
+ },
+ "auth.endSession([7])": {
+  "method": "DELETE",
+  "path": "/api/sessions/7"
+ },
+ "auth.endSession([\"others\"])": {
+  "method": "DELETE",
+  "path": "/api/sessions/others"
+ },
+ "auth.resetPassword([\"tok\",\"new-pass\"])": {
+  "method": "POST",
+  "path": "/api/auth/reset",
+  "body": {
+   "token": "tok",
+   "password": "new-pass"
+  }
+ },
+ "auth.setEmail([\"new@b.c\",\"pass\"])": {
+  "method": "POST",
+  "path": "/api/auth/email",
+  "body": {
+   "email": "new@b.c",
+   "password": "pass"
+  }
+ },
+ "auth.cancelEmailChange([])": {
+  "method": "POST",
+  "path": "/api/auth/email/cancel"
+ },
+ "auth.deletionInfo([])": {
+  "method": "GET",
+  "path": "/api/account/deletion"
+ },
+ "auth.deleteAccount([\"pass\",\"dana\"])": {
+  "method": "POST",
+  "path": "/api/account/delete",
+  "body": {
+   "password": "pass",
+   "confirmUsername": "dana"
+  }
+ },
+ "profile.saveProfile([{\"city\":\"Haifa\"}])": {
+  "method": "PUT",
+  "path": "/api/profile",
+  "body": {
+   "city": "Haifa"
+  }
+ },
+ "profile.publicProfile([\"dana levi\"])": {
+  "method": "GET",
+  "path": "/api/users/dana%20levi"
+ },
+ "profile.follow([\"dana\",true])": {
+  "method": "PUT",
+  "path": "/api/users/dana/follow"
+ },
+ "profile.follow([\"dana\",false])": {
+  "method": "DELETE",
+  "path": "/api/users/dana/follow"
+ },
+ "profile.userList([\"dana\",\"followers\"])": {
+  "method": "GET",
+  "path": "/api/users/dana/followers"
+ },
+ "profile.followRequests([])": {
+  "method": "GET",
+  "path": "/api/follows/requests"
+ },
+ "profile.answerFollowRequest([\"dana\",true])": {
+  "method": "POST",
+  "path": "/api/follows/requests/dana/accept"
+ },
+ "profile.answerFollowRequest([\"dana\",false])": {
+  "method": "POST",
+  "path": "/api/follows/requests/dana/decline"
+ },
+ "profile.removeFollower([\"dana\"])": {
+  "method": "DELETE",
+  "path": "/api/followers/dana"
+ },
+ "profile.setPrivacy([true])": {
+  "method": "PUT",
+  "path": "/api/privacy",
+  "body": {
+   "isPrivate": true
+  }
+ },
+ "profile.removeAvatar([])": {
+  "method": "DELETE",
+  "path": "/api/profile/avatar"
+ },
+ "profile.saveLevel([{\"q1\":3}])": {
+  "method": "POST",
+  "path": "/api/level",
+  "body": {
+   "answers": {
+    "q1": 3
+   }
+  }
+ },
+ "feed.feed([null])": {
+  "method": "GET",
+  "path": "/api/feed?"
+ },
+ "feed.feed([\"c1\",\"dana levi\"])": {
+  "method": "GET",
+  "path": "/api/feed?cursor=c1&user=dana%20levi"
+ },
+ "feed.myPosts([])": {
+  "method": "GET",
+  "path": "/api/posts/mine"
+ },
+ "feed.post([\"p1\"])": {
+  "method": "GET",
+  "path": "/api/posts/p1"
+ },
+ "feed.createPost([{\"origin\":\"upload\",\"filename\":\"a.mp4\",\"size\":10,\"start\":1,\"end\":5}])": {
+  "method": "POST",
+  "path": "/api/posts",
+  "body": {
+   "origin": "upload",
+   "filename": "a.mp4",
+   "size": 10,
+   "start": 1,
+   "end": 5
+  }
+ },
+ "feed.completePost([\"p1\"])": {
+  "method": "POST",
+  "path": "/api/posts/p1/complete"
+ },
+ "feed.patchPost([\"p1\",{\"caption\":\"hi\",\"courtId\":null}])": {
+  "method": "PATCH",
+  "path": "/api/posts/p1",
+  "body": {
+   "caption": "hi",
+   "courtId": null
+  }
+ },
+ "feed.publishPost([\"p1\"])": {
+  "method": "POST",
+  "path": "/api/posts/p1/publish",
+  "body": {
+   "confirmRights": true
+  }
+ },
+ "feed.unpublishPost([\"p1\"])": {
+  "method": "POST",
+  "path": "/api/posts/p1/unpublish"
+ },
+ "feed.retryPost([\"p1\"])": {
+  "method": "POST",
+  "path": "/api/posts/p1/retry"
+ },
+ "feed.deletePost([\"p1\"])": {
+  "method": "DELETE",
+  "path": "/api/posts/p1"
+ },
+ "feed.like([\"p1\",true])": {
+  "method": "PUT",
+  "path": "/api/posts/p1/like"
+ },
+ "feed.like([\"p1\",false])": {
+  "method": "DELETE",
+  "path": "/api/posts/p1/like"
+ },
+ "feed.comments([\"p1\",0])": {
+  "method": "GET",
+  "path": "/api/posts/p1/comments?after=0"
+ },
+ "feed.addComment([\"p1\",{\"body\":\"nice\",\"parentId\":null,\"kind\":\"feedback\",\"atS\":3.5}])": {
+  "method": "POST",
+  "path": "/api/posts/p1/comments",
+  "body": {
+   "body": "nice",
+   "parentId": null,
+   "kind": "feedback",
+   "atS": 3.5
+  }
+ },
+ "feed.deleteComment([\"c1\"])": {
+  "method": "DELETE",
+  "path": "/api/comments/c1"
+ },
+ "safety.flag([\"post\",\"p1\",\"spam\"])": {
+  "method": "POST",
+  "path": "/api/flags",
+  "body": {
+   "targetType": "post",
+   "targetId": "p1",
+   "reason": "spam"
+  }
+ },
+ "safety.flag([\"listing\",\"l1\",\"other\",\"note\"])": {
+  "method": "POST",
+  "path": "/api/flags",
+  "body": {
+   "targetType": "listing",
+   "targetId": "l1",
+   "reason": "other",
+   "note": "note"
+  }
+ },
+ "safety.report([\"user\",\"dana\",\"abuse\",\"\"])": {
+  "method": "POST",
+  "path": "/api/reports",
+  "body": {
+   "targetType": "user",
+   "targetId": "dana",
+   "reason": "abuse"
+  }
+ },
+ "safety.block([\"dana levi\",true])": {
+  "method": "POST",
+  "path": "/api/blocks",
+  "body": {
+   "username": "dana levi"
+  }
+ },
+ "safety.block([\"dana levi\",false])": {
+  "method": "DELETE",
+  "path": "/api/blocks/dana%20levi"
+ },
+ "safety.blocks([])": {
+  "method": "GET",
+  "path": "/api/blocks"
+ },
+ "chat.unread([])": {
+  "method": "GET",
+  "path": "/api/chat/unread"
+ },
+ "chat.chats([])": {
+  "method": "GET",
+  "path": "/api/chat"
+ },
+ "chat.chat([\"c1\"])": {
+  "method": "GET",
+  "path": "/api/chat/c1"
+ },
+ "chat.chatDirect([\"dana\",\"hi\",null,\"l1\"])": {
+  "method": "POST",
+  "path": "/api/chat/direct",
+  "body": {
+   "username": "dana",
+   "body": "hi",
+   "listingId": "l1"
+  }
+ },
+ "chat.chatGroup([\"Friday\",[\"dana\",\"omer\"]])": {
+  "method": "POST",
+  "path": "/api/chat/groups",
+  "body": {
+   "title": "Friday",
+   "usernames": [
+    "dana",
+    "omer"
+   ]
+  }
+ },
+ "chat.chatMessages([\"c1\",\"?before=10\"])": {
+  "method": "GET",
+  "path": "/api/chat/c1/messages?before=10"
+ },
+ "chat.chatSend([\"c1\",{\"body\":\"hi\"}])": {
+  "method": "POST",
+  "path": "/api/chat/c1/messages",
+  "body": {
+   "body": "hi"
+  }
+ },
+ "chat.chatRead([\"c1\",42])": {
+  "method": "POST",
+  "path": "/api/chat/c1/read",
+  "body": {
+   "upTo": 42
+  }
+ },
+ "chat.chatAnswer([\"c1\",true])": {
+  "method": "POST",
+  "path": "/api/chat/c1/accept"
+ },
+ "chat.chatAnswer([\"c1\",false])": {
+  "method": "POST",
+  "path": "/api/chat/c1/decline"
+ },
+ "chat.chatLeave([\"c1\"])": {
+  "method": "POST",
+  "path": "/api/chat/c1/leave"
+ },
+ "chat.chatRename([\"c1\",\"New name\"])": {
+  "method": "PATCH",
+  "path": "/api/chat/c1",
+  "body": {
+   "title": "New name"
+  }
+ },
+ "chat.chatInvite([\"c1\",[\"omer\"]])": {
+  "method": "POST",
+  "path": "/api/chat/c1/members",
+  "body": {
+   "usernames": [
+    "omer"
+   ]
+  }
+ },
+ "chat.chatRemove([\"c1\",\"omer k\"])": {
+  "method": "DELETE",
+  "path": "/api/chat/c1/members/omer%20k"
+ },
+ "chat.gameCreate([\"c1\",{\"courtId\":\"v1\",\"startsAt\":\"2026-12-10T18:00\",\"capacity\":4,\"note\":\"\"}])": {
+  "method": "POST",
+  "path": "/api/chat/c1/games",
+  "body": {
+   "courtId": "v1",
+   "startsAt": "2026-12-10T18:00",
+   "capacity": 4,
+   "note": ""
+  }
+ },
+ "chat.gameEdit([\"g1\",{\"startsAt\":\"2026-12-10T19:00\",\"capacity\":4,\"note\":\"x\"}])": {
+  "method": "PATCH",
+  "path": "/api/games/g1",
+  "body": {
+   "startsAt": "2026-12-10T19:00",
+   "capacity": 4,
+   "note": "x"
+  }
+ },
+ "chat.gameAct([\"g1\",\"join\"])": {
+  "method": "POST",
+  "path": "/api/games/g1/join"
+ },
+ "market.market([null,\"\",\"\"])": {
+  "method": "GET",
+  "path": "/api/market?"
+ },
+ "market.market([\"c2\",\"bullpadel\",\"round\"])": {
+  "method": "GET",
+  "path": "/api/market?cursor=c2&q=bullpadel&shape=round"
+ },
+ "market.marketMine([])": {
+  "method": "GET",
+  "path": "/api/market/mine"
+ },
+ "market.listing([\"l1\"])": {
+  "method": "GET",
+  "path": "/api/market/l1"
+ },
+ "market.createListing([{\"brand\":\"Nox\"}])": {
+  "method": "POST",
+  "path": "/api/market",
+  "body": {
+   "brand": "Nox"
+  }
+ },
+ "market.patchListing([\"l1\",{\"priceIls\":400}])": {
+  "method": "PATCH",
+  "path": "/api/market/l1",
+  "body": {
+   "priceIls": 400
+  }
+ },
+ "market.deleteListingPhoto([\"l1\",\"front\"])": {
+  "method": "DELETE",
+  "path": "/api/market/l1/photos/front"
+ },
+ "market.listingAct([\"l1\",\"publish\"])": {
+  "method": "POST",
+  "path": "/api/market/l1/publish"
+ },
+ "market.deleteListing([\"l1\"])": {
+  "method": "DELETE",
+  "path": "/api/market/l1"
+ },
+ "venues.venues([])": {
+  "method": "GET",
+  "path": "/api/venues?q=&city="
+ },
+ "venues.venues([\"tel\",\"Tel Aviv\",true])": {
+  "method": "GET",
+  "path": "/api/venues?q=tel&city=Tel+Aviv&joined=1"
+ },
+ "venues.venue([\"v1\"])": {
+  "method": "GET",
+  "path": "/api/venues/v1"
+ },
+ "venues.venueJoin([\"v1\"])": {
+  "method": "POST",
+  "path": "/api/venues/v1/join"
+ },
+ "venues.venueLeave([\"v1\"])": {
+  "method": "POST",
+  "path": "/api/venues/v1/leave"
+ },
+ "venues.venueMute([\"v1\",true])": {
+  "method": "POST",
+  "path": "/api/venues/v1/mute",
+  "body": {
+   "muted": true
+  }
+ },
+ "venues.venueReport([\"v1\",\"phone\",\"wrong number\"])": {
+  "method": "POST",
+  "path": "/api/venues/v1/report",
+  "body": {
+   "field": "phone",
+   "note": "wrong number"
+  }
+ },
+ "venues.venueSuggest([\"New Club\",\"Haifa\",\"near the port\"])": {
+  "method": "POST",
+  "path": "/api/venues/suggest",
+  "body": {
+   "name": "New Club",
+   "city": "Haifa",
+   "note": "near the port"
+  }
+ },
+ "venues.courts([\"רמת גן\"])": {
+  "method": "GET",
+  "path": "/api/courts?q=%D7%A8%D7%9E%D7%AA%20%D7%92%D7%9F"
+ },
+ "venues.suggestCourt([\"New Club\",\"Haifa\"])": {
+  "method": "POST",
+  "path": "/api/courts/suggest",
+  "body": {
+   "name": "New Club",
+   "city": "Haifa"
+  }
+ },
+ "reels.reel([])": {
+  "method": "GET",
+  "path": "/api/reel"
+ },
+ "reels.reelVideos([])": {
+  "method": "GET",
+  "path": "/api/reel/videos"
+ },
+ "reels.reelAddVideos([[\"v1\",\"v2\"]])": {
+  "method": "POST",
+  "path": "/api/reel/sources",
+  "body": {
+   "videoIds": [
+    "v1",
+    "v2"
+   ]
+  }
+ },
+ "reels.reelUploadStart([\"a.mp4\",100,\"video/mp4\"])": {
+  "method": "POST",
+  "path": "/api/reel/sources/upload",
+  "body": {
+   "filename": "a.mp4",
+   "size": 100,
+   "contentType": "video/mp4"
+  }
+ },
+ "reels.reelUploadComplete([\"s1\"])": {
+  "method": "POST",
+  "path": "/api/reel/sources/s1/complete"
+ },
+ "reels.reelRemoveSource([\"s1\"])": {
+  "method": "DELETE",
+  "path": "/api/reel/sources/s1"
+ },
+ "reels.reelRender([{\"auto\":true,\"mute\":false}])": {
+  "method": "POST",
+  "path": "/api/reel/render",
+  "body": {
+   "auto": true,
+   "mute": false
+  }
+ },
+ "reels.reelRetry([])": {
+  "method": "POST",
+  "path": "/api/reel/retry"
+ },
+ "reels.reelPublish([\"tok\"])": {
+  "method": "POST",
+  "path": "/api/reel/publish",
+  "body": {
+   "confirmRights": true,
+   "token": "tok"
+  }
+ },
+ "reels.reelUnpublish([])": {
+  "method": "POST",
+  "path": "/api/reel/unpublish"
+ },
+ "reels.reelDiscardDraft([])": {
+  "method": "DELETE",
+  "path": "/api/reel/draft"
+ },
+ "coach.listVideos([])": {
+  "method": "GET",
+  "path": "/api/videos"
+ },
+ "coach.createVideo([{\"filename\":\"m.mp4\",\"size\":100,\"contentType\":\"video/mp4\",\"mode\":\"open\",\"focus\":[\"positioning\"],\"level\":\"beginner\"}])": {
+  "method": "POST",
+  "path": "/api/videos",
+  "body": {
+   "filename": "m.mp4",
+   "size": 100,
+   "contentType": "video/mp4",
+   "mode": "open",
+   "focus": [
+    "positioning"
+   ],
+   "level": "beginner"
+  }
+ },
+ "coach.uploadState([\"v_1\"])": {
+  "method": "GET",
+  "path": "/api/videos/v_1/upload"
+ },
+ "coach.completeUpload([\"v_1\"])": {
+  "method": "POST",
+  "path": "/api/videos/v_1/complete"
+ },
+ "coach.video([\"v_1\"])": {
+  "method": "GET",
+  "path": "/api/videos/v_1"
+ },
+ "coach.selection([\"v_1\"])": {
+  "method": "GET",
+  "path": "/api/videos/v_1/selection"
+ },
+ "coach.mediaUrls([\"v_1\",[\"playback.mp4\",\"kf/1.jpg\"]])": {
+  "method": "GET",
+  "path": "/api/videos/v_1/media-urls?names=playback.mp4%2Ckf%2F1.jpg"
+ },
+ "coach.setIdentity([\"v_1\",{\"me\":[1],\"partner\":[2],\"opp1\":[],\"opp2\":[]}])": {
+  "method": "POST",
+  "path": "/api/videos/v_1/identity",
+  "body": {
+   "me": [
+    1
+   ],
+   "partner": [
+    2
+   ],
+   "opp1": [],
+   "opp2": []
+  }
+ },
+ "coach.setPoints([\"v_1\",[{\"start\":1,\"end\":5,\"confirmed\":true}]])": {
+  "method": "PUT",
+  "path": "/api/videos/v_1/points",
+  "body": {
+   "points": [
+    {
+     "start": 1,
+     "end": 5,
+     "confirmed": true
+    }
+   ]
+  }
+ },
+ "coach.rerunPoint([\"v_1\",\"pt1\"])": {
+  "method": "POST",
+  "path": "/api/videos/v_1/points/pt1/rerun"
+ },
+ "coach.calibration([\"v_1\"])": {
+  "method": "GET",
+  "path": "/api/videos/v_1/calibration"
+ },
+ "coach.retry([\"v_1\"])": {
+  "method": "POST",
+  "path": "/api/videos/v_1/retry"
+ },
+ "coach.cancel([\"v_1\"])": {
+  "method": "POST",
+  "path": "/api/videos/v_1/cancel"
+ },
+ "coach.remove([\"v_1\"])": {
+  "method": "DELETE",
+  "path": "/api/videos/v_1"
+ },
+ "coach.shares([\"v_1\"])": {
+  "method": "GET",
+  "path": "/api/videos/v_1/shares"
+ },
+ "coach.createShare([\"v_1\"])": {
+  "method": "POST",
+  "path": "/api/videos/v_1/shares"
+ },
+ "coach.revokeShare([\"v_1\",\"s1\"])": {
+  "method": "DELETE",
+  "path": "/api/videos/v_1/shares/s1"
+ },
+ "coach.invite([\"tok\"])": {
+  "method": "GET",
+  "path": "/api/shares/tok"
+ },
+ "coach.acceptInvite([\"tok\"])": {
+  "method": "POST",
+  "path": "/api/shares/tok/accept"
+ }
+}
