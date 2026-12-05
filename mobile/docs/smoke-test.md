@@ -35,3 +35,4 @@ Write down the step number and what you saw for anything that fails.
 | Date | Commit | Phone and OS | Result | Notes |
 |---|---|---|---|---|
 | 5 Dec 2026 | `be57220` | | Works | Baseline, before the restructure |
+| 5 Dec 2026 | `c1c04bb` | | Works | After phase 1 (app detached from `web/`, Metro config removed) |
