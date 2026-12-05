@@ -42,3 +42,4 @@ Steps 13 to 16 were added with phase 2, which replaced the uploaders. Delete tes
 |---|---|---|---|---|
 | 5 Dec 2026 | `be57220` | | Works | Baseline, before the restructure |
 | 5 Dec 2026 | `c1c04bb` | | Works | After phase 1 (app detached from `web/`, Metro config removed) |
+| 5 Dec 2026 | `8926ab5` | | Works | After phase 2 (core layer, one uploader). Analysis steps skipped: the analyzer is being switched off |
