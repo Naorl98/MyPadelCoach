@@ -69,6 +69,9 @@ export interface PlayEvidence {
   presence?: number;
   /** The exchange touches the start or end of the file and may be cut off. */
   partial?: 'start' | 'end' | 'both' | null;
+  /** What established it: hits that were heard, or (a file without sound) the ball-following window turning around. */
+  basis?: 'sound' | 'window';
+  turns?: number;
 }
 
 export interface PointSpec {
@@ -105,6 +108,7 @@ export type ObservationType =
   | 'net_pair'         // both partners in the net zone
   | 'same_half'        // both partners on one half; other half open
   | 'opponents_deep'   // both opponents back
+  | 'mid_court'        // one player standing between the net position and the back, needs nobody else
   | 'visibility_gap';  // subject not measurable
 
 export interface Observation {

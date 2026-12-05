@@ -420,7 +420,10 @@ class Ingest:
             found = find_exchanges(aud["onsets"], dur, members)
         else:
             follow = self._load("stabilize").get("pan") or {}
-            found = silent_stretches(follow.get("offsets") or [], follow.get("fps") or PLAYBACK_FPS, dur, members)
+            # somebody whose feet are on the court for a moment only (a player at the edge of a ball-following
+            # window) is still somebody of this court: enough to say a player was there when the window turned
+            court_people = [t for t in tracks_out if t["member"] or t["member_reason"] == "short"]
+            found = silent_stretches(follow.get("offsets") or [], follow.get("fps") or PLAYBACK_FPS, dur, members, w, court_people)
         points = as_points(found["exchanges"])
         static_time = sum(s["end"] - s["start"] for s in cam if s["static"])
         cal_time = sum(e - s for s, e, C in cal_objs if C is not None)

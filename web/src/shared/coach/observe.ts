@@ -14,6 +14,13 @@ export const T = {
   netPairMinS: 1.5,
   oppDeepMinS: 1.5,
   visibilityGapMinS: 1.5,
+  // Standing in the middle of one's half: between "net position" and "back" (series.ts). A sample may sit a
+  // little outside the zone (floor positions wobble by a few decimetres), but the average of the stretch has to
+  // be clearly inside it, and passing through on the way up or back is not standing.
+  midCourtMinS: 3.0,
+  midCourtBand: [4.3, 6.7] as [number, number],
+  midCourtMean: [4.8, 6.2] as [number, number],
+  midCourtMaxTravelM: 1.5,
 };
 
 type SeriesByRole = Partial<Record<Role, RoleSeries>>;
@@ -36,6 +43,14 @@ export function observe(series: SeriesByRole, hz: number, pointKey: string): Obs
     const s = series[r]?.samples;
     if (!s) continue;
     for (const m of movements(s, hz)) out.push(mk(m.dir, s, m.a, m.b, [r], { from_m: round(s[m.a].d!), to_m: round(s[m.b].d!), duration_s: round(s[m.b].t - s[m.a].t) }));
+  }
+
+  // one player standing in the middle of their half: needs only that player's own floor position, so it is
+  // available when the partner is out of the picture
+  for (const r of ['me', 'partner'] as Role[]) {
+    const s = series[r]?.samples;
+    if (!s) continue;
+    for (const m of midCourtStays(s, hz)) out.push(mk('mid_court', s, m.a, m.b, [r], { mean_d_m: m.d, min_d_m: m.lo, max_d_m: m.hi, duration_s: round(s[m.b].t - s[m.a].t) }));
   }
 
   if (me && pa) {
@@ -110,6 +125,22 @@ export function observe(series: SeriesByRole, hz: number, pointKey: string): Obs
       const unseen = range(a, b).filter((i) => !s[i].seen).length;
       out.push(mk('visibility_gap', s, a, b, ['me'], { duration_s: round(s[b].t - s[a].t), reason: unseen > (b - a + 1) / 2 ? 'not_detected' : cut > 0 ? 'feet_out_of_frame' : 'no_calibration' }));
     }
+  }
+  return out;
+}
+
+/** Stretches of at least T.midCourtMinS in which a player stays inside the mid-court band without travelling through it. */
+export function midCourtStays(s: Sample[], hz: number): { a: number; b: number; d: number; lo: number; hi: number }[] {
+  const out: { a: number; b: number; d: number; lo: number; hi: number }[] = [];
+  const [lo, hi] = T.midCourtBand;
+  // half a second out of sight is bridged; a longer hole ends the stretch (nobody knows where the player stood)
+  for (const [a, b] of runs(s.length, (i) => s[i].d !== null && s[i].d! >= lo && s[i].d! <= hi, Math.round(hz / 2))) {
+    const ds = range(a, b).filter((i) => s[i].d !== null).map((i) => s[i].d!);
+    if (s[b].t - s[a].t < T.midCourtMinS || ds.length < 0.7 * (b - a + 1)) continue;
+    const mn = Math.min(...ds), mx = Math.max(...ds);
+    const avg = mean(ds);
+    if (mx - mn > T.midCourtMaxTravelM || avg < T.midCourtMean[0] || avg > T.midCourtMean[1]) continue;
+    out.push({ a, b, d: round(avg), lo: round(mn), hi: round(mx) });
   }
   return out;
 }

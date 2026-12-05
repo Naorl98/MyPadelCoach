@@ -1,5 +1,5 @@
 import { observe, resetIds } from './observe';
-import { buildPairSeries, buildSeries, coverage, deriveSide, RoleSeries, round, teamSide } from './series';
+import { buildPairSeries, buildSeries, coverage, deriveSide, median, RoleSeries, round, teamSide } from './series';
 import { fmt, pick, S, t } from './text';
 import type {
   AnalysisInput, AnalysisOptions, Confidence, Finding, Focus, Identity, Observation, Pattern, PointAnalysis,
@@ -42,8 +42,18 @@ export function analyzePoint(input: AnalysisInput, identity: Identity | null, po
  *     shape while one partner hits an overhead from the back, and the stroke is not measured.
  * Everything else (one half left open, who moved first, retreats) still needs a person to confirm the point.
  */
-export const AUTO_VALIDATED = new Set(['team_depth_gap', 'team_net_pair', 'staggered_advance', 'net_pair']);
+export const AUTO_VALIDATED = new Set(['team_depth_gap', 'team_net_pair', 'staggered_advance', 'net_pair', 'mid_court_stay', 'team_mid_court']);
 const SERVE_FORMATION_S = 2.0;
+const OPENING_S = 1.0;
+/**
+ * One up, one back at the first hit is the serve or return formation, and stays that for two seconds. A gap that
+ * is still open after them is no longer the formation: the server who stays back and the partner who stays at the
+ * net are the commonest way a pair ends up split. (The latest production clip showed exactly this, 2.4 s into
+ * the exchange, and the report dropped it because the gap had begun with the exchange.)
+ */
+export function openingFormation(gapStart: number, gapEnd: number, exchangeStart: number): boolean {
+  return gapStart - exchangeStart <= OPENING_S && gapEnd - exchangeStart < SERVE_FORMATION_S;
+}
 
 const SHORT_GAP_S = 3.0;
 
@@ -64,11 +74,11 @@ function autoOnly(a: PointAnalysis, point: PointSpec, input: AnalysisInput, L: R
     const gap = /depth_gap|staggered/.test(f.type);
     // standing one-up-one-back right after the serve is the formation; a measured move up that opened the gap is not
     const movedUp = f.moments.some((m) => m.phase === 'before');
-    if (gap && !cutStart && !movedUp && f.start - a.start < SERVE_FORMATION_S) return false;
+    if (gap && !cutStart && !movedUp && f.start - a.start < SERVE_FORMATION_S && f.end - a.start < SERVE_FORMATION_S) return false;
     if (!farOk && (f.team === 'far' || (!f.team && a.side === 'far'))) { droppedFar = true; return false; }
     return true;
   }).map((f) => (/depth_gap|staggered/.test(f.type) && f.end - f.start < SHORT_GAP_S
-    ? { ...f, title: f.team ? f.title : L.auto.shortGapTitle, interpretation: L.auto.shortGapInterpretation, alternative: L.auto.shortGapAlt,
+    ? { ...f, title: f.team ? f.title : L.auto.shortGapTitle, interpretation: f.team ? L.auto.shortGapInterpretationTeam : L.auto.shortGapInterpretation, alternative: L.auto.shortGapAlt,
       action: f.team ? f.action : L.auto.shortGapAction, confidence: 'low' as const }
     : f));
   const reason = droppedFar ? [a.statusReason, L.auto.farNotChecked].filter(Boolean).join(' ') : a.statusReason;
@@ -109,6 +119,7 @@ function analyzeConfirmed(input: AnalysisInput, identity: Identity | null, point
   const findings: Finding[] = [];
   const ctx = { input, opts, videoId, point, observations, onsets, cov: { me: cMe, partner: cPa, pair: cPair }, L, start, end };
   findings.push(...staggeredFindings(ctx));
+  findings.push(...midCourtFindings(ctx));
   findings.push(...sameHalfFindings(ctx));
   findings.push(...retreatFindings(ctx));
   findings.push(...positiveFindings(ctx));
@@ -139,7 +150,7 @@ function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOp
   const onsets = input.audio.onsets.map((o) => o.t).filter((x) => x >= start && x <= end);
   const observations: Observation[] = [];
   const findings: Finding[] = [];
-  let best = 0;
+  let best = 0, solo = 0;
   const reasons: string[] = [];
   for (const side of ['near', 'far'] as const) {
     const [a, b] = buildPairSeries(input, side, start, end, HZ);
@@ -151,8 +162,13 @@ function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOp
     const cov = a.samples.length ? k / a.samples.length : 0;
     best = Math.max(best, cov);
     const team = G.team[side];
-    if (cov < MIN_PAIR_COVERAGE) { reasons.push(t(opts.locale, G.teamNotMeasured, { team, pct: Math.round(cov * 100) })); continue; }
-    const obs = observe({ me: a, partner: b }, HZ, `${point.id}:${side}`).filter((o) => o.type === 'depth_gap' || o.type === 'same_half' || o.type === 'net_pair');
+    // what one player does alone (standing mid-court) needs no partner in view; what the pair does needs both
+    const pairOk = cov >= MIN_PAIR_COVERAGE;
+    if (!pairOk) reasons.push(t(opts.locale, G.teamNotMeasured, { team, pct: Math.round(cov * 100) }));
+    const obs = observe({ me: a, partner: b }, HZ, `${point.id}:${side}`)
+      .filter((o) => o.type === 'mid_court' || (pairOk && (o.type === 'depth_gap' || o.type === 'same_half' || o.type === 'net_pair')));
+    if (!obs.length) continue;
+    solo = Math.max(solo, coverage(a), coverage(b));
     observations.push(...obs);
     const ctx: Ctx = { input, opts, videoId, point, observations: obs, onsets, cov: { me: cov, partner: cov, pair: cov }, L, start, end };
     for (const o of obs) {
@@ -162,9 +178,21 @@ function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOp
         id: `${point.id}:${side}:${o.type}:${Math.round(o.start * 10)}`, team: side, alternative: null as string | null,
         action: G.action, drill: null, missingEvidence: [L.ballNotTracked, G.noIdentity],
       };
-      if (o.type === 'depth_gap') {
+      if (o.type === 'mid_court') {
+        const s = o.roles[0] === 'me' ? a : b, other = o.roles[0] === 'me' ? b : a;
+        const xs = (r: RoleSeries) => r.samples.filter((v) => v.t >= o.start && v.t <= o.end && v.x !== null).map((v) => v.x!);
+        const mine = median(xs(s)), theirs = xs(other);
+        const left = theirs.length >= 5 ? mine < median(theirs) : mine < 5;
+        const d = o.values.mean_d_m as number;
+        findings.push({
+          ...common, roles: [o.roles[0]], title: t(opts.locale, G.midTitle, { team }),
+          moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, G.midMoment, { who: G.player[left ? 'left' : 'right'], dur, d }) }],
+          interpretation: L.midCourt.interpretation, alternative: L.midCourt.alternative, confidence: confidenceFrom(coverage(s), dur >= 5 ? 1 : 0.5),
+          missingEvidence: [L.ballNotTracked], focus: ['positioning', 'recovery'], score: 0.9 + Math.min(dur, 10) / 5,
+        });
+      } else if (o.type === 'depth_gap') {
         // standing one-up-one-back from the first second is a serve or return formation, chosen on purpose
-        if (o.start - start <= 1.0) continue;
+        if (openingFormation(o.start, o.end, start)) continue;
         const gap = o.values.max_gap_m as number;
         const fwdD = o.values.forward_min_d_m as number | undefined, backD = o.values.back_mean_d_m as number | undefined;
         const mid = fwdD !== undefined && fwdD > NET_ZONE_M;
@@ -194,7 +222,7 @@ function analyzeGeneral(input: AnalysisInput, point: PointSpec, opts: AnalysisOp
     }
   }
   const valid = findings.filter((f) => validateFinding(f, input.video.duration, observations).ok);
-  const measured = best >= MIN_PAIR_COVERAGE;
+  const measured = best >= MIN_PAIR_COVERAGE || solo >= MIN_PAIR_COVERAGE;
   return {
     pointId: point.id, start, end, status: measured ? (reasons.length ? 'partial' : 'analyzed') : 'skipped',
     statusReason: reasons.length ? reasons.join(' ') : null,
@@ -258,7 +286,7 @@ function staggeredFindings(ctx: Ctx): Finding[] {
       if (backRetreat) continue;
       // The pair stood like this when the point began: serve and return formations (server back with the partner
       // at the net, receiver back with the partner forward) are chosen on purpose and are not a positioning slip.
-      if (g.start - ctx.start <= 1.0) continue;
+      if (openingFormation(g.start, g.end, ctx.start)) continue;
     }
     const moments: Finding['moments'] = [];
     if (adv) moments.push({ phase: 'before', t: adv.start, observationId: adv.id, text: t(opts.locale, fwd === 'me' ? L.staggered.momentAdvanceMe : L.staggered.momentAdvancePartner, { from: adv.values.from_m as number, to: dist(adv.values.to_m as number) }) });
@@ -292,6 +320,27 @@ function staggeredFindings(ctx: Ctx): Finding[] {
     });
   }
   return out;
+}
+
+/** The subject standing in the middle of their half. Their own floor position is all it needs: it is issued when the partner is hidden too. */
+function midCourtFindings(ctx: Ctx): Finding[] {
+  const { L, opts } = ctx;
+  return ctx.observations.filter((o) => o.type === 'mid_court' && o.roles[0] === 'me').map((o) => {
+    const dur = o.values.duration_s as number, d = o.values.mean_d_m as number;
+    return {
+      ...base(ctx, 'mid_court_stay', 'adjustment', ['me'], o.start, o.end, [o]),
+      title: L.midCourt.title,
+      moments: [{ phase: 'during', t: o.start, observationId: o.id, text: t(opts.locale, L.midCourt.moment, { dur, d }) }],
+      interpretation: L.midCourt.interpretation,
+      alternative: L.midCourt.alternative,
+      action: pick(opts.level, L.midCourt.actionBeginner, L.midCourt.actionAdvanced),
+      drill: L.midCourt.drill,
+      confidence: confidenceFrom(ctx.cov.me, dur >= 5 ? 1 : 0.5),
+      missingEvidence: [L.ballNotTracked],
+      focus: ['positioning', 'recovery'],
+      score: 0.9 + Math.min(dur, 10) / 5 + focusBonus(ctx, ['positioning', 'recovery']),
+    } satisfies Finding;
+  });
 }
 
 function sameHalfFindings(ctx: Ctx): Finding[] {
@@ -600,7 +649,8 @@ function pickFeatured(points: { spec: PointSpec }[], L: ReturnType<typeof S>): R
   const partial = s.play?.partial ?? null;
   const later = specs.slice(k + 1).some((x) => !x.confirmed);
   const reason = later ? 'later_uncertain' as const : partial === 'end' || partial === 'both' ? 'cut_off' as const : 'last_supported' as const;
-  const note = [L.auto.featured[reason], partial === 'start' || partial === 'both' ? L.auto.cutStart : ''].filter(Boolean).join(' ');
+  const silentLater = later && specs.slice(k + 1).some((x) => !x.confirmed && x.play?.reason === 'no_sound');
+  const note = [silentLater ? L.auto.featured.later_uncertain_silent : L.auto.featured[reason], partial === 'start' || partial === 'both' ? L.auto.cutStart : ''].filter(Boolean).join(' ');
   return { pointId: s.id, idx: s.idx, start: s.start, end: s.end, reason, partial, note };
 }
 
@@ -682,7 +732,9 @@ function buildSections(input: AnalysisInput, opts: AnalysisOptions, points: { sp
   const secs = (ps: typeof conf) => round(ps.reduce((s, p) => s + (p.spec.end - p.spec.start), 0), 1);
   const byUser = conf.filter((p) => !p.spec.auto), byAuto = conf.filter((p) => p.spec.auto);
   if (byUser.length) play.push(t(loc, X.playConfirmed, { n: byUser.length, s: secs(byUser) }));
-  if (byAuto.length) play.push(t(loc, byAuto.length === 1 ? X.playAutoOne : X.playAuto, { n: byAuto.length, s: secs(byAuto) }));
+  const bySound = byAuto.filter((p) => p.spec.play?.basis !== 'window'), byWindow = byAuto.filter((p) => p.spec.play?.basis === 'window');
+  if (bySound.length) play.push(t(loc, bySound.length === 1 ? X.playAutoOne : X.playAuto, { n: bySound.length, s: secs(bySound) }));
+  for (const p of byWindow) play.push(t(loc, X.playAutoSilent, { n: p.spec.play?.turns ?? 2, s: round(p.spec.end - p.spec.start, 1) }));
   for (const p of cand) {
     const span = `${fmt(p.spec.start)}–${fmt(p.spec.end)}`;
     const ev = p.spec.play;

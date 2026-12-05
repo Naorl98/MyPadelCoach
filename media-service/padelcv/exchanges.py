@@ -220,11 +220,94 @@ PAN_MOVING_PX_S = 30.0  # the window of a ball-following export travelling this 
 PAN_MIN_S = 1.5
 
 
-def silent_stretches(offsets: list, fps: float, duration: float, members: list[dict]) -> dict:
-    """What can be said without sound. Hits cannot be heard, so no exchange is supported and nothing is called a
-    pause either. A ball-following export still tells where its window travelled: those stretches are offered as
-    uncertain. The window also follows a ball that is handed over or served, so this never counts as play."""
+TURN_AMP = 0.10  # of the picture width: the window has to travel this far on both sides of a turning point
+TURN_REACH_S = 2.0  # ... within this long before and after it
+TURN_REST = 0.03  # of the picture width: the window counts as resting while it stays this close to the extreme
+TURN_SHARP_S = 0.8  # a ball that is hit comes straight back; one that is fetched lies there first
+TURN_JOIN_S = 7.0  # two turns this close are one exchange (the shots between them were played where the window stood still)
+TURN_LEAD_S, TURN_TAIL_S = 1.5, 1.5  # the ball flying to the first turn and away from the last
+MIN_TURNS = 2
+
+
+def window_turns(offsets: list, fps: float, view_w: int) -> list[dict]:
+    """Moments at which the window of a ball-following export turns around: [{"t", "rest", "sharp"}].
+
+    The window follows the ball sideways. Where it travels a tenth of the picture one way and at once as far back,
+    the ball reached somebody and was hit: on the three ball-following sample clips all eight such turns lie inside
+    annotated play, none in the pauses (docs/analysis-decisions.md, 5b). A turn at which the window rests is a
+    ball that lay there and was picked up, or the window drifting home; it is reported and never counted."""
+    if not offsets or len(offsets) <= fps or view_w <= 0:
+        return []
+    x = np.asarray(offsets, float)[:, 0]
+    k = max(1, int(round(fps * 0.2)))
+    xs = np.convolve(np.pad(x, k, mode="edge"), np.ones(2 * k + 1) / (2 * k + 1), "valid")
+    n, r, amp, rest = len(xs), int(TURN_REACH_S * fps), TURN_AMP * view_w, TURN_REST * view_w
+    out: list[dict] = []
+    i = 1
+    while i < n - 1:
+        for sign in (1, -1):
+            a, b = max(0, i - r), min(n, i + r + 1)
+            seg = sign * xs[a:b]
+            before, after = seg[: i - a], seg[i - a + 1:]
+            v = sign * xs[i]
+            if not len(before) or not len(after) or v < seg.max() - 1e-9 or v - before.min() < amp or v - after.min() < amp:
+                continue
+            j0 = j1 = i
+            while j0 > 0 and abs(xs[j0 - 1] - xs[i]) <= rest:
+                j0 -= 1
+            while j1 < n - 1 and abs(xs[j1 + 1] - xs[i]) <= rest:
+                j1 += 1
+            held = (j1 - j0) / fps
+            out.append({"t": round((j0 + j1) / 2 / fps, 2), "rest": round(held, 2), "sharp": held <= TURN_SHARP_S})
+            i = j1
+            break
+        i += 1
+    return out
+
+
+def _in_view(people: list[dict], t: float, slack: float = 0.5) -> bool:
+    return any(abs(r[0] - t) <= slack for tr in people for r in tr["frames"])
+
+
+def silent_stretches(offsets: list, fps: float, duration: float, members: list[dict], view_w: int = 0,
+                     court_people: list[dict] | None = None) -> dict:
+    """What can be said without sound.
+
+    Hits cannot be heard. A ball-following export still tells where its window travelled, and the window also
+    follows a ball that is handed over or fetched, so travelling alone supports nothing: those stretches are
+    offered as uncertain. What does support an exchange is the window turning around sharply at least twice, with
+    somebody of the filmed court in the picture at each turn and players of the court in view while it lasts. That
+    exchange runs from the first to the last such turn. Nothing is called a pause here: play where the window
+    stands still (the far pair hitting down the middle) leaves no trace."""
+    people = court_people if court_people is not None else members
+    turns = [t for t in window_turns(offsets, fps, view_w) if t["sharp"] and _in_view(people, t["t"])]
     exchanges: list[dict] = []
+    groups: list[list[dict]] = []
+    for t in turns:
+        if groups and t["t"] - groups[-1][-1]["t"] <= TURN_JOIN_S:
+            groups[-1].append(t)
+        else:
+            groups.append([t])
+    sides = {m.get("side") for m in members}
+    for g in groups:
+        s, e = g[0]["t"], g[-1]["t"]
+        start, end = round(max(0.0, s - TURN_LEAD_S), 2), round(min(duration, e + TURN_TAIL_S), 2)
+        pres = presence(members, start, end) if members else 0.0
+        reasons = []
+        if len(g) < MIN_TURNS:
+            reasons.append("no_sound")
+        if not members:
+            reasons.append("no_court_players")
+        elif pres < MIN_PRESENCE:
+            reasons.append("players_out_of_view")
+        elif not {"near", "far"} <= sides:
+            reasons.append("one_pair_in_view")
+        cs, ce = start <= EDGE_S, end >= duration - EDGE_S
+        exchanges.append({"start": start, "end": end, "first_hit": s, "last_hit": e, "hits": 0, "strong_hits": 0, "turns": len(g),
+                          "peak_db": 0.0, "presence": round(pres, 2), "state": "uncertain" if reasons else "play",
+                          "reasons": reasons, "basis": "window",
+                          "partial": "both" if cs and ce else "start" if cs else "end" if ce else None})
+    play = [x for x in exchanges if x["state"] == "play"]
     if offsets and len(offsets) > fps:
         off = np.asarray(offsets, float)
         speed = np.hypot(*np.diff(off, axis=0).T) * fps
@@ -240,16 +323,25 @@ def silent_stretches(offsets: list, fps: float, duration: float, members: list[d
             else:
                 runs.append([a, e])
         for a, e in runs:
-            if e - a < PAN_MIN_S:
+            # what a supported exchange already covers is not offered again; the rest of the stretch still is
+            for p in play:
+                if p["start"] <= a + 0.5 and e <= p["end"] + 0.5:
+                    a = e
+                elif a < p["start"] < e <= p["end"] + 0.5:
+                    e = p["start"]
+                elif p["start"] <= a + 0.5 and a < p["end"] < e:
+                    a = p["end"]
+            if e - a < PAN_MIN_S or any(x["state"] != "play" and x["start"] < e and a < x["end"] for x in exchanges):
                 continue
             start, end = round(a, 2), round(e, 2)
             cs, ce = start <= EDGE_S, end >= duration - EDGE_S
-            exchanges.append({"start": start, "end": end, "first_hit": start, "last_hit": end, "hits": 0, "strong_hits": 0,
+            exchanges.append({"start": start, "end": end, "first_hit": start, "last_hit": end, "hits": 0, "strong_hits": 0, "turns": 0,
                               "peak_db": 0.0, "presence": round(presence(members, start, end), 2) if members else 0.0,
-                              "state": "uncertain", "reasons": ["no_sound"],
+                              "state": "uncertain", "reasons": ["no_sound"], "basis": "window",
                               "partial": "both" if cs and ce else "start" if cs else "end" if ce else None})
-    timeline = [{"start": x["start"], "end": x["end"], "state": "uncertain", "inferred": True} for x in exchanges]
-    return {"exchanges": exchanges, "timeline": timeline, "featured": None}
+    exchanges.sort(key=lambda x: x["start"])
+    timeline = [{"start": x["start"], "end": x["end"], "state": x["state"], "inferred": x["state"] != "play"} for x in exchanges]
+    return {"exchanges": exchanges, "timeline": timeline, "featured": featured(exchanges)}
 
 
 def featured(exchanges: list[dict]) -> dict | None:
@@ -301,6 +393,8 @@ def as_points(exchanges: list[dict]) -> list[dict]:
             "confidence": "medium" if x["state"] == "play" else "low",
             "play": {"v": 2, "status": "supported" if x["state"] == "play" else "uncertain",
                      "reason": (x["reasons"] or [None])[0], "impacts": x["hits"], "both_sides": 0,
-                     "strong": x["strong_hits"], "presence": x["presence"], "partial": x["partial"]},
+                     "strong": x["strong_hits"], "presence": x["presence"], "partial": x["partial"],
+                     # what established it: hits that were heard, or (a silent file) the ball-following window turning
+                     "basis": x.get("basis", "sound"), "turns": x.get("turns", 0)},
         })
     return out

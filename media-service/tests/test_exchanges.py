@@ -162,3 +162,49 @@ def test_an_empty_sound_track_counts_as_no_sound(tmp_path, monkeypatch):
     rng = np.random.default_rng(0)
     monkeypatch.setattr(pipeline, "read_audio", lambda _p: (rng.standard_normal(16000 * 5) * 0.01).astype(np.float32))
     assert ing.stage_audio()["has_audio"] is True
+
+
+def _window(fps, dur, legs):
+    """Offsets of a ball-following window: `legs` are (t0, t1, x0, x1) pieces; it stands still between them."""
+    x, out = legs[0][2], []
+    for i in range(int(dur * fps)):
+        t = i / fps
+        for t0, t1, a, b in legs:
+            if t0 <= t <= t1:
+                x = a + (b - a) * (t - t0) / (t1 - t0)
+        out.append([x, 0.0])
+    return out
+
+
+def test_silent_clip_the_window_turning_twice_at_players_supports_the_exchange():
+    # the held-out silent clip (Dec 2026): the window goes to a player and straight back at about 5 s and 12 s
+    from padelcv.exchanges import silent_stretches, window_turns
+    fps, dur, w = 30.0, 25.0, 512
+    off = _window(fps, dur, [(3.5, 5.0, 660, 240), (5.2, 7.0, 240, 660), (8.5, 11.8, 660, 20), (12.0, 14.0, 20, 660)])
+    turns = [t for t in window_turns(off, fps, w) if t["sharp"]]
+    assert [round(t["t"]) for t in turns] == [5, 12]
+    found = silent_stretches(off, fps, dur, four(dur), w)
+    play = [x for x in found["exchanges"] if x["state"] == "play"]
+    assert len(play) == 1 and play[0]["turns"] == 2 and play[0]["basis"] == "window"
+    assert 3.0 <= play[0]["start"] <= 4.0 and 13.0 <= play[0]["end"] <= 14.0
+    assert found["featured"]["start"] == play[0]["start"], "featured although the clip ends with eleven seconds of pause"
+    p = as_points(found["exchanges"])[0]["play"]
+    assert p["status"] == "supported" and p["basis"] == "window" and p["turns"] == 2
+    # nobody of the filmed court in the picture: the same travel supports nothing
+    assert all(x["state"] == "uncertain" for x in silent_stretches(off, fps, dur, [], w)["exchanges"])
+    # only one pair in view is not a rally
+    near_only = [t for t in four(dur) if t["side"] == "near"]
+    assert all(x["state"] == "uncertain" for x in silent_stretches(off, fps, dur, near_only, w)["exchanges"])
+
+
+def test_silent_clip_a_ball_that_is_fetched_gives_no_exchange():
+    from padelcv.exchanges import silent_stretches
+    fps, dur, w = 30.0, 25.0, 512
+    # the window follows a ball rolling to the side, rests there while somebody walks over, and comes back: twice
+    fetch = _window(fps, dur, [(2.0, 4.0, 660, 200), (6.5, 8.5, 200, 660), (11.0, 13.0, 660, 150), (15.5, 17.5, 150, 660)])
+    found = silent_stretches(fetch, fps, dur, four(dur), w)
+    assert found["featured"] is None and found["exchanges"] and all(x["state"] == "uncertain" for x in found["exchanges"])
+    # one single turn (a serve that was not returned, or a ball thrown back) is not enough either
+    once = _window(fps, dur, [(3.5, 5.0, 660, 240), (5.2, 7.0, 240, 660)])
+    found = silent_stretches(once, fps, dur, four(dur), w)
+    assert found["featured"] is None and all(x["reasons"] == ["no_sound"] for x in found["exchanges"])

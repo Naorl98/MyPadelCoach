@@ -146,3 +146,66 @@ test('manual picker: other courts are left out; an old video with no court still
   assert.deepEqual(pickableTracks([tr(1, undefined, 0), tr(2, undefined, 0)]).map((x) => x.id), [1, 2]);
   assert.deepEqual(pickableTracks([{ ...tr(1, true, 1), end: 1 }]), []);
 });
+
+// ---- regressions from the clips that found the point and returned no coaching (Dec 2026) ----------------
+/** One 14 s point; `y(id, t)` overrides a player's court depth (net at 10; near pair above it, far pair below). */
+const scripted = (y: (id: number, t: number) => number | null, o: Parameters<typeof makeInput>[1] = {}) => {
+  const input = makeInput(['static_back'], o);
+  for (const c of input.calibrations) if (c.calibration) c.calibration.method = 'auto_model';
+  for (const tr of input.tracks) for (const r of tr.frames) { const v = y(tr.id, r[0]); if (v !== null) r[7] = v; }
+  return input;
+};
+
+test('a pair still split two seconds into the exchange is reported; the serve formation alone is not', () => {
+  // as filmed: one far player 2.4 m from the net, the other 5.9 m, from before the first hit until 2.4 s after it
+  const split = (until: number) => scripted((id, t) => (id === 3 ? 7.6 : id === 4 ? (t < until ? 4.1 : 7.4) : null));
+  const spec = specOf({}, row(0, supported));
+  const { report: r } = report(split(2.9), [spec], null);
+  const f = r.findings.find((x) => x.type === 'team_depth_gap');
+  assert.ok(f, 'the split that outlasts the opening must reach the report');
+  assert.equal(f.team, 'far');
+  assert.ok(Math.abs(f.start - 0.5) < 0.2 && f.end > 2.5 && f.end < 3.2, `${f.start}-${f.end}`);
+  assert.ok(f.evidence.start <= f.start && f.evidence.end >= f.end, 'the finding opens the moment it is about');
+  assert.equal(f.confidence, 'low', 'under three seconds it is a moment to check, not a verdict');
+  assert.equal(r.featured?.pointId, 'p0');
+  // closed inside the first two seconds: the formation, nothing to say
+  assert.equal(report(split(1.9), [spec], null).report.findings.filter((x) => x.type === 'team_depth_gap').length, 0);
+  // the same evidence from the point of view of the player who stayed back
+  const mine = analyzePoint(split(2.9), { me: [4], partner: [3], opp1: [1], opp2: [2] }, spec, opts, 'v');
+  assert.ok(mine.findings.some((x) => x.type === 'staggered_advance'));
+});
+
+test('standing mid-court is reported for one player alone, with the partner out of the picture', () => {
+  const stay = scripted((id, t) => (id === 1 ? (t >= 2 && t <= 9 ? 15.2 : 17) : null), { dropPartner: true });
+  const spec = specOf({}, row(0, supported));
+  const personal = analyzePoint(stay, IDENTITY, spec, opts, 'v');
+  const f = personal.findings.find((x) => x.type === 'mid_court_stay');
+  assert.ok(f, 'own position is enough');
+  assert.ok(Math.abs(f.start - 2) < 0.4 && Math.abs(f.end - 9) < 0.4, `${f.start}-${f.end}`);
+  assert.match(f.moments[0].text, /5\.2 m/);
+  assert.ok(f.action.length > 20 && f.drill, 'a practical adjustment comes with it');
+  assert.ok(personal.statusReason, 'and the report still says the pair could not be measured');
+  const { report: g } = report(stay, [spec], null);
+  const team = g.findings.find((x) => x.type === 'team_mid_court');
+  assert.ok(team && team.team === 'near');
+  assert.match(team.moments[0].text, /left of the picture/);
+  // walking through the middle on the way to the net is not standing there
+  const through = analyzePoint(makeInput(['together']), IDENTITY, spec, opts, 'v');
+  assert.equal(through.findings.filter((x) => x.type === 'mid_court_stay').length, 0);
+  // nobody confirmed the exchange: nothing is said about it
+  assert.equal(analyzePoint(stay, IDENTITY, specOf({}, row(0, { v: 2, status: 'uncertain', reason: 'no_sound' })), opts, 'v').findings.length, 0);
+});
+
+test('a silent file whose exchange was found from the picture is analyzed, and the report says how it was found', () => {
+  const input = scripted((id, t) => (id === 1 ? (t >= 2 && t <= 9 ? 15.2 : 17) : null));
+  input.audio = { has_audio: false, onsets: [] };
+  const seen = specOf({}, row(0, { v: 2, status: 'supported', basis: 'window', turns: 2, impacts: 0 }));
+  assert.equal(seen.confirmed, true);
+  const { report: r } = report(input, [seen], null);
+  assert.ok(r.findings.length > 0);
+  assert.equal(r.featured?.pointId, 'p0');
+  const play = r.sections!.find((s) => s.key === 'play')!.lines.join(' ');
+  assert.match(play, /no sound/);
+  assert.doesNotMatch(play, /sound of the hits/);
+  assert.notEqual(r.headline, 'The file has no sound, so exchanges cannot be found');
+});

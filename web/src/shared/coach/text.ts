@@ -38,6 +38,15 @@ const he = {
     actionAdvanced: 'עלו לרשת על כדור שמכריח את היריבים להכות מנמוך או מאחור, ותזמנו שתגיעו בהפרש של פחות משנייה. אם השותף נעול מאחור — עצרו על קו ההגשה במקום לסגור לבד, ובחרו כדור עמוק כדי לקנות זמן.',
     drill: 'תרגיל צל "עולים-יורדים": המאמן קורא "עולים"/"יורדים" והזוג זז יחד בשמירה על מרחק 2–3 מ\' ביניכם. 3 סבבים של 2 דקות.',
   },
+  midCourt: {
+    title: 'נשארת באמצע המגרש, בין הרשת לקו האחורי',
+    moment: "במשך כ-{dur} שניות היית כ-{d} מ' מהרשת",
+    interpretation: 'באמצע המגרש הכדור מגיע לרגליים: רחוק מדי מהרשת בשביל וולה נוח, וקרוב מדי בשביל לתת לכדור לקפוץ ולחזור מהזכוכית. משם קשה גם לתקוף וגם להגן.',
+    alternative: 'עוברים באזור הזה בדרך לרשת או בחזרה ממנה, וזה תקין. הכדור לא נעקב, ולכן לא ידוע אם חיכית שם לכדור מסוים.',
+    actionBeginner: "בחרו עמדה: ברשת (2–3 מ' ממנה) או מאחורי קו ההגשה. אחרי כל חבטה זוזו לאחת מהשתיים, ואל תישארו באמצע.",
+    actionAdvanced: 'אחרי חבטה מהאמצע המשיכו קדימה לעמדת וולה אם הכדור שלכם מכריח את היריבים להרים, או רדו אל מאחורי קו ההגשה אם הם תוקפים. אל תחכו לכדור הבא באמצע.',
+    drill: "תרגיל \"רשת או קיר\": השותף או המאמן מזין כדורים, ואחרי כל חבטה אתם עולים עד 2.5 מ' מהרשת או יורדים אל מאחורי קו ההגשה. 3 סבבים של 2 דקות.",
+  },
   sameHalf: {
     title: 'שניכם בחצי {half} — החצי {open} פתוח',
     moment: 'במשך כ-{dur} שניות שניכם הייתם בחצי {half} של המגרש',
@@ -106,6 +115,7 @@ const he = {
   auto: {
     featured: {
       last_supported: 'המהלך האחרון שזוהה בקליפ מוצג ראשון: בדרך כלל זה המהלך שבגללו לחצתם על כפתור ההקלטה.',
+      later_uncertain_silent: 'מוצג ראשון המהלך האחרון שזוהה בביטחון. אחריו המצלמה עוד עקבה אחרי הכדור, אבל בלי קול אי אפשר לקבוע שזה היה משחק.',
       later_uncertain: 'מוצג ראשון המהלך האחרון שזוהה בביטחון. אחריו נשמעו עוד חבטות, אבל לא היה די בהן כדי לקבוע שזה משחק.',
       cut_off: 'המהלך האחרון שזוהה מוצג ראשון. הוא נמשך עד סוף הקליפ, כך שייתכן שהסוף שלו נחתך.',
     },
@@ -122,6 +132,7 @@ const he = {
     states: { play: 'משחק', uncertain: 'לא ודאי', pause: 'הפסקה', preparation: 'לפני ההגשה', ball_collection: 'איסוף כדורים' } as Record<string, string>,
     shortGapTitle: 'רגע לבדיקה: אחד מכם קדימה והשני מאחור',
     shortGapInterpretation: 'לזמן קצר עמדתם בעומק שונה. זו עמידה נכונה כשאחד מכם חובט מעל הראש מאחור והשני שומר על מקומו, וזו בעיה כשהיא נמשכת אחרי החבטה, כי אז נפתח ביניכם רווח באלכסון.',
+    shortGapInterpretationTeam: 'לזמן קצר שני השחקנים היו בעומק שונה. זו עמידה נכונה כשאחד חובט מעל הראש מאחור והשני שומר על מקומו, או בשניות הראשונות אחרי הגשה. זו בעיה כשהיא נמשכת, כי אז נפתח ביניהם רווח באלכסון.',
     shortGapAlt: 'הכדור והחבטה לא נמדדים, ולכן אי אפשר לקבוע מהווידאו אם זו הייתה חבטה מעל הראש או עמידה שנשארה פתוחה. הרגע קצר משלוש שניות.',
     shortGapAction: 'צפו ברגע הזה: אם מי שמאחור חבט מעל הראש, בדקו אם אחרי החבטה הוא עלה חזרה לקו של השותף. אם לא הייתה חבטה כזו, התיישרו מיד: שניכם קדימה או שניכם מאחור.',
     farNotChecked: 'המרחקים בצד הרחוק של המגרש לא אומתו בזווית הצילום הזו, ולכן לא ניתנות תצפיות על הזוג הרחוק.',
@@ -154,6 +165,9 @@ const he = {
     halfAlternative: 'ייתכן שאחד השחקנים חצה כדי ליירט כדור. הכדור לא נעקב.',
     netTitle: '{team}: שני השחקנים ברשת',
     netMoment: 'שני השחקנים היו באזור הרשת (עד 4.5 מ\') כ-{dur} שניות',
+    midTitle: '{team}: שחקן נשאר באמצע המגרש',
+    midMoment: "{who} היה כ-{d} מ' מהרשת במשך כ-{dur} שניות",
+    player: { left: 'השחקן שבצד שמאל של התמונה', right: 'השחקן שבצד ימין של התמונה' } as Record<string, string>,
     netInterpretation: 'שליטה ברשת כזוג היא העמדה החזקה בפאדל: היא מקצרת את הזמן של היריבים.',
   },
   sections: {
@@ -173,6 +187,7 @@ const he = {
     playersNoCourt: 'בלי כיול מגרש לא ידוע איפה כל אחד עומד על המגרש.',
     playConfirmed: 'אישרתם {n} קטעי משחק ({s} שניות); רק הם מנותחים טקטית.',
     playAuto: 'זוהו אוטומטית {n} מהלכים ({s} שניות) לפי קול החבטות ונוכחות שחקני המגרש. הם מנותחים בלי צורך באישור.',
+    playAutoSilent: 'בקובץ אין קול. המהלך ({s} שניות) זוהה לפי התמונה: המצלמה שעוקבת אחרי הכדור הגיעה לשחקן וחזרה מיד, {n} פעמים, ושחקני המגרש נראו בזמן הזה. חבטות שנעשו כשהמצלמה לא זזה אינן נספרות, ולכן הגבולות של המהלך משוערים.',
     playAutoOne: 'זוהה אוטומטית מהלך אחד ({s} שניות) לפי קול החבטות ונוכחות שחקני המגרש. הוא מנותח בלי צורך באישור.',
     playUncertainSilent: 'קטע לא ודאי {span}: המצלמה עקבה אחרי הכדור, אבל בקובץ אין קול ולכן אי אפשר לקבוע שזה מהלך. הוא לא מנותח. אפשר לאשר אותו ידנית; אישור לא מבטיח ממצא.',
     playUncertain: 'קטע לא ודאי {span}: נשמעו חבטות, אבל לא זוהה מהלך בביטחון. הוא לא מנותח. אפשר לאשר אותו ידנית; אישור לא מבטיח ממצא.',
@@ -231,6 +246,15 @@ const en: typeof he = {
     actionBeginner: 'When one of you moves up, call "up" and check that the other follows. If they cannot, stop together at the service line.',
     actionAdvanced: 'Move up on a ball that forces the opponents to hit from low or deep, and time it so you arrive within a second of each other. If your partner is pinned back, hold at the service line instead of closing alone, and play deep to buy time.',
     drill: 'Shadow drill "up-back": the coach calls "up"/"back" and the pair moves together keeping 2–3 m apart. 3 rounds of 2 minutes.',
+  },
+  midCourt: {
+    title: 'You stayed in the middle of the court, between the net and the back',
+    moment: 'For ~{dur} s you were ~{d} m from the net',
+    interpretation: 'In the middle of the court the ball arrives at your feet: too far from the net for a comfortable volley, too close to let the ball bounce and come off the glass. Attacking and defending are both hard from there.',
+    alternative: 'Passing through this area on the way to the net or back from it is normal. The ball was not tracked, so it is unknown whether you were waiting there for a particular ball.',
+    actionBeginner: 'Choose a position: at the net (2–3 m from it) or behind the service line. After each shot move to one of the two; do not stay in the middle.',
+    actionAdvanced: 'After a shot from the middle, keep going forward to a volley position if your ball forces the opponents to lift, or drop behind the service line if they are attacking. Do not wait for the next ball in the middle.',
+    drill: '"Net or wall": your partner or coach feeds balls; after each shot you move up to 2.5 m from the net or drop behind the service line. 3 rounds of 2 minutes.',
   },
   sameHalf: {
     title: 'Both of you on the {half} half — the {open} half open',
@@ -300,6 +324,7 @@ const en: typeof he = {
   auto: {
     featured: {
       last_supported: 'The last exchange found in the clip is shown first: it is usually the one you pressed the replay button for.',
+      later_uncertain_silent: 'Shown first is the last exchange that was clearly play. The camera went on following the ball after it, but without sound that cannot be called play.',
       later_uncertain: 'Shown first is the last exchange that was clearly play. More hits were heard after it, but not enough to call them a rally.',
       cut_off: 'The last exchange found is shown first. It runs to the end of the clip, so its ending may be cut off.',
     },
@@ -316,6 +341,7 @@ const en: typeof he = {
     states: { play: 'Play', uncertain: 'Uncertain', pause: 'Pause', preparation: 'Before the serve', ball_collection: 'Ball collection' } as Record<string, string>,
     shortGapTitle: 'A moment to check: one of you forward, the other back',
     shortGapInterpretation: 'For a short time you stood at different depths. That is the right shape while one of you hits an overhead from the back and the other holds position, and a problem when it lasts after the shot, because a diagonal gap opens between you.',
+    shortGapInterpretationTeam: 'For a short time the two players were at different depths. That is the right shape while one of them hits an overhead from the back and the other holds position, or in the first seconds after a serve. It is a problem when it lasts, because a diagonal gap opens between them.',
     shortGapAlt: 'The ball and the stroke are not measured, so the video cannot tell an overhead from a gap that stayed open. The moment is shorter than three seconds.',
     shortGapAction: 'Watch this moment: if the player at the back hit an overhead, check whether they came back up level with their partner after it. If there was no such shot, line up at once: both forward or both back.',
     farNotChecked: 'Distances on the far side of the court were not verified for this camera view, so no observations are given about the far pair.',
@@ -348,6 +374,9 @@ const en: typeof he = {
     halfAlternative: 'One of the players may have crossed to intercept a ball. The ball was not tracked.',
     netTitle: '{team}: both players at the net',
     netMoment: 'Both players were in the net zone (within 4.5 m) for ~{dur} s',
+    midTitle: '{team}: a player stayed in the middle of the court',
+    midMoment: '{who} was ~{d} m from the net for ~{dur} s',
+    player: { left: 'The player on the left of the picture', right: 'The player on the right of the picture' },
     netInterpretation: 'Controlling the net as a pair is the strongest position in padel: it takes time away from the opponents.',
   },
   sections: {
@@ -367,6 +396,7 @@ const en: typeof he = {
     playersNoCourt: 'Without a court calibration it is unknown where each person stands on the court.',
     playConfirmed: 'You confirmed {n} interval(s) of play ({s} s); only those are analyzed tactically.',
     playAuto: '{n} exchange(s) were found automatically ({s} s) from the sound of the hits and the presence of the court players. They are analyzed without confirmation.',
+    playAutoSilent: 'The file has no sound. The exchange ({s} s) was found from the picture: the camera that follows the ball reached a player and came straight back, {n} times, with the court players in view. Shots played while the camera stood still are not counted, so the boundaries of the exchange are approximate.',
     playAutoOne: 'One exchange was found automatically ({s} s) from the sound of the hits and the presence of the court players. It is analyzed without confirmation.',
     playUncertainSilent: 'Uncertain stretch {span}: the camera followed the ball, but the file has no sound, so it cannot be called an exchange. It is not analyzed. You can confirm it by hand; confirming does not guarantee a finding.',
     playUncertain: 'Uncertain stretch {span}: hits were heard, but no exchange was clearly found. It is not analyzed. You can confirm it by hand; confirming does not guarantee a finding.',

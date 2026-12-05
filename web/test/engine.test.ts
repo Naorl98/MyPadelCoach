@@ -315,7 +315,14 @@ const ramp = (from: number, to: number, t0: number, t1: number) => (u: number) =
 test('start formation: a pair that stands one-up one-back from the first second (serve, return) is not told someone "went to the net alone"', () => {
   const a = analyzePoint(shaped({ 1: () => 17, 2: () => 12.5 }), IDENTITY, spec(0), opts('open'), 'v_test');
   assert.ok(a.observations.some((o) => o.type === 'depth_gap'), 'the gap itself is still observed');
-  assert.deepEqual(a.findings.filter((f) => f.type === 'staggered_advance'), []);
+  // split for the whole point is worth saying, as what it is: standing apart. Nobody is said to have gone up.
+  const st = a.findings.filter((f) => f.type === 'staggered_advance');
+  assert.equal(st.length, 1);
+  assert.ok(st[0].moments.every((m) => m.phase !== 'before'), 'no advance is claimed');
+  assert.doesNotMatch(st[0].title, /alone|advanced|moved up/i);
+  // the formation itself, closed within two seconds, is not reported at all
+  const closed = analyzePoint(shaped({ 1: () => 17, 2: ramp(12.5, 16.8, 1.2, 1.9) }), IDENTITY, spec(0), opts('open'), 'v_test');
+  assert.deepEqual(closed.findings.filter((f) => f.type === 'staggered_advance'), []);
 });
 
 test('retreat: the movement ends when the player stops, the finding is a retreat (not an advance), and it says where the partner stayed', () => {

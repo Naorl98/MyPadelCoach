@@ -120,7 +120,7 @@ guarantee a finding. Old reports without the new fields render as before.
 ## 5a. Decisions from the first held-out clip (4 Dec 2026)
 
 - **An empty sound track is no sound.** A track whose loudest sample is below −60 dB is treated as absent.
-- **Without sound nothing is called play or pause.** Stretches where the window of a ball-following export travels
+- **Without sound nothing is called play or pause** (changed in 5b: sharp turns of the window now support an exchange). Stretches where the window of a ball-following export travels
   (30 px/s or more, joined across 3.5 s) are offered as uncertain with the reason `no_sound`. On the two annotated
   ball-following clips the window also travels outside play (1–3.5 s and 16–19.4 s of 8088277, most of 8088267),
   so this cue is never used to support an exchange and is not used at all when there is sound.
@@ -131,6 +131,47 @@ guarantee a finding. Old reports without the new fields render as before.
   so lines far from the steady part are off by up to about 10 px on this clip.
 - **Court outline.** Two matching surface edges, or one edge when both independent landmarks agree. No stored
   result of the earlier clips changes verdict under this rule.
+
+## 5b. Clips that found the point and returned no coaching (5 Dec 2026)
+
+Reproduced on all five clips in `sample-videos/` with the code as deployed. Court and four players were found on
+every one of them; none failed calibration. The evidence was lost later, in three places:
+
+| Clip | What was found | Where it was lost |
+|---|---|---|
+| 8184336 red, wide (uploaded twice on 5 Dec) | exchange 20.46–24.35, both pairs measured, far pair 2.4 m and 5.9 m from the net for 2.4 s | the gap began with the exchange, so the serve-formation rule dropped it whatever its length |
+| Silent ball-following clip (3 Dec) | court, four players, window travel 3.5–14.0 | no sound, so nothing could be supported; nothing was analysed |
+| Same clip, near player selected | own position measured for the whole exchange | partner outside the window (pair measured 11 %), and every issued category needed the pair |
+| 8088277 blue, vertical | exchange 17.89–23.0 | players outside the ball-following window: near pair 0 %, far pair 40 %. Not fixed; the report says so |
+| 8088277 blue, wide | exchange 17.89–23.0, near player at 6.5 m, partner out of frame | nothing to report: no finding is the honest result |
+
+**Opening formation.** One up, one back at the first hit is the serve or return formation for two seconds. A gap
+still open after them is reported (`openingFormation` in `engine.ts`); under three seconds it keeps the cautious
+"moment to check" wording and low confidence. Reviewed on frames of the red clip: far pair at the net and on the
+service line from 18.5 s to 22.9 s, the back player moving up only after that.
+
+**One player alone.** New observation `mid_court`: a player stays between the net position and the back (samples
+within 4.3–6.7 m of the net, average within 4.8–6.2 m, at most 1.5 m of travel in depth, at least 3 s, holes of
+half a second bridged). It needs only that player's floor position. Issued as `mid_court_stay` (personal) and
+`team_mid_court` (general), also when the pair cannot be measured. Far side only with a checked court fit, as
+before. Reviewed on frames: the silent clip 5.5–11.0 s (white shirt about 5 m from the net, volleying from in front
+of the service line) and 8088267 at 10.3–13.8 s (about 6 m, one metre in front of the service line, moving
+sideways while hitting; hence "stayed", not "stood").
+
+**Silent ball-following clips.** The window turning around sharply is used as a visual hit: it travels at least a
+tenth of the picture width one way and as far back within 2 s each side, resting at the extreme no longer than
+0.8 s, with somebody of the filmed court in the picture. Two such turns no more than 7 s apart, players of both
+pairs among the members and a member in view for half the time support an exchange from 1.5 s before the first
+turn to 1.5 s after the last. Development result on the three ball-following clips, sound ignored: 8 sharp turns,
+all inside annotated play; the 4 resting turns (0.9–2.2 s) were at the centre during play (2), after the last hit
+(1) and in the pause (1). Exchanges: silent clip 3.67–13.32 supported (play seen on frames about 2.5–12.5);
+8088267 1.25–10.85 supported (annotated 0–13.0) and 18.1–21.1 uncertain (annotated 17.7–23.0, one turn);
+8088277 two uncertain stretches, none supported (annotated 19.4–23.0, one turn). No supported exchange outside
+annotated play. These three clips are the ones the thresholds were set on. A silent wide clip (no window) still
+has no supported exchange.
+
+Not done: membership without a metric court. No sample clip fails calibration, so there was nothing to reproduce
+and nothing to check a fallback against.
 
 ## 6. What the research could not settle
 
