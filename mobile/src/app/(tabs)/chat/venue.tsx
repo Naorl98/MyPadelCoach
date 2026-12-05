@@ -27,7 +27,7 @@ export default function VenuePage() {
   const c = venue.community;
   return (
     <Screen tabs title={venue.name} onRefresh={() => void load()} refreshing={false}>
-      <Row wrap><H1>{venue.name}</H1>{venue.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}{c.joined && <VenueMark icon="checkmark" tone="accent">{v.joined}</VenueMark>}</Row>
+      <Row wrap><H1>{venue.name}</H1>{!!venue.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}{c.joined && <VenueMark icon="checkmark" tone="accent">{v.joined}</VenueMark>}</Row>
       {!!venue.city && <Small>{venue.city}</Small>}
       <Small>{communityLine(v, c)}</Small>
       <VenueActions venue={venue} />

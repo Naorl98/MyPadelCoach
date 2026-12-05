@@ -60,7 +60,7 @@ export default function Venues() {
           <Row wrap gap={6}>
             <Txt weight="700">{it.name}</Txt>
             {c.joined && <VenueMark icon="checkmark" tone="accent">{v.joined}</VenueMark>}
-            {it.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}
+            {!!it.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}
           </Row>
           {!!place && <Small numberOfLines={1}>{place}</Small>}
           <Small>{communityLine(v, c)}</Small>

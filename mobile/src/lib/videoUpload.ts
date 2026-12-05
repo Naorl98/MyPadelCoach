@@ -94,7 +94,7 @@ async function putRange(path: string, source: File, start: number, length: numbe
     const task = part.createUploadTask(client.url(path), {
       httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, sessionType: 'foreground',
       headers: { ...client.authHeaders(), 'content-type': 'application/octet-stream' },
-      onProgress: (e) => onBytes(Math.min(length, e.bytesSent)),
+      onProgress: (e) => onBytes(Math.min(length, Number(e.bytesSent))), // the native side reports a BigInt on iOS
     });
     c.abort = () => task.cancel();
     let r: { status: number };

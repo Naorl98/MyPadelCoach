@@ -61,7 +61,7 @@ export async function putJpeg<T>(path: string, uri: string, onProgress?: (f: num
     r = await new File(uri).upload(client.url(path), {
       httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, sessionType: 'foreground',
       headers: { ...client.authHeaders(), 'content-type': 'image/jpeg' },
-      onProgress: onProgress ? (e) => onProgress(e.totalBytes > 0 ? e.bytesSent / e.totalBytes : 0) : undefined,
+      onProgress: onProgress ? (e) => onProgress(Number(e.totalBytes) > 0 ? Number(e.bytesSent) / Number(e.totalBytes) : 0) : undefined,
     });
   } catch { throw new ApiError(0, 'network'); }
   let data: { error?: string; message?: string } = {};

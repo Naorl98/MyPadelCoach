@@ -160,7 +160,7 @@ async function putFile(path: string, file: File, onBytes: (n: number) => void): 
     r = await file.upload(client.url(path), {
       httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, sessionType: 'foreground',
       headers: { ...client.authHeaders(), 'content-type': 'application/octet-stream' },
-      onProgress: (e) => onBytes(e.bytesSent),
+      onProgress: (e) => onBytes(Number(e.bytesSent)), // a BigInt on iOS
     });
   } catch { throw new ApiError(0, 'network'); }
   if (r.status < 200 || r.status >= 300) {

@@ -54,7 +54,7 @@ export default function Chats() {
           <Txt weight="700" numberOfLines={1}>{venue.name}</Txt>
           <Row gap={6} wrap>
             {!!venue.city && <Small numberOfLines={1}>{venue.city}</Small>}
-            {venue.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}
+            {!!venue.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}
             {!!c.muted && <VenueMark icon="notifications-off-outline">{v.muted}</VenueMark>}
           </Row>
         </View>

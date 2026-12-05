@@ -162,7 +162,7 @@ export async function routeChat(req: Request, env: Env, p: string, m: string, s:
       return {
         id: r.id, kind: r.kind, title: r.kind === 'group' ? r.title : peer?.name, peer: peer ? { username: peer.username, name: peer.name } : null,
         state: r.state, role: r.role, unread: r.state === 'active' ? r.unread : 0, inviter: invited ? r.inviter : null, members: r.kind === 'group' ? r.members_n : null,
-        venue: r.venue ? JSON.parse(r.venue) : null, muted: !!r.muted,
+        venue: r.venue ? ((v: { id: string; name: string; city: string | null; closed: unknown }) => ({ ...v, closed: !!v.closed }))(JSON.parse(r.venue)) : null, muted: !!r.muted, // SQLite hands the flag over as 0 or 1
         last: last ? { kind: last.kind, body: last.kind === 'text' ? String(last.body).slice(0, 80) : '', mine: !!last.mine } : null, at: r.last_message_at,
       };
     }).filter(Boolean);
