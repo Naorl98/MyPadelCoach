@@ -36,3 +36,9 @@ test('addresses are checked: https, no path, plain http only on the local networ
   assert.throws(() => normaliseOrigin('api.example.com', 'X'), /origin/);
   assert.throws(() => resolveConfig({ environment: 'staging', dev: false, web: false }), /EXPO_PUBLIC_APP_ENV/);
 });
+
+test('video analysis and highlight reels are off unless a build switches them on', () => {
+  assert.deepEqual(resolveConfig({ dev: true, web: false }).features, { coach: false, reels: false });
+  assert.deepEqual(resolveConfig({ dev: false, web: false, featureCoach: 'on', featureReels: ' ON ' }).features, { coach: true, reels: true });
+  assert.deepEqual(resolveConfig({ dev: false, web: false, featureCoach: 'yes', featureReels: '1' }).features, { coach: false, reels: false });
+});

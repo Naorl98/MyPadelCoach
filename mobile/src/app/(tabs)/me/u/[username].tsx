@@ -7,6 +7,7 @@ import { confirm } from '../../../../ui/market';
 import { Counts, Details, ProfileHead, Tag } from '../../../../ui/profileParts';
 import { UserPosts } from '../../../../ui/profilePosts';
 import { ReelPlayer } from '../../../../ui/reel';
+import { config } from '@/core/config';
 import { profileApi, type PublicProfile } from '@/features/profile';
 import { safetyApi, type ReportReason } from '@/features/safety';
 
@@ -66,7 +67,7 @@ export default function UserPage() {
       right={!p.isMe ? <IconBtn name="ellipsis-horizontal" label={s.more} onPress={() => setMenu((v) => !v)} /> : undefined}>
       <ProfileHead name={name} username={p.username} avatarUrl={p.avatarUrl}
         tags={<>{p.isPrivate && <Tag icon="lock-closed">{s.privateBadge}</Tag>}{!p.isMe && p.followsMe && <Tag>{s.followsYou}</Tag>}</>} />
-      {!!p.reel && <ReelPlayer id={String(p.reel.publishedAt ?? p.username)} videoUrl={p.reel.videoUrl} posterUrl={p.reel.posterUrl} duration={p.reel.duration} label={fill(x.reel.of, { name })} />}
+      {config.features.reels && !!p.reel && <ReelPlayer id={String(p.reel.publishedAt ?? p.username)} videoUrl={p.reel.videoUrl} posterUrl={p.reel.posterUrl} duration={p.reel.duration} label={fill(x.reel.of, { name })} />}
       <Counts username={p.username} counts={p.counts} links={p.canSeePosts && !p.blockedByMe} />
       {p.isMe ? (
         <>

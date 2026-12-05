@@ -4,12 +4,14 @@
 import { Platform } from 'react-native';
 import { resolveConfig } from './config';
 
-export type { AppConfig, AppEnvironment } from './config';
+export type { AppConfig, AppEnvironment, Features } from './config';
 
 export const config = resolveConfig({
   apiUrl: process.env.EXPO_PUBLIC_API_URL,
   websiteUrl: process.env.EXPO_PUBLIC_WEBSITE_URL,
   environment: process.env.EXPO_PUBLIC_APP_ENV,
+  featureCoach: process.env.EXPO_PUBLIC_FEATURE_COACH,
+  featureReels: process.env.EXPO_PUBLIC_FEATURE_REELS,
   dev: typeof __DEV__ !== 'undefined' && __DEV__,
   web: Platform.OS === 'web',
 });

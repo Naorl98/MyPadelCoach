@@ -6,6 +6,7 @@ import { Btn, IconBtn, Notice, Row, Screen, Small } from '../../../ui/kit';
 import { Counts, Details, ProfileHead, Tag } from '../../../ui/profileParts';
 import { UserPosts } from '../../../ui/profilePosts';
 import { MyReelSection } from '../../../ui/reel';
+import { config } from '@/core/config';
 
 export default function MyProfile() {
   const { who, refresh, x } = useApp();
@@ -31,7 +32,7 @@ export default function MyProfile() {
         <Btn kind="primary" icon="create-outline" label={x.profile.edit} style={{ flex: 1 }} testID="edit-profile" onPress={() => router.push('/me/edit')} />
         <Btn icon="settings-outline" label={s.settings} testID="open-settings" onPress={() => router.push('/me/settings')} />
       </Row>
-      <MyReelSection />
+      {config.features.reels && <MyReelSection />}
       <Details p={me} vis={me.visibility} />
       <Small>{x.profile.publicNote}</Small>
       <Btn icon="pricetag-outline" label={x.market.mine} onPress={() => router.push('/market/mine')} />

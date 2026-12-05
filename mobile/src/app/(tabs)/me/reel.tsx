@@ -15,10 +15,17 @@ import { confirm } from '../../../ui/market';
 import { Tag } from '../../../ui/profileParts';
 import { ReelPlayer } from '../../../ui/reel';
 import { reelsApi, type MyReel, type ReelSeg, type ReelVideo } from '@/features/reels';
+import { config } from '@/core/config';
+import { Unavailable } from '../../../ui/Unavailable';
 
 const step = { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center' as const, justifyContent: 'center' as const };
 
-export default function ReelEditor() {
+/** The highlight reel editor. While reels are switched off (config.features.reels) the address shows "not available". */
+export default function ReelRoute() {
+  return config.features.reels ? <ReelEditor /> : <Unavailable />;
+}
+
+function ReelEditor() {
   const { t, x, locale } = useApp();
   const r = x.reel;
   const loc = LOCAL[locale].reel;

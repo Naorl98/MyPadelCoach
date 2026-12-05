@@ -3,6 +3,11 @@
 import type { Locale } from './app';
 
 const he = {
+  unavailable: {
+    title: 'לא זמין כרגע',
+    body: 'החלק הזה של האפליקציה כבוי בגרסה הזו.',
+    back: 'חזרה לפיד',
+  },
   reel: {
     editExcerpts: 'עריכת הקטעים',
     closeEdit: 'סגירת העריכה',
@@ -19,6 +24,11 @@ const he = {
   },
 };
 const en: typeof he = {
+  unavailable: {
+    title: 'Not available right now',
+    body: 'This part of the app is switched off in this version.',
+    back: 'Back to the feed',
+  },
   reel: {
     editExcerpts: 'Edit the excerpts',
     closeEdit: 'Close editing',

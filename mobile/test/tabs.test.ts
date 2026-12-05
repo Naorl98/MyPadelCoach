@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { XDICTS } from '../src/legacy/client/strings';
-import { TAB_ORDER, barRow, visualOrder } from '../src/lib/tabs';
+import { TAB_ORDER, barRow, visibleTabs, visualOrder } from '../src/lib/tabs';
 
 test('in Hebrew the bar reads from the right edge: second hand, my coach, add, feed, chat', () => {
   assert.equal(barRow(true), 'row-reverse');
@@ -23,4 +23,12 @@ test('every item of the bar has a visible label in both languages', () => {
   for (const lang of ['he', 'en'] as const) for (const name of TAB_ORDER) assert.ok(XDICTS[lang].tabs[name].trim().length > 0, `${lang}.${name}`);
   assert.equal(XDICTS.he.tabs.upload, 'הוספה');
   assert.equal(XDICTS.en.tabs.upload, 'Add');
+});
+
+test('with video analysis switched off the bar has four items: second hand, add, feed, chat', () => {
+  const tabs = visibleTabs({ coach: false });
+  assert.deepEqual(tabs, ['market', 'upload', 'feed', 'chat']);
+  assert.deepEqual([...visualOrder(true, tabs)].reverse(), ['market', 'upload', 'feed', 'chat']); // Hebrew, from the right edge
+  assert.deepEqual(visualOrder(false, tabs), ['market', 'upload', 'feed', 'chat']);
+  assert.deepEqual(visibleTabs({ coach: true }), [...TAB_ORDER]);
 });

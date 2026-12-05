@@ -1,15 +1,19 @@
 // The shell of the signed-in app: every screen lives above one bottom bar that never moves. In Hebrew the tabs
-// read from the right: יד שנייה, המאמן שלי, הוספה, פיד, צ׳אט. The middle button opens the creation sheet.
+// read from the right: יד שנייה, (המאמן שלי,) הוספה, פיד, צ׳אט. The plus opens the creation sheet. המאמן שלי shows only
+// while video analysis is switched on (config.features.coach).
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs, router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fill, useApp } from '../../lib/app';
-import { TAB_ORDER, barRow } from '../../lib/tabs';
+import { barRow, visibleTabs } from '../../lib/tabs';
 import { C, TAB_H } from '../../ui/kit';
 import { Icon } from '../../ui/icons';
+import { config } from '@/core/config';
 import { chatApi } from '@/features/chat';
+
+const TABS = visibleTabs(config.features);
 
 
 function useKeyboardOpen() {
@@ -44,7 +48,7 @@ function Bar({ state, navigateToTab }: BottomTabBarProps) {
   // and the app's own language alone decides which end the order starts from. Nothing else may reverse it.
   return (
     <View accessibilityRole="tablist" accessibilityLabel={x.navLabel} style={[st.bar, { flexDirection: barRow(rtl), height: TAB_H + insets.bottom, paddingBottom: insets.bottom }]}>
-      {TAB_ORDER.map((name) => {
+      {TABS.map((name) => {
         const label = x.tabs[name];
         if (name === 'upload') {
           return (
@@ -87,7 +91,7 @@ export default function TabsLayout() {
   return (
     <Tabs tabBar={(p) => <Bar {...p} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>
       <Tabs.Screen name="feed" />
-      <Tabs.Screen name="coach" />
+      <Tabs.Screen name="coach" options={config.features.coach ? undefined : { href: null }} />
       <Tabs.Screen name="market" />
       <Tabs.Screen name="chat" />
       <Tabs.Screen name="me" />

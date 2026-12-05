@@ -1,9 +1,11 @@
-// The sheet behind the middle button: publish a clip to the feed, send a video for private analysis, or list a racket.
+// The sheet behind the plus: publish a clip to the feed, list a racket, or (while video analysis is switched on)
+// send a video for private analysis.
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { config } from '@/core/config';
 import { useApp } from '../lib/app';
 import { C, H2, IconBtn, Row, Small, Txt, useDir, useReducedMotion } from '../ui/kit';
 import { Icon, type TabIcon } from '../ui/icons';
@@ -23,7 +25,8 @@ export default function UploadSheet() {
   const go = (href: string) => { router.back(); setTimeout(() => router.push(href as never), 0); };
   const items: { icon: TabIcon; title: string; hint: string; href: string }[] = [
     { icon: 'feed', title: sh.upPost, hint: sh.upPostHint, href: '/feed/compose' },
-    { icon: 'lock', title: sh.upPrivate, hint: sh.upPrivateHint, href: '/coach/new' },
+    // a private video for analysis, only while video analysis is switched on
+    ...(config.features.coach ? [{ icon: 'lock' as const, title: sh.upPrivate, hint: sh.upPrivateHint, href: '/coach/new' }] : []),
     { icon: 'market', title: sh.upRacket, hint: sh.upRacketHint, href: '/market/edit/new' },
   ];
   return (
