@@ -14,7 +14,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (/^\/(api|media|pm|legal)\//.test(url.pathname)) {
+  if (/^\/(api|media|pm|rm|legal)\//.test(url.pathname)) {
     const headers = {};
     for (const k of ['cookie', 'content-type', 'range', 'accept']) if (req.headers[k]) headers[k] = req.headers[k];
     const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Readable.toWeb(req);

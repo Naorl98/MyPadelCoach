@@ -708,3 +708,72 @@ synthetic finding built from the test fixture (979 bytes of text; no footage, fr
 
 Not checked: the primary model's rewrite quality (it never answered), polish on a real report inside
 a deployed Worker, and the data-use terms of the key's account tier.
+
+## VolleyAlley release: highlight reel, venue communities (5 Dec 2026)
+
+Commits `e2e124b` and `fbac9e2` on `feat/vibora-analysis`. Migration `0009_reels_venues.sql` (additive)
+applied to production. Row counts before and after the release and its tests: 50 users, 13 videos,
+1 listing.
+
+### Checks
+
+| Suite | Result |
+|---|---|
+| `web`: `npm run typecheck`, `npm test` | clean; 104 tests pass (3 integration tests and 5 unit tests are new) |
+| `mobile`: `npx tsc --noEmit`, `npm test`, `expo-doctor`, `expo export -p ios -p android` | clean; 16 tests pass; 20/20; both bundles build |
+| `media-service`: `pytest` | 47 pass (5 new for the reel) |
+| `web/scripts/e2e-reel.mjs` against a local Worker and a local media service | 24 checks pass |
+
+### Highlight reel
+
+Local run, four authorized sample clips uploaded as sources: portrait MP4 with sound, landscape MP4 with
+sound, a silent MOV, and a MOV with 90° rotation metadata. Result: 33.2 s, 720×1280, H.264 + AAC, opening
+card with the name, each clip shown whole over a blurred fill, the rotated clip turned as its metadata
+says. None of these sources had an analysis, so every excerpt was chosen from sound or movement and is
+marked "לא ודאי" in the editor.
+
+Production, in a browser at 390 px with two throwaway accounts (codes arrived by mail from "VolleyAlley"):
+
+- Owner: profile section → three uploads → automatic creation → left the page for 20 s while it rendered
+  and came back to "יוצרים את הסרטון" → draft of 32.5 s → moved the start of the first excerpt by half a
+  second and regenerated (the old draft stayed on screen until the new one was ready) → previewed →
+  "פרסום בפרופיל" stays disabled until the permission box is ticked → published.
+- Viewer: poster and play button under the owner's name; playback at 720×1280 with sound; seeking to
+  0:20; a byte-range request answers 206. The profile answer holds only the two links, duration, size
+  and date. The viewer's link rewritten into an owner link, and a guessed source path, answer 403.
+- Unpublish: the owner keeps the draft; the links the viewer already held answer 404; the profile shows
+  no reel.
+- Block, private profile, follower removal, signing out, a failed render with retry, duplicate and stale
+  callbacks, and a replacement that fails while a reel is published are covered by the integration
+  tests, not by the production run.
+
+Media links are signed, last an hour and carry the viewer they were made for; a native video player
+cannot send a session header. Each request re-checks that viewer's session, blocks and follow state, so
+a link stops working when access does. Within that hour a link that leaks plays for someone else as
+long as the original viewer still has access.
+
+### Venue communities
+
+- Production: the two existing venues were verified and got one community each (a second verify returned
+  the same conversation). With the test accounts: a non-member gets 404 on the messages and on joining a
+  proposal; after joining, the last seat of a two-seat proposal turned it "full" with one announcement;
+  leaving reopened it; the organizer cancelled it.
+- Details, quick actions and the report form were checked in a local browser on a venue with every field
+  filled; the links are `tel:`, the stored booking address, and map links built from stored coordinates.
+  The production venues have no verified details yet, so their cards show the name only and no actions.
+- The proof that browsing, chatting and proposing send no provider request is in the integration test
+  (provider call counters stay unchanged). It was not instrumented in production.
+
+### Discovery
+
+Every 14 days (7, 14 or 30 from the admin page), four requests per five-minute tick, at most 120 requests
+per run, resumable from the failed search.
+
+- Google Places Text Search runs with the field mask `places.id,nextPageToken`: Google's price list puts
+  that on the "Text Search Essentials (IDs Only)" SKU with no usage cap. Only place ids are stored. A
+  Google candidate therefore has no name in the queue; the admin opens it on the map from the queue.
+- OpenStreetMap through public Overpass servers. On the release night `overpass-api.de` answered 502/521
+  or took 40 s, and two mirrors returned an HTML error page with status 200. The sync now rotates over
+  four instances, waits up to 55 s and treats a non-JSON answer as a failure.
+
+Not run on a phone or a simulator. See `mobile/PROGRESS.md` for the native build status.

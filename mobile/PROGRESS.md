@@ -72,3 +72,18 @@ analysis, the level questionnaire, changing the sign-in e-mail, account deletion
   and in a community's conversation the venue card with its quick actions (`ui/venue.tsx`, `lib/venueLinks.ts`: links only).
   The match proposal form fixes the place inside a community and adds a court number and a level.
 - Checked with `npx tsc --noEmit` and `npm test` only. Not run on a phone or a simulator.
+
+### Native build status, 5 Dec 2026
+
+- Browser preview (`npx expo export -p web`, `scripts/preview.mjs` against a local Worker, 390 px): profile reel section,
+  reel editor with the draft and its excerpts, chat list with the communities section, venue directory, and a community
+  conversation with the venue card, its quick actions and a match proposal all render with no page errors. This is the
+  React Native code in a browser. It is not a simulator or device run.
+- Android: EAS build `8a66b8c5-75eb-40ea-b03a-68076cf9b275`, profile `preview` (internal distribution), version 0.1.0 (1),
+  commit `fbac9e2`. EAS generated and holds the keystore. See the build page for the result and the install link:
+  https://expo.dev/accounts/naorl98/projects/vibora/builds/8a66b8c5-75eb-40ea-b03a-68076cf9b275
+- iOS: not built. `eas build --platform ios --profile preview --non-interactive` stops with "EAS CLI couldn't find any
+  credentials suitable for internal distribution. Run this command again in interactive mode." The outstanding step is
+  `npx eas-cli build --platform ios --profile preview` in a terminal, signing in with an Apple Developer account so EAS
+  can create the distribution certificate and an ad hoc profile with the test devices (`eas device:create`).
+- No TestFlight or Play internal testing track exists for this project, so nothing was submitted.
