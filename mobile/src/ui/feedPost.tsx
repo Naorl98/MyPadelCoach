@@ -4,13 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { File, Paths, UploadType } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ConvItem, Post } from '@/legacy/client/api';
 import { clock } from '@/legacy/client/i18n';
-import { ApiError, api, client, errorText, media, useApp } from '../lib/app';
+import { uploads } from '@/core/services';
+import { api, client, errorText, media, useApp } from '../lib/app';
 import { Avatar, Btn, C, Card, IconBtn, Loading, Notice, Small, Txt, useDir } from './kit';
 
 export { clock };
@@ -149,76 +149,11 @@ export function ShareSheet({ postId, onClose }: { postId: string | null; onClose
   );
 }
 
-// ---- upload of a clip: the same 16 MiB parts and retries as the website ---------------------------------
+// ---- upload of a clip: the same 16 MiB parts and retries as every other upload (core/upload) ---------------
 
 export const FEED_MAX_FILE = 300 * 1024 * 1024;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function putFile(path: string, file: File, onBytes: (n: number) => void): Promise<void> {
-  let r: { status: number; body: string };
-  try {
-    r = await file.upload(client.url(path), {
-      httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, sessionType: 'foreground',
-      headers: { ...client.authHeaders(), 'content-type': 'application/octet-stream' },
-      onProgress: (e) => onBytes(Number(e.bytesSent)), // a BigInt on iOS
-    });
-  } catch { throw new ApiError(0, 'network'); }
-  if (r.status < 200 || r.status >= 300) {
-    let data: { error?: string; message?: string } = {};
-    try { data = JSON.parse(r.body); } catch { /* not JSON */ }
-    throw new ApiError(r.status, data.error ?? 'part_failed', data.message, data);
-  }
-}
 
 /** Sends the file at `uri` as the source of post `postId`. `onSent` gets the bytes sent so far. Rejects with ApiError. */
-export async function uploadPostFile(uri: string, size: number, postId: string, partSize: number, onSent: (bytes: number) => void): Promise<void> {
-  const total = Math.max(1, Math.ceil(size / partSize));
-  const retry = async (n: number, once: () => Promise<void>) => {
-    for (let attempt = 1; ; attempt++) {
-      try { await once(); return; } catch (e) {
-        const status = e instanceof ApiError ? e.status : 0;
-        if (!(status === 0 || status >= 500 || status === 429) || attempt >= 5) throw e;
-        await sleep(1000 * 2 ** (attempt - 1));
-      }
-    }
-  };
-  if (Platform.OS === 'web') {
-    const blob = await (await fetch(uri)).blob();
-    for (let n = 1; n <= total; n++) {
-      const part = blob.slice((n - 1) * partSize, Math.min(blob.size, n * partSize), 'application/octet-stream');
-      await retry(n, async () => {
-        const res = await client.send('PUT', `/api/posts/${postId}/parts/${n}`, { 'content-type': 'application/octet-stream' }, part);
-        if (!res.ok) throw new ApiError(res.status, 'part_failed');
-      });
-      onSent(Math.min(blob.size, n * partSize));
-    }
-    return;
-  }
-  await client.ready();
-  const source = new File(uri);
-  if (total === 1) {
-    await retry(1, () => putFile(`/api/posts/${postId}/parts/1`, source, onSent));
-    onSent(size);
-    return;
-  }
-  // larger files: each part is copied to a scratch file and sent from there, so memory holds one part at most
-  const scratch = new File(Paths.cache, `post-part-${postId}.bin`);
-  const handle = source.open();
-  try {
-    let base = 0;
-    for (let n = 1; n <= total; n++) {
-      handle.offset = (n - 1) * partSize;
-      const bytes = await handle.readBytes(partSize);
-      if (scratch.exists) scratch.delete();
-      scratch.create();
-      scratch.write(bytes);
-      const start = base;
-      await retry(n, () => putFile(`/api/posts/${postId}/parts/${n}`, scratch, (b) => onSent(start + b)));
-      base += bytes.length;
-      onSent(base);
-    }
-  } finally {
-    try { handle.close(); } catch { /* already closed */ }
-    try { if (scratch.exists) scratch.delete(); } catch { /* nothing to remove */ }
-  }
+export function uploadPostFile(uri: string, size: number, postId: string, partSize: number, onSent: (bytes: number) => void): Promise<void> {
+  return uploads.putParts(`/api/posts/${postId}`, { uri, size }, partSize, { onSent });
 }

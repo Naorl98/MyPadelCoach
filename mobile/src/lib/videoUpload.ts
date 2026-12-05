@@ -1,13 +1,15 @@
-// A match video on its way to the server: the same resumable multipart protocol as the website
-// (web/src/client/uploader.ts). The server names the part size; parts are PUT one at a time with retries and are
-// recorded server-side, so an interrupted upload continues when the same file is chosen again.
-// On the phone a part is read from the picked file by byte range, written to a scratch file and sent by the
-// system uploader (real byte progress, cancellable). In the browser preview the picked File is sliced.
+// A match video on its way to the server, with the server's resumable multipart protocol: the server names the
+// part size, parts are recorded server-side, so an interrupted upload continues when the same file is chosen
+// again. Sending the parts (retries, progress, cancelling, phone or browser) is core/upload's UploadService.
 import { Platform } from 'react-native';
-import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import type { Mode } from '@/legacy/client/api';
-import { ApiError, api, client, kv } from './app';
+import { uploads } from '@/core/services';
+import { Cancelled, cancel, canceller, type Canceller } from '@/core/upload';
+import { ApiError, api, kv } from './app';
+
+export { Cancelled, cancel, canceller, type Canceller };
 
 const web = Platform.OS === 'web';
 const KEY = 'vibora.uploads';
@@ -15,7 +17,6 @@ export const MAX_BYTES = 8 * 1024 ** 3;
 
 export interface PickedVideo { uri: string; name: string; size: number; type: string; duration: number | null; blob?: Blob }
 export type FileProblem = 'type' | 'size' | 'empty';
-export class Cancelled extends Error { constructor() { super('cancelled'); } }
 
 /** Opens the library or the camera for one video. null: the member backed out. Throws Error('permission') when the camera was refused. */
 export async function pickVideo(from: 'camera' | 'library'): Promise<PickedVideo | null> {
@@ -57,83 +58,10 @@ async function forget(v: PickedVideo) { const p = await loadPending(); delete p[
 /** Video id of an unfinished upload of this file, if this device remembers one. */
 export async function pendingUploadFor(v: PickedVideo): Promise<string | null> { return (await loadPending())[fingerprint(v)]?.videoId ?? null; }
 
-// ---- one part ----
-export interface Canceller { cancelled: boolean; abort: (() => void) | null }
-export const canceller = (): Canceller => ({ cancelled: false, abort: null });
-export function cancel(c: Canceller) { c.cancelled = true; try { c.abort?.(); } catch { /* nothing in flight */ } }
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function putBlob(path: string, blob: Blob, onBytes: (n: number) => void, c: Canceller): Promise<void> {
-  // browser preview: XMLHttpRequest reports bytes as they leave; the cookie of the page carries the session
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', client.url(path));
-    xhr.upload.onprogress = (e) => onBytes(e.loaded);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, 'part_failed')));
-    xhr.onerror = () => reject(new ApiError(0, 'network'));
-    xhr.onabort = () => reject(new Cancelled());
-    c.abort = () => xhr.abort();
-    xhr.send(blob);
-  });
-}
-
-async function putRange(path: string, source: File, start: number, length: number, onBytes: (n: number) => void, c: Canceller): Promise<void> {
-  const dir = new Directory(Paths.cache, 'upload');
-  dir.create({ idempotent: true, intermediates: true });
-  const part = new File(dir, `part-${Date.now()}.bin`);
-  try {
-    const handle = source.open();
-    let bytes: Uint8Array;
-    try { handle.offset = start; bytes = await handle.readBytes(length); } finally { handle.close(); }
-    if (bytes.byteLength !== length) throw new ApiError(0, 'unreadable');
-    part.create({ overwrite: true });
-    await part.write(bytes);
-    if (c.cancelled) throw new Cancelled();
-    await client.ready();
-    const task = part.createUploadTask(client.url(path), {
-      httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, sessionType: 'foreground',
-      headers: { ...client.authHeaders(), 'content-type': 'application/octet-stream' },
-      onProgress: (e) => onBytes(Math.min(length, Number(e.bytesSent))), // the native side reports a BigInt on iOS
-    });
-    c.abort = () => task.cancel();
-    let r: { status: number };
-    try { r = await task.uploadAsync(); } catch (e) { if (c.cancelled) throw new Cancelled(); throw e instanceof ApiError ? e : new ApiError(0, 'network'); }
-    if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, 'part_failed');
-  } finally {
-    c.abort = null;
-    try { if (part.exists) part.delete(); } catch { /* the cache is cleared by the system anyway */ }
-  }
-}
-
-/** Sends parts `1..total` of the file to `${base}/parts/<n>`, skipping `done`. Transient failures are retried up to five times each. */
-export async function putParts(v: PickedVideo, base: string, partSize: number, done: Set<number>, onSent: (bytes: number) => void, c: Canceller): Promise<void> {
-  const total = Math.ceil(v.size / partSize);
-  const sizeOf = (n: number) => (n < total ? partSize : v.size - partSize * (total - 1));
-  let sent = [...done].reduce((s, n) => s + sizeOf(n), 0);
-  onSent(sent);
-  const source = v.blob ? null : new File(v.uri);
-  for (let n = 1; n <= total; n++) {
-    if (done.has(n)) continue;
-    const start = (n - 1) * partSize, length = sizeOf(n);
-    for (let attempt = 1; ; attempt++) {
-      if (c.cancelled) throw new Cancelled();
-      try {
-        const onBytes = (b: number) => onSent(sent + b);
-        if (v.blob) await putBlob(`${base}/parts/${n}`, v.blob.slice(start, start + length), onBytes, c);
-        else await putRange(`${base}/parts/${n}`, source as File, start, length, onBytes, c);
-        break;
-      } catch (e) {
-        if (e instanceof Cancelled || c.cancelled) throw new Cancelled();
-        const status = e instanceof ApiError ? e.status : 0;
-        const unreadable = e instanceof ApiError && e.code === 'unreadable';
-        if (unreadable || !(status === 0 || status >= 500 || status === 429) || attempt >= 5) throw e;
-        await sleep(1000 * 2 ** (attempt - 1));
-      }
-    }
-    sent += length;
-    onSent(sent);
-  }
+// ---- the parts ----
+/** Sends parts `1..total` of the file to `${base}/parts/<n>`, skipping `done`. Rejects with Cancelled or ApiError. */
+export function putParts(v: PickedVideo, base: string, partSize: number, done: Set<number>, onSent: (bytes: number) => void, c: Canceller): Promise<void> {
+  return uploads.putParts(base, { uri: v.uri, size: v.size, blob: v.blob }, partSize, { done, onSent, cancel: c });
 }
 
 export interface UploadProgress { sentBytes: number; totalBytes: number; resumed: boolean }

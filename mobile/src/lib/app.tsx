@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Who } from '@/legacy/client/api';
 import { ApiError } from '@/core/http/ApiError';
 import { I18nProvider, useI18n, type I18n } from '@/core/i18n';
-import { api, config, deviceStore, http } from '@/core/services';
+import { api, config, deviceStore, http, media as coreMedia } from '@/core/services';
 import { clearSystemCookies } from '@/core/session/sessionPlatform';
 
 export { ApiError, api };
@@ -16,7 +16,7 @@ export const BRAND = config.brand;
 export const kv = deviceStore;
 export const client = http;
 /** An address the server gave (`/api/market/…/photos/front?r=3`) as an image or video source with the session attached. */
-export const media = (path: string | null | undefined) => (path ? { uri: http.url(path), headers: http.authHeaders() } : null);
+export const media = coreMedia.source;
 
 export type WhoState = Who | { state: 'loading' } | { state: 'offline' };
 interface Session {

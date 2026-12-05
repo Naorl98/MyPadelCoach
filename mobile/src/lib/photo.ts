@@ -1,11 +1,11 @@
 // Photos on their way to the server. A picture from the camera or the library (HEIC included) is redrawn by
 // the system at no more than 1600px on its longest side and saved as JPEG, the same limits as the website, and
-// then sent as the body of a PUT with the member's session.
+// then sent as the body of a PUT with the member's session (core/upload).
 import { Platform } from 'react-native';
-import { File, Directory, Paths, UploadType } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { ApiError, client } from './app';
+import { media, uploads } from '@/core/services';
 
 export const PHOTO_MAX = 3 * 1024 * 1024;
 const web = Platform.OS === 'web';
@@ -53,33 +53,11 @@ export async function toJpeg(p: Picked, longest = 1600, square = false): Promise
 }
 
 /** PUT a prepared JPEG. `onProgress` gets 0..1. Resolves with the server's JSON; rejects with ApiError like every other request. */
-export async function putJpeg<T>(path: string, uri: string, onProgress?: (f: number) => void): Promise<T> {
-  if (web) return client.request<T>('PUT', path, undefined, await (await fetch(uri)).blob());
-  await client.ready();
-  let r: { status: number; body: string };
-  try {
-    r = await new File(uri).upload(client.url(path), {
-      httpMethod: 'PUT', uploadType: UploadType.BINARY_CONTENT, sessionType: 'foreground',
-      headers: { ...client.authHeaders(), 'content-type': 'image/jpeg' },
-      onProgress: onProgress ? (e) => onProgress(Number(e.totalBytes) > 0 ? Number(e.bytesSent) / Number(e.totalBytes) : 0) : undefined,
-    });
-  } catch { throw new ApiError(0, 'network'); }
-  let data: { error?: string; message?: string } = {};
-  try { data = JSON.parse(r.body); } catch { /* not JSON */ }
-  if (r.status < 200 || r.status >= 300) throw new ApiError(r.status, data.error ?? 'error', data.message, data);
-  return data as T;
+export function putJpeg<T>(path: string, uri: string, onProgress?: (f: number) => void): Promise<T> {
+  return uploads.putFile<T>(path, { uri }, 'image/jpeg', { onProgress: onProgress ? (sent, total) => onProgress(total > 0 ? sent / total : 0) : undefined });
 }
 
 /** A protected picture as a data: URL (for the 360° page, which has no session of its own). */
-export async function dataUrl(path: string): Promise<string> {
-  if (web) {
-    const blob = await (await client.send('GET', path, {})).blob();
-    return new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = () => bad(new Error('read')); fr.readAsDataURL(blob); });
-  }
-  await client.ready();
-  const dir = new Directory(Paths.cache, 'viewer');
-  dir.create({ idempotent: true, intermediates: true });
-  const dest = new File(dir, `${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
-  const f = await File.downloadFileAsync(client.url(path), dest, { headers: client.authHeaders(), idempotent: true });
-  try { return `data:image/jpeg;base64,${await f.base64()}`; } finally { try { f.delete(); } catch { /* already gone */ } }
+export function dataUrl(path: string): Promise<string> {
+  return media.dataUrl(path);
 }
