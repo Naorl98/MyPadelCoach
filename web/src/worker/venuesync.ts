@@ -16,7 +16,8 @@ import { logSafe, newId, now } from './lib';
 type Provider = 'osm' | 'google';
 const BATCH = 4;                       // provider requests per tick
 const PAGE_SIZE = 20, MAX_PAGES = 3;   // Text Search (New) returns at most 60 results per search
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+// Public Overpass instances. A failed request moves the run to the next one (any single instance is often down).
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 const PLACES = 'https://places.googleapis.com/v1/places:searchText';
 const UA = 'VolleyAlley-venue-directory/1 (+https://my-padel-coach.naorlad98.workers.dev)';
 
@@ -127,11 +128,13 @@ class ProviderError extends Error { constructor(public status: number) { super(`
 /** One provider request. Every outbound discovery call of the Worker goes through here. */
 async function providerFetch(url: string, init: RequestInit): Promise<any> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25_000);
+  const timer = setTimeout(() => ctrl.abort(), 55_000); // a public Overpass instance under load answers in 20 to 40 seconds
   try {
     const r = await fetch(url, { ...init, signal: ctrl.signal });
     if (!r.ok) throw new ProviderError(r.status);
-    return await r.json();
+    const text = await r.text();
+    // an instance whose database is down answers 200 with an HTML error page
+    try { return JSON.parse(text); } catch { throw new ProviderError(502); }
   } finally { clearTimeout(timer); }
 }
 
@@ -140,7 +143,7 @@ async function stepOsm(env: TestEnv, run: RunRow): Promise<'more' | 'finished'> 
   if (!area) return 'finished';
   const [s, w, n, e] = area.box;
   const q = `[out:json][timeout:25];(nwr["sport"~"(^|;)padel($|;)"](${s},${w},${n},${e});nwr["leisure"="sports_centre"]["name"~"padel|פאדל",i](${s},${w},${n},${e}););out center tags 300;`;
-  const data = await providerFetch(env.OVERPASS_URL ?? OVERPASS, { method: 'POST', body: `data=${encodeURIComponent(q)}`, headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA } });
+  const data = await providerFetch(env.OVERPASS_URL ?? OVERPASS[run.failures % OVERPASS.length], { method: 'POST', body: `data=${encodeURIComponent(q)}`, headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': UA } });
   const { found, unnamed } = parseOverpass(data);
   await absorb(env, 'osm', found, run, { area: area.key, query: 'sport=padel' });
   await recordArea(env, run, area.key, 'sport=padel', found.length + unnamed, (data.elements?.length ?? 0) >= 300);

@@ -331,7 +331,12 @@ function Candidate({ c, verified, run }: { c: VenueCandidate; verified: VenueLis
       {c.suggestedBy && <p className="muted small" dir="auto">{c.suggestedBy}{c.evidence?.note ? `: ${c.evidence.note}` : ''}</p>}
       {c.evidence?.possibleDuplicateOf && <p className="notice">{fill(a.maybeDup, { name: dup?.name ?? c.evidence.possibleDuplicateOf })}</p>}
       <p className="muted small" dir="auto">{[c.address, c.phone, c.website, c.lat !== null ? `${c.lat}, ${c.lng}` : null, c.evidence?.area].filter(Boolean).join(' · ')}</p>
-      {c.external.map((e) => <p key={e.id} className="muted small" dir="ltr">{e.provider}: {e.id}</p>)}
+      {c.external.map((e) => (
+        <p key={e.id} className="muted small" dir="ltr">{e.provider}: {e.id}
+          {e.provider === 'google' && <> <a href={`https://www.google.com/maps/search/?api=1&query=padel&query_place_id=${encodeURIComponent(e.id)}`} target="_blank" rel="noopener noreferrer">{x.venue.navWith.google}</a></>}
+          {e.provider === 'osm' && <> <a href={`https://www.openstreetmap.org/${e.id}`} target="_blank" rel="noopener noreferrer">OpenStreetMap</a></>}
+        </p>
+      ))}
       <div className="row">
         <button className="btn small primary" onClick={() => run(() => api.adminVenueAct(c.id, 'verify'))}>{a.verify}</button>
         <button className="btn small" onClick={() => setEditing(!editing)}>{a.edit}</button>
