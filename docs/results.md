@@ -833,3 +833,23 @@ request totals in `venue_sync_runs` were the same before and after (36 and 36). 
 were deleted afterwards.
 
 Tests: web 106 pass, mobile 19 pass, media service 47 pass.
+
+## Clips that found the point and returned no coaching (5 Dec 2026)
+
+Root causes and rules: `docs/analysis-decisions.md`, section 5b. Checked through the normal page (choose file,
+upload, wait, read the report, press the finding) at phone size, with no court marking and no point editing.
+
+| Clip | Before | After |
+|---|---|---|
+| 8184336 red, wide | exchange found, no finding | general report: far pair one at the net (2.4 m) and one back (5.9 m) for 2.4 s; the button plays 00:20–00:24 |
+| Silent ball-following clip | nothing analysed | exchange 00:03–00:13 found from the picture; near player about 5 m from the net for 5.5 s (plays 00:03–00:12); far pair split for 1.6 s |
+| Same clip, "זה אני" on the near player, no partner | no finding | "נשארת באמצע המגרש", with what to try and a drill |
+| 8088277 blue, wide | no finding | no finding, and the reason: the near pair was measured together 48 % of the time. Five people were seen; the one outside the court produced nothing |
+| 8088267 vertical (engine only) | one finding | three; the hits after the point (25.0–27.2) stay unconfirmed and produce nothing |
+
+Not fixed: the 8088277 vertical clip (players outside the window most of the time) still has no finding. A silent
+clip from a fixed camera still has no supported exchange. No sample clip fails court calibration, so player
+membership without a metric court was not built. The exchange on the red clip starts at 20.46 although the pair was
+already split from about 18.5 on the frames, so the finding reports 2.4 s of a longer moment.
+
+Tests: web 109 pass, mobile 19 pass, media service 49 pass.
