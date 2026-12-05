@@ -121,3 +121,14 @@ and its labels), `npx expo export -p web` and `npx expo export -p ios -p android
 every screen, the real order of the bar on a phone, the labels at large system font sizes, the keyboard above the chat
 composer and the 360° page in its new colours have not been seen. `npx expo lint` was not run (the project has no
 ESLint setup; running it would install one).
+
+### After the redesign, 5 Dec 2026
+
+- Browser export (`npx expo export -p web`, served locally): the sign-in screen renders in the new theme with the new
+  emblem. The screens behind sign-in were not opened in the export, so the order of the bar in the Expo app rests on
+  `test/tabs.test.ts`, not on a rendered screen. Simulator: not run. Real device: not run.
+- Navigation from a venue card now works from a verified address when the venue has no coordinates, and a booking
+  system shared by several branches shows a line asking to choose the branch.
+- The embedded 360° page is rebuilt in the light palette (`npm run build:viewer`); the website icons were regenerated.
+- Android build `8a66b8c5` finished, but it predates the redesign and `react-native-svg`; a new preview build is
+  needed to see this version on a phone. iOS is still waiting for Apple credentials.

@@ -777,3 +777,59 @@ per run, resumable from the failed search.
   four instances, waits up to 55 s and treats a non-JSON answer as a failure.
 
 Not run on a phone or a simulator. See `mobile/PROGRESS.md` for the native build status.
+
+## Redesign, bottom bar and the venue backlog, 5 Dec 2026
+
+Production Worker version `8c17d387-3254-4c2c-bda9-690a4cd85229`, commit `303546a`.
+
+### Design
+
+One light theme on web and Expo: paper `#F7F4EE`, white surfaces, charcoal text, hairline dividers and one accent,
+deep green `#1E5B45`. The display face stays for the wordmark only. Motion is a short press and sheet transition and is
+off under "reduce motion". The Figma file (17 screens, components, variables, a clickable flow) was built after the
+code direction and uses labelled fixtures: no member footage was uploaded to Figma. The file is on a plan with three
+pages, so the screens share the first page and the components share the library page.
+
+### Bottom bar
+
+Hebrew, measured in the rendered production page at 390 px and 1280 px, right to left: יד שנייה, המאמן שלי, הוספה,
+פיד, צ׳אט; no label clipped; the bar is fixed to the bottom on feed, My Coach, second hand, chat and the court
+directory. English reads the same list from the left. Page content ends 16 px or more above the bar. The chat composer
+with the keyboard open was checked by forcing the keyboard state in a desktop browser (the bar steps aside and the
+composer stays in view); a real on-screen keyboard was not tested.
+
+### Venue backlog
+
+`web/data/venue-decisions-2026-12.json` holds one final status for each of the 108 candidates that were waiting
+(107 from Google Places, 1 from OpenStreetMap; the two other OpenStreetMap candidates were matched), and
+`node scripts/venue-import.mjs data/venue-decisions-2026-12.json --remote` applies it.
+
+| Status | Candidates |
+| --- | --- |
+| Verified and imported | 30 |
+| Matched to a record that already existed (2 first-party venues, 2 OpenStreetMap candidates) | 4 |
+| Duplicate of a verified venue (host site or second map pin) | 8 |
+| Not a padel venue (tennis only 11, shop or brand 7, coach 4, office 1, other kind of place 16, outside Israel 2) | 41 |
+| Unresolved, left in the queue with the reason | 25 |
+
+Production after the import: 34 venues, each with one community; 25 candidates in the queue; 53 rejected or merged.
+Running the import a second time left every count and every community id unchanged, including the two communities that
+existed before. Of the 34: 29 have a booking link (16 of them a booking system shared by a chain, shown with a line
+asking the member to choose the branch), 4 more have a website only, 30 have a phone, 31 can be navigated to (21 by
+coordinates from OpenStreetMap, 10 by verified address). One venue (PadeLir, Ramat Gan) is known from OpenStreetMap
+only and has a name and a city.
+
+Sources: venue facts were read from the venue's own site or official booking page. To find those sites, one Place
+Details request was made per Google candidate (107 requests); the answers were used as leads and kept only in an
+ignored working folder. The database and the repository hold the place ids and nothing else from the provider.
+Coordinates were geocoded from the first-party address with OpenStreetMap Nominatim and kept only when they fell
+within 600 m of the candidate.
+
+Checked in production with two throwaway accounts: directory count and search by city, alias and English name; a
+complete card (booking, phone, three navigation choices, propose a match); three branches of one chain with their own
+addresses and coordinates; a venue with a name only (no action buttons); both accounts joined one community, one
+proposed a match with a court number and level, the other joined and withdrew, the organizer cancelled. The provider
+request totals in `venue_sync_runs` were the same before and after (36 and 36). The accounts and what they created
+were deleted afterwards.
+
+Tests: web 106 pass, mobile 19 pass, media service 47 pass.
