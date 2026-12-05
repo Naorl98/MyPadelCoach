@@ -42,3 +42,4 @@ Steps 10, 11, 13 and 14 changed in phase 3: video analysis and highlight reels a
 | 5 Dec 2026 | `be57220` | | Works | Baseline, before the restructure |
 | 5 Dec 2026 | `c1c04bb` | | Works | After phase 1 (app detached from `web/`, Metro config removed) |
 | 5 Dec 2026 | `8926ab5` | | Works | After phase 2 (core layer, one uploader). Analysis steps skipped: the analyzer is being switched off |
+| 5 Dec 2026 | `0f6c4aa` | | Works | After phase 3 (feature APIs, analysis and reels switched off). Steps 4, 10, 11, 13, 14, 15 checked. Feed upload is slow even for short clips; a large video gets the first 15 s selected by default |
