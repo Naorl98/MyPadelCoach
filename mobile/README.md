@@ -14,6 +14,8 @@ Expo SDK 58 / React Native app for iPhone first, Android compatible. It talks to
   - `media` – protected image and video sources, protected downloads.
   - `i18n` – language (Hebrew by default, English switch), dictionaries, `fill`, `errorText`.
   - Phone and browser differ only inside `core`, by file name: `x.ts` for the phone, `x.web.ts` for the browser.
+- `src/features` – one folder per part of the app: `auth`, `profile`, `feed`, `chat`, `market`, `venues`, `safety` (reports and blocks), and the switched-off `coach` (video analysis) and `reels`. Each has `<Name>Api.ts` (its server calls), `types.ts` and `index.ts` (what other code may import, and the one API instance). Screens import from `@/features/<name>`. `test/api-contract.json` records every server call; `npm test` checks the APIs still send exactly that.
+- Switched-off parts: `config.features.coach` and `config.features.reels` (off by default; `EXPO_PUBLIC_FEATURE_COACH=on` or `EXPO_PUBLIC_FEATURE_REELS=on` switches one on). Their code stays; a link into one shows `ui/Unavailable`.
 - `src/lib/app.tsx` – the signed-in member, and the core services under the names screens use today (moves into features in phase 4).
 - `src/ui` – components. `Viewer360` shows the website's 360° racket view inside a web view; the photos are downloaded with the session and handed to the page, so the page never needs a session of its own.
 - `brand/` – the icon drawn as code. `npm run build:icons` rewrites the SVGs and the PNGs in `assets/`.
