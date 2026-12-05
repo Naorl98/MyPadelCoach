@@ -1,5 +1,5 @@
 // Signed-out entry: sign in with an existing account, create one, or finish verifying the e-mail address with
-// the six-digit code. The same account, and the same rules, as the website.
+// the six-digit code, or ask for a password-reset link. The same account, and the same rules, as the website.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ export default function SignIn() {
   const { who, setWho, signOut, t, x, locale, setLocale } = useApp();
   const insets = useSafeAreaInsets();
   const s = x.sign;
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'recover'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -32,15 +32,18 @@ export default function SignIn() {
     return () => clearTimeout(id);
   }, [wait]);
 
-  const run = async (f: () => Promise<void>) => {
+  const run = async (f: () => Promise<void>, errors: Record<string, string> = s.errors) => {
     setBusy(true); setErr(null); setNote(null);
-    try { await f(); } catch (e) { setErr(errorText(e, t, s.errors)); } finally { setBusy(false); }
+    try { await f(); } catch (e) { setErr(errorText(e, t, errors)); } finally { setBusy(false); }
   };
   const submit = () => run(async () => {
     if (mode === 'login') setWho(await api.login({ email: email.trim(), password, claim: false }));
     else setWho(await api.register({ email: email.trim(), password, fullName: fullName.trim(), age: Number(age), gender, hand }));
     setPassword('');
   });
+
+  // the answer is the same whether or not the address has an account; the link in the mail opens the website
+  const recover = () => run(async () => { await api.recover(email.trim()); setNote(x.auth.recoverSent); }, { ...s.errors, ...x.auth.errors });
 
   return (
     <Screen>
@@ -62,6 +65,16 @@ export default function SignIn() {
           <Btn label={wait > 0 ? fill(s.resendIn, { n: wait }) : s.resend} disabled={wait > 0 || busy} onPress={() => run(async () => { setWho(await api.resendCode()); setNote(s.resent); })} />
           <Btn kind="ghost" label={s.signOut} onPress={() => void signOut()} />
         </Col>
+      ) : mode === 'recover' ? (
+        <Col gap={14}>
+          <H1>{x.auth.recoverTitle}</H1>
+          <Txt tone="muted">{x.auth.recoverHint}</Txt>
+          <Field label={s.email} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" ltr onSubmitEditing={recover} />
+          {!!err && <Notice tone="error">{err}</Notice>}
+          {!!note && <Notice tone="good">{note}</Notice>}
+          <Btn kind="primary" label={x.auth.recoverSend} busy={busy} disabled={!email.trim() || !!note} onPress={recover} />
+          <Btn kind="ghost" label={s.toLogin} onPress={() => { setMode('login'); setErr(null); setNote(null); }} />
+        </Col>
       ) : (
         <Col gap={14}>
           <H1>{mode === 'login' ? s.login : s.register}</H1>
@@ -78,6 +91,7 @@ export default function SignIn() {
           )}
           {!!err && <Notice tone="error">{err}</Notice>}
           <Btn kind="primary" label={mode === 'login' ? s.doLogin : s.doRegister} busy={busy} disabled={!email.trim() || !password || (mode === 'register' && (!fullName.trim() || !age || !gender || !hand))} onPress={submit} />
+          {mode === 'login' && <Btn kind="ghost" label={s.forgot} onPress={() => { setMode('recover'); setErr(null); setNote(null); }} />}
           <Btn kind="ghost" label={mode === 'login' ? s.toRegister : s.toLogin} onPress={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr(null); }} />
         </Col>
       )}
