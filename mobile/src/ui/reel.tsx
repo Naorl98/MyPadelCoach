@@ -14,7 +14,7 @@ import { Tag } from './profileParts';
 
 function Video({ uri, headers }: { uri: string; headers?: Record<string, string> }) {
   const player = useVideoPlayer(headers ? { uri, headers } : { uri }, (p) => { p.play(); });
-  return <VideoView player={player} nativeControls contentFit="contain" style={{ width: '100%', height: '100%', backgroundColor: '#000' }} testID="reel-video" />;
+  return <VideoView player={player} nativeControls contentFit="contain" style={{ width: '100%', height: '100%', backgroundColor: C.black }} testID="reel-video" />;
 }
 
 /**
@@ -28,14 +28,14 @@ export function ReelPlayer({ id, videoUrl, posterUrl, duration, label, width = 2
   const src = media(kept.current.videoUrl);
   const on = playing === id && !!src;
   return (
-    <View style={{ width, maxWidth: '100%', aspectRatio: 9 / 16, alignSelf: 'center', borderRadius: 14, overflow: 'hidden', backgroundColor: '#000', borderWidth: 1, borderColor: C.line }}>
+    <View style={{ width, maxWidth: '100%', aspectRatio: 9 / 16, alignSelf: 'center', borderRadius: 12, overflow: 'hidden', backgroundColor: C.black }}>
       {on && src ? <Video key={id} uri={src.uri} headers={Platform.OS === 'web' ? undefined : src.headers} /> : (
         <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => setPlaying(id)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} testID="reel-play">
           <Image source={media(kept.current.posterUrl)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" />
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(7,19,14,0.72)', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="play" size={30} color={C.lime} style={{ marginLeft: 4 }} />
+          <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: C.scrim, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="play" size={28} color={C.onMedia} style={{ marginLeft: 4 }} />
           </View>
-          {!!duration && <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: 'rgba(7,19,14,0.72)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }}><Txt size={12.5} weight="700">{clock(duration)}</Txt></View>}
+          {!!duration && <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: C.scrim, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}><Txt size={12.5} weight="600" tone="onMedia" num ltr>{clock(duration)}</Txt></View>}
         </Pressable>
       )}
     </View>

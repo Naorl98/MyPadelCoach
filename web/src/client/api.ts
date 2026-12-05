@@ -138,7 +138,7 @@ export interface Venue {
   website: string | null; bookingUrl: string | null; bookingAppUrl: string | null;
   /** 'book': a link that books a court here ("הזמנת מגרש"). 'site': only the venue's website is known ("לאתר המתחם"). */
   booking: 'book' | 'site' | null;
-  details: Partial<Record<VenueDetailKey, { source: string; verifiedAt: number | null }>>;
+  details: Partial<Record<VenueDetailKey, { source: string; verifiedAt: number | null; /** the booking system serves several branches */ shared?: boolean }>>;
   attribution: 'osm' | null;
 }
 export interface VenueListItem { id: string; name: string; nameHe: string | null; nameEn: string | null; city: string | null; address: string | null; closed: boolean; community: VenueCommunity }

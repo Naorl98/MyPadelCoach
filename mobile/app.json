@@ -6,8 +6,8 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0A1F16",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F7F4EE",
     "ios": {
       "bundleIdentifier": "com.naorl98.vibora",
       "supportsTablet": false,
@@ -28,7 +28,7 @@
     "android": {
       "package": "com.naorl98.vibora",
       "adaptiveIcon": {
-        "backgroundColor": "#0A1F16",
+        "backgroundColor": "#1E5B45",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -60,7 +60,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#0A1F16"
+          "backgroundColor": "#F7F4EE"
         }
       ],
       [

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { SessionItem } from '../../../../../web/src/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
-import { Btn, C, Card, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Btn, C, Section, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { deviceLabel, Tag } from '../../../ui/profileParts';
 
@@ -43,7 +43,7 @@ export default function Sessions() {
       {!!note && <Notice tone="good">{note}</Notice>}
       {!sorted && !err && <Loading label={t.loading} />}
       {sorted && (
-        <Card style={{ gap: 0, paddingVertical: 2 }}>
+        <Section style={{ gap: 0, paddingBottom: 0, borderBottomWidth: 0 }}>
           {sorted.map((d) => (
             <View key={d.id} testID={d.current ? 'session-current' : 'session-other'} style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
               <View style={{ flex: 1, gap: 3 }}>
@@ -57,7 +57,7 @@ export default function Sessions() {
               {!d.current && <Btn small label={s.endSession} disabled={busy} onPress={() => void end(d)} />}
             </View>
           ))}
-        </Card>
+        </Section>
       )}
       {sorted && others.length === 0 && <Small>{s.onlyThis}</Small>}
       {sorted && others.length > 0 && <Btn kind="danger" label={s.endOthers} disabled={busy} testID="end-others" onPress={() => void end('others')} />}

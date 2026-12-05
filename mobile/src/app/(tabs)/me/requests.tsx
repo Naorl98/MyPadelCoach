@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { FollowRequest } from '../../../../../web/src/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
-import { Avatar, Btn, C, Card, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, C, Section, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 
 export default function Requests() {
   const { t, x, refresh } = useApp();
@@ -26,7 +26,7 @@ export default function Requests() {
       <Small>{s.requestsHint}</Small>
       {!!err && <Notice tone="error">{err}</Notice>}
       {!list && !err ? <Loading label={t.loading} /> : list && list.length === 0 ? <Empty>{s.noRequests}</Empty> : list && (
-        <Card style={{ gap: 0, paddingVertical: 2 }}>
+        <Section style={{ gap: 0, paddingBottom: 0, borderBottomWidth: 0 }}>
           {list.map((u) => (
             <View key={u.username} style={{ gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
               <Pressable accessibilityRole="button" onPress={() => router.push(`/me/u/${u.username}`)} style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
@@ -42,7 +42,7 @@ export default function Requests() {
               </View>
             </View>
           ))}
-        </Card>
+        </Section>
       )}
     </Screen>
   );

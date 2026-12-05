@@ -44,7 +44,7 @@ export default function Settings() {
         <View style={{ paddingVertical: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: C.line }}>
           <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
             <Txt style={{ flex: 1 }}>{s.privateProfile}</Txt>
-            <Switch value={me.isPrivate} disabled={busy} onValueChange={(v) => void privacy(v)} trackColor={{ true: C.lime, false: C.line }} thumbColor={C.ink} accessibilityLabel={s.privateProfile} testID="private-switch" />
+            <Switch value={me.isPrivate} disabled={busy} onValueChange={(v) => void privacy(v)} trackColor={{ true: C.accent, false: C.line }} thumbColor={C.card} accessibilityLabel={s.privateProfile} testID="private-switch" />
           </View>
           <Small>{s.privateHint}</Small>
         </View>

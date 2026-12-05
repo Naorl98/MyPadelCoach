@@ -13,7 +13,8 @@ import { Btn, C, Card, Chip, H2, Loading, Notice, Row, Small, Txt, useDir } from
 import { clock } from './coachParts';
 
 const ROLES: Role[] = ['me', 'partner', 'opp1', 'opp2'];
-export const ROLE_COLOR: Record<Role | 'unset', string> = { me: C.lime, partner: '#5CC8FF', opp1: C.warn, opp2: C.warn, unset: '#FFFFFF' };
+// Marks drawn over the video frame, always on black with black lettering: light tints, readable on footage.
+export const ROLE_COLOR: Record<Role | 'unset', string> = { me: '#8FD3B4', partner: '#A9CDEE', opp1: '#EDC987', opp2: '#EDC987', unset: '#FFFFFF' };
 
 /** Box of a track at time t (nearest sample within 1.5 s), from the ~1 Hz selection path. */
 export function boxAt(tr: SelectionTrack, t: number): number[] | null {
@@ -149,7 +150,7 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
         <H2>{t.identityTitle}</H2>
         <Small>{t.identityHint}</Small>
         <Row>
-          <Txt weight="700" tone="lime" style={{ flex: 1 }}>{!hasMe ? t.pickMe : !hasPartner ? t.pickPartner : '✓'}</Txt>
+          <Txt weight="700" tone="accent" style={{ flex: 1 }}>{!hasMe ? t.pickMe : !hasPartner ? t.pickPartner : '✓'}</Txt>
           {Object.values(assign).some((r) => r !== 'none') && <Btn small label={t.resetIdentity} onPress={() => setAssign({})} />}
         </Row>
       </View>
@@ -186,7 +187,7 @@ export function IdentityPicker({ videoId, initial, width, onDone, onCancel }: { 
             return (
               <View key={tr.id} style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
                 <Pressable accessibilityRole="button" accessibilityLabel={fill(t.person, { n: i + 1 })} onPress={() => { const at = sel.keyframes.findIndex((v) => boxAt(tr, v.t)); if (at >= 0) setFrame(at); }}>
-                  <Image source={src(tr.thumb?.file)} style={{ width: 44, height: 60, borderRadius: 8, backgroundColor: C.raised, borderWidth: 2, borderColor: r && r !== 'none' ? ROLE_COLOR[r] : C.line }} contentFit="cover" />
+                  <Image source={src(tr.thumb?.file)} style={{ width: 44, height: 60, borderRadius: 8, backgroundColor: C.sunken, borderWidth: 2, borderColor: r && r !== 'none' ? ROLE_COLOR[r] : C.line }} contentFit="cover" />
                 </Pressable>
                 <View style={{ flex: 1 }}>
                   <Txt weight="600">{fill(t.person, { n: i + 1 })}</Txt>

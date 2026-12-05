@@ -5,7 +5,7 @@ import { api, Court, Venue, VenueAdmin, VenueCandidate, VenueCommunity, VenueDet
 import { fill, useT } from '../i18n';
 import { errText, useMe } from '../me';
 import { useX } from '../strings';
-import { formatPhone, navLinks } from '../../shared/venue';
+import { formatPhone, venueNavLinks } from '../../shared/venue';
 
 const go = (hash: string) => { location.hash = hash; };
 type X = ReturnType<typeof useX>;
@@ -16,11 +16,11 @@ const isPhone = () => /iPhone|iPad|iPod|Android/.test(navigator.userAgent);
 const day = (ms: number) => new Date(ms).toLocaleDateString(document.documentElement.lang === 'en' ? 'en-GB' : 'he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
 
 /** Booking, calling, navigating. A button exists only when its destination was verified. */
-export function VenueActions({ venue }: { venue: Venue }) {
+export function VenueActions({ venue, onPropose }: { venue: Venue; onPropose?: () => void }) {
   const x = useX();
   const v = x.venue;
   const [nav, setNav] = useState(false);
-  const links = venue.location ? navLinks(venue.location, venue.name) : null;
+  const links = venueNavLinks(venue);
   // on a phone the booking app is tried first; if nothing took over the screen, the web page opens instead
   const book = (e: React.MouseEvent) => {
     if (!venue.bookingAppUrl || !venue.bookingUrl || !isPhone()) return;
@@ -30,7 +30,7 @@ export function VenueActions({ venue }: { venue: Venue }) {
     document.addEventListener('visibilitychange', () => clearTimeout(timer), { once: true });
     location.assign(venue.bookingAppUrl);
   };
-  if (!venue.booking && !venue.phoneHref && !links) return null;
+  if (!venue.booking && !venue.phoneHref && !links && !onPropose) return null;
   return (
     <div className="stack tight">
       <div className="row vactions">
@@ -38,7 +38,9 @@ export function VenueActions({ venue }: { venue: Venue }) {
         {venue.booking === 'site' && venue.website && <a className="btn small" href={venue.website} target="_blank" rel="noopener noreferrer">{v.site}</a>}
         {venue.phoneHref && <a className="btn small" href={venue.phoneHref}>{v.call}</a>}
         {links && <button type="button" className="btn small" aria-expanded={nav} onClick={() => setNav(!nav)}>{v.navigate}</button>}
+        {onPropose && <button type="button" className="btn small" onClick={onPropose}>{v.propose}</button>}
       </div>
+      {venue.booking === 'book' && venue.details.booking_url?.shared && <p className="muted small">{v.sharedBooking}</p>}
       {nav && links && (
         <div className="row vactions" role="group" aria-label={v.navigate}>
           <a className="btn small" href={links.google} target="_blank" rel="noopener noreferrer">{v.navWith.google}</a>
@@ -110,7 +112,7 @@ export function VenueReport({ venueId }: { venueId: string }) {
 }
 
 /** Pinned at the top of a community chat: where this is, and what can be done about it. */
-export function VenueCard({ venue, muted, onChanged, onLeft }: { venue: Venue; muted: boolean; onChanged: () => void; onLeft: () => void }) {
+export function VenueCard({ venue, muted, onChanged, onLeft, onPropose }: { venue: Venue; muted: boolean; onChanged: () => void; onLeft: () => void; onPropose?: () => void }) {
   const t = useT();
   const x = useX();
   const v = x.venue;
@@ -126,7 +128,8 @@ export function VenueCard({ venue, muted, onChanged, onLeft }: { venue: Venue; m
         </div>
         <button type="button" className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? v.hideDetails : v.details}</button>
       </div>
-      <VenueActions venue={venue} />
+      <VenueActions venue={venue} onPropose={venue.closed ? undefined : onPropose} />
+      {onPropose && !venue.closed && <p className="muted small">{v.proposeHint}</p>}
       {open && (
         <>
           <VenueDetails venue={venue} />

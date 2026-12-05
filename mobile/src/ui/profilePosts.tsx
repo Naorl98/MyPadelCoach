@@ -36,10 +36,10 @@ export function UserPosts({ username }: { username: string }) {
             const src = media(p.posterUrl);
             return (
               <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.caption || s.postsTitle} testID="user-post" onPress={() => router.push(`/feed/post/${p.id}`)}
-                style={({ pressed }) => [{ width: cell, height: cell * 1.3, borderRadius: 10, overflow: 'hidden', backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-                {src ? <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Ionicons name="play-circle-outline" size={30} color={C.muted} />}
-                <View style={{ position: 'absolute', bottom: 4, left: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Ionicons name="heart" size={12} color={C.ink} /><Txt size={12} weight="700">{p.likes}</Txt>
+                style={({ pressed }) => [{ width: cell, height: cell * 1.3, borderRadius: 8, overflow: 'hidden', backgroundColor: C.black, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+                {src ? <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Ionicons name="play-circle-outline" size={30} color={C.onMedia} />}
+                <View style={{ position: 'absolute', bottom: 5, left: 5, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: C.scrim, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 }}>
+                  <Ionicons name="heart" size={11} color={C.onMedia} /><Txt size={12} weight="600" tone="onMedia" num>{p.likes}</Txt>
                 </View>
               </Pressable>
             );

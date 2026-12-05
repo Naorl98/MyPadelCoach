@@ -5,7 +5,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { Court, VenueListItem } from '../../../../../web/src/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
-import { Btn, C, Card, Chip, Empty, Field, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Btn, C, Chip, Count, Section, Empty, Field, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { VenueMark, communityLine } from '../../../ui/venue';
 
 interface Found { venues: VenueListItem[]; cities: { city: string; n: number }[]; suggested: Court[] }
@@ -59,13 +59,13 @@ export default function Venues() {
         <View style={{ flex: 1, gap: 3 }}>
           <Row wrap gap={6}>
             <Txt weight="700">{it.name}</Txt>
-            {c.joined && <VenueMark icon="checkmark" tone="lime">{v.joined}</VenueMark>}
+            {c.joined && <VenueMark icon="checkmark" tone="accent">{v.joined}</VenueMark>}
             {it.closed && <VenueMark icon="lock-closed" tone="warn">{v.closed}</VenueMark>}
           </Row>
           {!!place && <Small numberOfLines={1}>{place}</Small>}
           <Small>{communityLine(v, c)}</Small>
         </View>
-        {c.unread > 0 && <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><Txt size={12} weight="800" tone="onLime">{c.unread}</Txt></View>}
+        <Count n={c.unread} />
       </Pressable>
     );
   };
@@ -84,7 +84,7 @@ export default function Venues() {
 
       {!form && <Btn icon="add-circle-outline" label={v.suggest} testID="venue-suggest" onPress={() => { setForm(true); setMsg(null); }} />}
       {form && (
-        <Card>
+        <Section>
           <Txt weight="700">{v.suggest}</Txt>
           <Field label={v.suggestName} value={name} onChangeText={setName} maxLength={60} />
           <Field label={`${v.suggestCity} ${x.game.optional}`} value={sCity} onChangeText={setSCity} maxLength={40} />
@@ -93,14 +93,14 @@ export default function Venues() {
             <Btn kind="primary" small label={v.suggestSend} disabled={name.trim().length < 2} busy={busy} onPress={() => void suggest()} />
             <Btn small label={t.cancel} disabled={busy} onPress={() => setForm(false)} />
           </Row>
-        </Card>
+        </Section>
       )}
       {!!msg && <Notice tone={msg.ok ? 'good' : 'warn'}>{msg.text}</Notice>}
       {!!data?.suggested.length && (
-        <Card style={{ gap: 4 }}>
+        <Section style={{ gap: 4 }}>
           <Txt weight="700">{v.suggestedMine}</Txt>
           {data.suggested.map((s) => <Small key={s.id}>{s.city ? `${s.name}, ${s.city}` : s.name}</Small>)}
-        </Card>
+        </Section>
       )}
     </Screen>
   );

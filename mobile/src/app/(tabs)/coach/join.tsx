@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { api, errorText, fill, useApp } from '../../../lib/app';
-import { Btn, Card, Field, Notice, Screen, Txt } from '../../../ui/kit';
+import { Btn, Section, Field, Notice, Screen, Txt } from '../../../ui/kit';
 
 type Invite = Awaited<ReturnType<typeof api.invite>>;
 /** The token of an invitation, from a whole link (…/#/join/<token>) or from the token alone. */
@@ -33,19 +33,19 @@ export default function Join() {
   const label = locale === 'he' ? 'קישור ההזמנה' : 'Invitation link';
   return (
     <Screen tabs title={sh.joinTitle}>
-      <Card>
+      <Section>
         <Field testID="join-link" label={label} value={text} onChangeText={(s) => { setText(s); setInv(null); }} autoCapitalize="none" autoCorrect={false} ltr />
         <Btn icon="clipboard-outline" label={locale === 'he' ? 'הדבקה' : 'Paste'} onPress={() => void paste()} />
         {!inv && <Btn kind="primary" busy={busy} disabled={!token} label={t.continue} onPress={() => token && void look(token)} />}
-      </Card>
+      </Section>
       {!!err && <Notice tone="error">{err}</Notice>}
       {!!inv && (
-        <Card>
+        <Section>
           {inv.own ? <Txt>{sh.joinOwn}</Txt> : <Txt>{fill(sh.joinBody, { name: inv.ownerName ?? sh.someone })}</Txt>}
           {inv.acceptedVideoId
             ? <Btn kind="primary" label={sh.joinOpen} onPress={() => router.replace(`/coach/${inv.acceptedVideoId}`)} />
             : !inv.own && <Btn testID="join-accept" kind="primary" busy={busy} label={sh.joinDo} onPress={() => void join()} />}
-        </Card>
+        </Section>
       )}
     </Screen>
   );

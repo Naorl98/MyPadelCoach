@@ -30,7 +30,8 @@ const POINT_TONE: Record<PointRow['status'], PillTone> = { pending: 'busy', anal
 
 // Playback padding around an exchange: it makes the exchange watchable and is never part of its boundaries.
 const PAD_BEFORE = 1.5, PAD_AFTER = 1.0;
-const STATE_COLOR: Record<string, string> = { play: C.lime, uncertain: '#7d8ca6', preparation: '#5CC8FF', ball_collection: C.warn, pause: 'transparent' };
+// the timeline of a clip, on the sunken track: play in the accent, the rest in quiet neutrals
+const STATE_COLOR: Record<string, string> = { play: C.accent, uncertain: '#A9ADB3', preparation: '#7FA7C4', ball_collection: '#C9A45C', pause: 'transparent' };
 
 export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: VideoDetail; reload: () => Promise<unknown>; onFixIdentity: () => void; footer?: React.ReactNode }) {
   const { t, locale } = useApp();
@@ -152,7 +153,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
         {!analyzing && !!r?.timeline?.length && !!v.duration && (
           <View style={{ gap: 6 }}>
             <Small>{t.clipTimeline.title}</Small>
-            <View testID="state-timeline" style={{ height: 26, borderRadius: 8, backgroundColor: C.raised, overflow: 'hidden', direction: 'ltr' }}>
+            <View testID="state-timeline" style={{ height: 26, borderRadius: 8, backgroundColor: C.sunken, overflow: 'hidden', direction: 'ltr' }}>
               {r.timeline.filter((x) => x.state !== 'pause').map((x, i) => {
                 const style = { position: 'absolute' as const, top: 0, bottom: 0, left: `${(x.start / v.duration!) * 100}%` as const, width: `${Math.max(0.8, ((x.end - x.start) / v.duration!) * 100)}%` as const, backgroundColor: STATE_COLOR[x.state] };
                 return x.state === 'play' || x.state === 'uncertain'
@@ -220,7 +221,7 @@ export function ReportView({ detail, reload, onFixIdentity, footer }: { detail: 
                 <H2>{t.priorities}</H2>
                 {r.priorities.map((p) => (
                   <Card key={p.type}>
-                    <Txt weight="700" size={17}><Txt weight="800" tone="lime" size={17}>{`${p.rank}. `}</Txt>{p.title}</Txt>
+                    <Txt weight="700" size={17}><Txt weight="800" tone="accent" size={17}>{`${p.rank}. `}</Txt>{p.title}</Txt>
                     <Small>{p.why}</Small>
                     <Txt><Txt weight="700">{`${t.tryNext}: `}</Txt>{p.action}</Txt>
                     {!!p.drill && <Txt><Txt weight="700">{`${t.drill}: `}</Txt>{p.drill}</Txt>}
@@ -311,7 +312,7 @@ function FindingCard({ f, active, pointLabel, onPlay }: { f: Finding; active: bo
   const [more, setMore] = useState(false);
   const hasMore = !!f.alternative || f.missingEvidence.length > 0;
   return (
-    <Card testID={`finding-${f.id}`} style={active ? { borderColor: C.lime } : undefined}>
+    <Card testID={`finding-${f.id}`} style={active ? { borderColor: C.accent } : undefined}>
       <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
         <Pill tone={f.kind === 'positive' ? 'good' : f.kind === 'context' ? 'quiet' : 'warn'} label={f.kind === 'positive' ? t.positive : f.kind === 'context' ? t.observation : t.adjustment} />
         {!!pointLabel && <Small>{pointLabel}</Small>}
@@ -323,7 +324,7 @@ function FindingCard({ f, active, pointLabel, onPlay }: { f: Finding; active: bo
       {f.moments.length > 0 && <Txt weight="700">{t.whatWeSaw}</Txt>}
       {f.moments.map((m, i) => (
         <Pressable key={i} accessibilityRole="button" onPress={() => onPlay({ start: Math.max(0, m.t - 1), end: Math.min(f.evidence.end > m.t ? f.evidence.end : m.t + 5, m.t + 8), key: f.id })} style={{ flexDirection: row, gap: 8, alignItems: 'flex-start' }}>
-          <Txt ltr weight="700" tone="lime" size={14.5}>{clock(m.t)}</Txt>
+          <Txt ltr num weight="700" tone="accent" size={14.5}>{clock(m.t)}</Txt>
           <Txt size={14.5} style={{ flex: 1 }}>{m.text}</Txt>
         </Pressable>
       ))}

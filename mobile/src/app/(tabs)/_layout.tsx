@@ -1,22 +1,15 @@
 // The shell of the signed-in app: every screen lives above one bottom bar that never moves. In Hebrew the tabs
-// read from the right: פיד, המאמן שלי, העלאה, יד שנייה, צ׳אט. The middle button opens the upload sheet.
+// read from the right: יד שנייה, המאמן שלי, הוספה, פיד, צ׳אט. The middle button opens the creation sheet.
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs, router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, fill, useApp } from '../../lib/app';
-import { C, TAB_H, useDir } from '../../ui/kit';
+import { TAB_ORDER, barRow } from '../../lib/tabs';
+import { C, TAB_H } from '../../ui/kit';
+import { Icon } from '../../ui/icons';
 
-type Icon = keyof typeof Ionicons.glyphMap;
-const ITEMS: { name: 'feed' | 'coach' | 'upload' | 'market' | 'chat'; icon: Icon; iconOn: Icon }[] = [
-  { name: 'feed', icon: 'play-circle-outline', iconOn: 'play-circle' },
-  { name: 'coach', icon: 'analytics-outline', iconOn: 'analytics' },
-  { name: 'upload', icon: 'add', iconOn: 'add' },
-  { name: 'market', icon: 'pricetag-outline', iconOn: 'pricetag' },
-  { name: 'chat', icon: 'chatbubble-ellipses-outline', iconOn: 'chatbubble-ellipses' },
-];
 
 function useKeyboardOpen() {
   const [open, setOpen] = useState(false);
@@ -30,8 +23,7 @@ function useKeyboardOpen() {
 }
 
 function Bar({ state, navigateToTab }: BottomTabBarProps) {
-  const { x } = useApp();
-  const { row } = useDir();
+  const { x, rtl } = useApp();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardOpen();
   const [unread, setUnread] = useState(0);
@@ -47,29 +39,42 @@ function Bar({ state, navigateToTab }: BottomTabBarProps) {
 
   // with the keyboard open the bar steps aside, so the field being typed in stays right above the keys
   if (keyboard) return null;
+  // The bar lays itself out left to right whatever the system or the page says (`direction: 'ltr'` in st.bar),
+  // and the app's own language alone decides which end the order starts from. Nothing else may reverse it.
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={x.navLabel} style={[st.bar, { flexDirection: row, height: TAB_H + insets.bottom, paddingBottom: insets.bottom }]}>
-      {ITEMS.map((it) => {
-        const on = current === it.name;
-        const label = x.tabs[it.name];
-        if (it.name === 'upload') {
+    <View accessibilityRole="tablist" accessibilityLabel={x.navLabel} style={[st.bar, { flexDirection: barRow(rtl), height: TAB_H + insets.bottom, paddingBottom: insets.bottom }]}>
+      {TAB_ORDER.map((name) => {
+        const label = x.tabs[name];
+        if (name === 'upload') {
           return (
-            <Pressable key={it.name} accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push('/upload')} style={st.item}>
-              <View style={st.plus}><Ionicons name="add" size={28} color={C.onLime} /></View>
+            <Pressable key={name} accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push('/upload')} style={st.item} testID="tab-upload">
+              {({ pressed }) => (
+                <>
+                  <View style={st.slot}><View style={[st.plus, pressed && { backgroundColor: C.accentPressed }]}><Icon name="plus" size={24} color={C.onAccent} /></View></View>
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={st.label}>{label}</Text>
+                </>
+              )}
             </Pressable>
           );
         }
-        const route = state.routes.find((r) => r.name === it.name);
+        const on = current === name;
+        const route = state.routes.find((r) => r.name === name);
         // a second tap on the current tab goes back to its first screen
-        const press = () => { if (on) router.dismissTo(`/${it.name}`); else if (route) navigateToTab(route.key); };
-        const badge = it.name === 'chat' ? unread : 0;
+        const press = () => { if (on) router.dismissTo(`/${name}`); else if (route) navigateToTab(route.key); };
+        const badge = name === 'chat' ? unread : 0;
         return (
-          <Pressable key={it.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={badge ? `${label}, ${fill(x.unread, { n: badge })}` : label} onPress={press} style={st.item}>
-            <View>
-              <Ionicons name={on ? it.iconOn : it.icon} size={24} color={on ? C.lime : C.muted} />
-              {!!badge && <View style={st.badge}><Text style={st.badgeTxt}>{badge > 99 ? '99+' : badge}</Text></View>}
-            </View>
-            <Text numberOfLines={1} style={{ color: on ? C.lime : C.muted, fontSize: 11.5, fontWeight: on ? '700' : '500' }}>{label}</Text>
+          <Pressable key={name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={badge ? `${label}, ${fill(x.unread, { n: badge })}` : label} onPress={press} style={st.item} testID={`tab-${name}`}>
+            {({ pressed }) => (
+              <>
+                <View style={st.slot}>
+                  <View style={[st.pill, on && { backgroundColor: C.accentSoft }, pressed && !on && { backgroundColor: C.sunken }]}>
+                    <Icon name={name} color={on ? C.accent : C.muted} under={on ? C.accentSoft : pressed ? C.sunken : C.card} strokeWidth={on ? 2 : 1.7} />
+                    {!!badge && <View style={st.badge}><Text style={st.badgeTxt}>{badge > 99 ? '99+' : badge}</Text></View>}
+                  </View>
+                </View>
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[st.label, on && st.labelOn]}>{label}</Text>
+              </>
+            )}
           </Pressable>
         );
       })}
@@ -91,9 +96,14 @@ export default function TabsLayout() {
 }
 
 const st = StyleSheet.create({
-  bar: { backgroundColor: C.sunken, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, alignItems: 'stretch' },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 48 },
-  plus: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: -5, right: -10, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  badgeTxt: { color: C.onLime, fontSize: 10.5, fontWeight: '800' },
+  bar: { direction: 'ltr', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, alignItems: 'stretch', paddingHorizontal: 4 },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48 },
+  /** every item keeps the same box for its icon, so the five labels share one baseline */
+  slot: { height: 40, alignItems: 'center', justifyContent: 'center' },
+  pill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  label: { color: C.muted, fontSize: 11.5, lineHeight: 16, fontWeight: '500', textAlign: 'center' },
+  labelOn: { color: C.accent, fontWeight: '700' },
+  badge: { position: 'absolute', top: -3, right: 4, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.accent, borderWidth: 1.5, borderColor: C.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeTxt: { color: C.onAccent, fontSize: 10, fontWeight: '700', lineHeight: 13 },
 });

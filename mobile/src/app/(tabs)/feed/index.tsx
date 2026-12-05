@@ -24,20 +24,20 @@ function PostCard({ post, playing, onPlay, onChange, onShare, onGone }: { post: 
   const copy = async () => { try { await Clipboard.setStringAsync(postLink(post.id)); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* nothing copied */ } };
   const published = post.status === 'published';
   return (
-    <View style={{ gap: 10, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: C.line }} testID={`post-${post.id}`}>
+    <View style={{ gap: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.line }} testID={`post-${post.id}`}>
       <PostHeader post={post} />
       <Clip post={post} playing={playing} onPlay={onPlay} />
       {!!post.caption && <Txt>{post.caption}</Txt>}
-      <View style={{ flexDirection: row, alignItems: 'center', gap: 14 }}>
+      <View style={{ flexDirection: row, alignItems: 'center', gap: 12 }}>
         {published && <LikeBtn post={post} onChange={onChange} />}
         <Pressable accessibilityRole="button" accessibilityLabel={fill(x.feed.commentsN, { n: post.comments })} onPress={open} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 }} testID={`comments-${post.id}`}>
           <Ionicons name="chatbox-outline" size={22} color={C.ink} />
-          <Txt weight="700">{post.comments}</Txt>
+          <Txt weight="600" num>{post.comments}</Txt>
         </Pressable>
-        {post.findings.length > 0 && <Small tone="lime">{`${x.post.aiFindings} ${post.findings.length}`}</Small>}
+        {post.findings.length > 0 && <Small tone="accent">{`${x.post.aiFindings} ${post.findings.length}`}</Small>}
         <View style={{ flex: 1 }} />
         {published && <IconBtn name="paper-plane-outline" label={x.post.toChat} onPress={onShare} />}
-        {published && <IconBtn name={copied ? 'checkmark' : 'link-outline'} label={copied ? x.post.linkCopied : x.post.copyLink} color={copied ? C.lime : C.ink} onPress={() => void copy()} />}
+        {published && <IconBtn name={copied ? 'checkmark' : 'link-outline'} label={copied ? x.post.linkCopied : x.post.copyLink} color={copied ? C.accent : C.ink} onPress={() => void copy()} />}
         {published && <IconBtn name="share-outline" label={x.post.share} onPress={() => void Share.share({ message: postLink(post.id) }).catch(() => undefined)} />}
         {post.mine ? <IconBtn name="trash-outline" label={x.post.delete} color={C.danger} onPress={() => void del()} /> : <IconBtn name="flag-outline" label={x.post.report} onPress={() => setReporting(true)} />}
       </View>
@@ -82,7 +82,7 @@ export default function Feed() {
         <Row><Chip label={x.feed.all} on={tab === 'all'} onPress={() => setTab('all')} /><Chip label={x.feed.mine} on={tab === 'mine'} onPress={() => setTab('mine')} /></Row>
         {!!err && <View style={{ gap: 8 }}><Notice tone="error">{err}</Notice><Btn small label={t.retry} onPress={() => void load(null, true)} /></View>}
         {posts === null && !err ? <Loading label={t.loading} /> : posts && posts.length === 0 ? <Empty>{tab === 'mine' ? x.feed.emptyMine : x.feed.empty}</Empty> : (
-          <View style={{ gap: 16 }}>
+          <View style={{ gap: 20 }}>
             {posts?.map((p) => <PostCard key={p.id} post={p} playing={playing === p.id} onPlay={() => setPlaying(p.id)} onChange={patch} onShare={() => setSharing(p.id)} onGone={() => drop(p.id)} />)}
           </View>
         )}

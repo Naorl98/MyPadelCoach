@@ -11,14 +11,14 @@ const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\/script');
 // the viewer's own rules come from the website's stylesheet, so the two cannot drift apart
 const v3 = readFileSync('src/client/styles.css', 'utf8').split('\n').filter((l) => /^\.v3/.test(l)).join('\n');
 const css = `
-:root { --navy: #06120D; --court: #B8F53B; --ink: #F2F7EE; --muted: #9DB0A3; --line: #24392E; --card: #12241B; color-scheme: dark; }
+:root { --navy: #22252A; --court: #1E5B45; --ink: #22252A; --muted: #696D73; --line: #E3DCD0; --card: #FFFFFF; color-scheme: light; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; padding: 0; background: #07130E; color: var(--ink); font: 16px/1.45 -apple-system, system-ui, 'Segoe UI', Roboto, 'Noto Sans Hebrew', Arial, sans-serif; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; background: #F7F4EE; color: var(--ink); font: 16px/1.45 -apple-system, system-ui, 'Segoe UI', Roboto, 'Noto Sans Hebrew', Arial, sans-serif; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 body { overflow: hidden; }
 p { margin: 0; }
 .small { font-size: 0.86rem; } .muted { color: var(--muted); }
 .chip { display: inline-flex; align-items: center; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); font: inherit; font-size: 0.95rem; font-weight: 600; }
-.chip.on { background: var(--court); border-color: var(--court); color: #06120D; }
+.chip.on { background: var(--court); border-color: var(--court); color: #FFFFFF; }
 .btn { min-block-size: 48px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; text-align: center; }
 ${v3}
 .v3stage { background: #dee5f0; border-color: var(--line); max-block-size: none; }

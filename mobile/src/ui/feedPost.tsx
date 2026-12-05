@@ -20,7 +20,7 @@ export const postLink = (id: string) => `${client.url('/')}#/p/${id}`;
 function Player({ uri, headers, autoPlay, onPlayer, ratio }: { uri: string; headers?: Record<string, string>; autoPlay: boolean; onPlayer?: (p: VideoPlayer | null) => void; ratio: number }) {
   const player = useVideoPlayer(headers ? { uri, headers } : { uri }, (p) => { p.timeUpdateEventInterval = 0.25; if (autoPlay) p.play(); });
   useEffect(() => { onPlayer?.(player); return () => onPlayer?.(null); }, [player, onPlayer]);
-  return <VideoView player={player} nativeControls contentFit="contain" style={{ width: '100%', aspectRatio: ratio, backgroundColor: '#000' }} testID="clip-video" />;
+  return <VideoView player={player} nativeControls contentFit="contain" style={{ width: '100%', aspectRatio: ratio, backgroundColor: C.black }} testID="clip-video" />;
 }
 
 /**
@@ -32,16 +32,16 @@ export function Clip({ post, playing, onPlay, always, onPlayer }: { post: Post; 
   // tall phone clips are capped so the caption and the actions stay on screen
   const ratio = Math.max(0.7, post.width && post.height ? post.width / post.height : 16 / 9);
   const src = media(post.clipUrl);
-  if (!src) return <View style={{ width: '100%', aspectRatio: ratio, backgroundColor: C.raised, borderRadius: 12 }} />;
+  if (!src) return <View style={{ width: '100%', aspectRatio: ratio, backgroundColor: C.sunken, borderRadius: 12 }} />;
   return (
-    <View style={{ width: '100%', aspectRatio: ratio, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' }}>
+    <View style={{ width: '100%', aspectRatio: ratio, borderRadius: 12, overflow: 'hidden', backgroundColor: C.black }}>
       {always || playing ? <Player uri={src.uri} headers={Platform.OS === 'web' ? undefined : src.headers} autoPlay={!always} onPlayer={onPlayer} ratio={ratio} /> : (
         <Pressable accessibilityRole="button" accessibilityLabel={x.feed.play} onPress={onPlay} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} testID={`play-${post.id}`}>
           {!!post.posterUrl && <Image source={media(post.posterUrl)} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" />}
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(7,19,14,0.72)', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="play" size={30} color={C.lime} style={{ marginLeft: 4 }} />
+          <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: C.scrim, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="play" size={28} color={C.onMedia} style={{ marginLeft: 4 }} />
           </View>
-          {!!post.duration && <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: 'rgba(7,19,14,0.72)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }}><Txt size={12.5} weight="700">{clock(post.duration)}</Txt></View>}
+          {!!post.duration && <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: C.scrim, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}><Txt size={12.5} weight="600" tone="onMedia" num ltr>{clock(post.duration)}</Txt></View>}
         </Pressable>
       )}
     </View>
@@ -63,7 +63,7 @@ export function PostHeader({ post, showStatus }: { post: Post; showStatus?: bool
       </Pressable>
       {post.mine && (showStatus || post.status !== 'published') && (
         <View style={{ borderRadius: 999, borderWidth: 1, borderColor: post.status === 'failed' ? C.danger : C.line, paddingHorizontal: 10, paddingVertical: 3 }}>
-          <Txt size={12.5} weight="700" tone={post.status === 'failed' ? 'danger' : post.status === 'published' ? 'lime' : 'muted'}>{x.feed.status[post.status]}</Txt>
+          <Txt size={12.5} weight="600" tone={post.status === 'failed' ? 'danger' : post.status === 'published' ? 'accent' : 'muted'}>{x.feed.status[post.status]}</Txt>
         </View>
       )}
     </View>
@@ -80,8 +80,8 @@ export function LikeBtn({ post, onChange }: { post: Post; onChange: (p: Post) =>
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: post.liked }} accessibilityLabel={post.liked ? x.feed.unlike : x.feed.like} onPress={() => void toggle()} hitSlop={8}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 4 }} testID={`like-${post.id}`}>
-      <Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={24} color={post.liked ? C.lime : C.ink} />
-      <Txt weight="700">{post.likes}</Txt>
+      <Ionicons name={post.liked ? 'heart' : 'heart-outline'} size={24} color={post.liked ? C.accent : C.ink} />
+      <Txt weight="600" num tone={post.liked ? 'accent' : 'ink'}>{post.likes}</Txt>
     </Pressable>
   );
 }
@@ -125,7 +125,7 @@ export function ShareSheet({ postId, onClose }: { postId: string | null; onClose
   }, [postId, onClose, t, x.chat.errors]);
   return (
     <Modal visible={!!postId} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} onPress={onClose} accessibilityLabel={x.shell.close} />
+      <Pressable style={{ flex: 1, backgroundColor: C.backdrop }} onPress={onClose} accessibilityLabel={x.shell.close} />
       <View style={{ backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: insets.bottom + 16, gap: 10, maxHeight: '70%' }} testID="share-sheet">
         <View style={{ flexDirection: row, alignItems: 'center' }}><Txt weight="800" size={18} style={{ flex: 1 }}>{x.chat.shareTitle}</Txt><IconBtn name="close" label={x.shell.close} onPress={onClose} /></View>
         <Small>{x.chat.shareHint}</Small>
@@ -138,7 +138,7 @@ export function ShareSheet({ postId, onClose }: { postId: string | null; onClose
                 <Pressable key={c.id} accessibilityRole="button" disabled={!!busy} onPress={() => void send(c)} style={{ flexDirection: row, alignItems: 'center', gap: 12, paddingVertical: 10, opacity: busy && busy !== c.id ? 0.5 : 1 }} testID={`share-to-${c.id}`}>
                   <Avatar url={null} name={name} size={40} />
                   <Txt weight="600" style={{ flex: 1 }} numberOfLines={1}>{name}</Txt>
-                  <Ionicons name="send" size={18} color={C.lime} />
+                  <Ionicons name="send" size={18} color={C.accent} />
                 </Pressable>
               );
             })}

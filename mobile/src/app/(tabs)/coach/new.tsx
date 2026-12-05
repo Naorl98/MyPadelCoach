@@ -65,7 +65,7 @@ export default function NewAnalysis() {
   return (
     <Screen tabs title={t.newAnalysis} footer={footer}>
       {noStorage && <Notice tone="error">{t.errors.storage}</Notice>}
-      <Card style={{ alignItems: 'center', borderStyle: 'dashed', borderColor: file ? C.lime : C.line }}>
+      <Card style={{ alignItems: 'center', borderStyle: 'dashed', borderColor: file ? C.accent : C.line }}>
         <Txt weight="700" center numberOfLines={2}>{file ? file.name : t.chooseVideo}</Txt>
         <Small center ltr={!!file}>{file ? `${mb(file.size)} MB${file.duration ? ` · ${clock(file.duration)}` : ''}` : t.chooseHint}</Small>
         <Row wrap style={{ justifyContent: 'center' }}>
@@ -79,8 +79,8 @@ export default function NewAnalysis() {
       <View style={{ gap: 8, opacity: busy ? 0.5 : 1 }} pointerEvents={busy ? 'none' : 'auto'}>
         {MODES.map((m) => (
           <Pressable key={m} testID={`mode-${m}`} accessibilityRole="radio" accessibilityState={{ selected: mode === m }} onPress={() => setMode(m)}
-            style={{ flexDirection: row, gap: 10, alignItems: 'center', borderWidth: 1, borderColor: mode === m ? C.lime : C.line, backgroundColor: mode === m ? C.limeSoft : C.card, borderRadius: 14, padding: 12 }}>
-            <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: mode === m ? C.lime : C.muted, alignItems: 'center', justifyContent: 'center' }}>{mode === m && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.lime }} />}</View>
+            style={{ flexDirection: row, gap: 10, alignItems: 'center', borderWidth: 1, borderColor: mode === m ? C.accent : C.line, backgroundColor: mode === m ? C.accentSoft : C.card, borderRadius: 14, padding: 12 }}>
+            <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: mode === m ? C.accent : C.muted, alignItems: 'center', justifyContent: 'center' }}>{mode === m && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent }} />}</View>
             <View style={{ flex: 1, gap: 2 }}><Txt weight="700">{t.modes[m]}</Txt><Small>{t.modeHints[m]}</Small></View>
           </Pressable>
         ))}

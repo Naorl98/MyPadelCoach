@@ -8,8 +8,9 @@ import { useModal } from './dialog';
 
 export type Tab = 'feed' | 'coach' | 'market' | 'chat';
 type Item = Tab | 'upload';
-/** In reading order: in Hebrew the feed is the rightmost item and chat the leftmost. */
-const ITEMS: Item[] = ['feed', 'coach', 'upload', 'market', 'chat'];
+/** In reading order: in Hebrew the marketplace is the rightmost item and chat the leftmost. The bar is laid out
+ *  by the document direction alone; nothing reverses it a second time. */
+const ITEMS: Item[] = ['market', 'coach', 'upload', 'feed', 'chat'];
 export const TAB_HREF: Record<Tab, string> = { feed: '#/', coach: '#/coach', market: '#/market', chat: '#/chat' };
 
 /** A padel racket: round head, drilled holes, short handle. */

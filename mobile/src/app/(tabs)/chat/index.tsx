@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import type { ConvItem } from '../../../../../web/src/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
-import { Avatar, Btn, C, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, C, Count, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
 import { VenueMark } from '../../../ui/venue';
 
@@ -38,10 +38,10 @@ export default function Chats() {
       <Avatar url={null} name={convTitle(c, deleted)} size={46} />
       <View style={{ flex: 1, gap: 2 }}>
         <Txt weight="700" numberOfLines={1}>{convTitle(c, deleted)}</Txt>
-        <Small numberOfLines={1} tone={c.state === 'active' ? 'muted' : 'lime'}>{last(c)}</Small>
+        <Txt size={13.5} weight={c.state === 'active' && !c.unread ? '400' : '600'} numberOfLines={1} tone={c.state === 'active' ? (c.unread ? 'ink' : 'muted') : 'accent'}>{last(c)}</Txt>
       </View>
       {c.kind === 'group' && c.members !== null && <Small>{fill(ch.membersN, { n: c.members })}</Small>}
-      {c.unread > 0 && <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><Txt size={12} weight="800" tone="onLime">{c.unread}</Txt></View>}
+      <Count n={c.unread} />
     </Pressable>
   );
   const community = (c: ConvItem) => {
@@ -49,7 +49,7 @@ export default function Chats() {
     if (!venue) return null;
     return (
       <Pressable key={c.id} accessibilityRole="button" testID={`community-${venue.id}`} onPress={() => router.push(`/chat/${c.id}`)} style={({ pressed }) => [{ flexDirection: row, alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.7 }]}>
-        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="location" size={22} color={C.lime} /></View>
+        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="location-outline" size={22} color={C.accent} /></View>
         <View style={{ flex: 1, gap: 2 }}>
           <Txt weight="700" numberOfLines={1}>{venue.name}</Txt>
           <Row gap={6} wrap>
@@ -58,7 +58,7 @@ export default function Chats() {
             {!!c.muted && <VenueMark icon="notifications-off-outline">{v.muted}</VenueMark>}
           </Row>
         </View>
-        {c.unread > 0 && <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: c.muted ? C.raised : C.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><Txt size={12} weight="800" tone={c.muted ? 'muted' : 'onLime'}>{c.unread}</Txt></View>}
+        <Count n={c.unread} quiet={!!c.muted} />
       </Pressable>
     );
   };

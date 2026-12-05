@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { api, errorText, fill, useApp } from '../../../lib/app';
-import { Avatar, Btn, C, Card, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, C, Section, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 
 export default function Blocked() {
@@ -26,7 +26,7 @@ export default function Blocked() {
     <Screen tabs title={s.blockedTitle} onRefresh={() => void load()} refreshing={false}>
       {!!err && <Notice tone="error">{err}</Notice>}
       {!list && !err ? <Loading label={t.loading} /> : list && list.length === 0 ? <Empty>{s.noBlocked}</Empty> : list && (
-        <Card style={{ gap: 0, paddingVertical: 2 }}>
+        <Section style={{ gap: 0, paddingBottom: 0, borderBottomWidth: 0 }}>
           {list.map((u) => (
             <View key={u.username} style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
               <Avatar url={null} name={u.name} size={38} />
@@ -37,7 +37,7 @@ export default function Blocked() {
               <Btn small label={x.social.unblock} disabled={busy} onPress={() => void unblock(u)} />
             </View>
           ))}
-        </Card>
+        </Section>
       )}
     </Screen>
   );

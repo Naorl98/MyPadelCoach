@@ -8,7 +8,7 @@ import { israelToUtc, utcToIsrael } from '../../../../../web/src/shared/time';
 import { GAME_LEVELS } from '../../../../../web/src/shared/venue';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
-import { Btn, C, Card, Chip, Field, Notice, Row, Screen, Small, Txt } from '../../../ui/kit';
+import { Btn, C, Section, Chip, Field, Notice, Row, Screen, Small, Txt } from '../../../ui/kit';
 
 export default function GameForm() {
   const p = useLocalSearchParams<{ conv: string; game?: string; courtId?: string; courtName?: string; at?: string; capacity?: string; note?: string; venue?: string; courtNo?: string; level?: string }>();
@@ -50,8 +50,8 @@ export default function GameForm() {
   };
   return (
     <Screen tabs title={p.game ? g.edit : g.create} footer={<Btn kind="primary" busy={busy} disabled={!valid} label={p.game ? g.save : g.publish} onPress={() => void save()} />}>
-      <Small>{venue ? v.proposeHint : g.purpose}</Small>
-      <Card>
+      <Notice>{venue ? v.proposeHint : g.purpose}</Notice>
+      <Section>
         {venue ? (
           <>
             <Txt weight="700">{fill(v.venueFixed, { name: venue })}</Txt>
@@ -69,8 +69,8 @@ export default function GameForm() {
             ))}</View>
           </>
         )}
-      </Card>
-      <Card>
+      </Section>
+      <Section>
         <Row>
           <View style={{ flex: 3 }}><Field label={g.when} hint="YYYY-MM-DD" value={date} onChangeText={setDate} keyboardType="numbers-and-punctuation" autoCorrect={false} ltr maxLength={10} /></View>
           <View style={{ flex: 2 }}><Field label={g.israelTime} hint="HH:MM" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" autoCorrect={false} ltr maxLength={5} /></View>
@@ -85,7 +85,7 @@ export default function GameForm() {
           </>
         )}
         <Field label={`${g.note} ${g.optional}`} value={note} onChangeText={setNote} maxLength={200} multiline />
-      </Card>
+      </Section>
       {!!err && <Notice tone="error">{err}</Notice>}
     </Screen>
   );

@@ -28,6 +28,6 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
 
 const st = StyleSheet.create({
   // direction is fixed on purpose: the avatar stays at the top right in Hebrew and in English
-  bar: { flexDirection: 'row', direction: 'ltr', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingBottom: 8, backgroundColor: C.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-  dot: { position: 'absolute', top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: C.lime, borderWidth: 2, borderColor: C.bg },
+  bar: { flexDirection: 'row', direction: 'ltr', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingBottom: 8, backgroundColor: C.bg, borderBottomWidth: 1, borderBottomColor: C.line },
+  dot: { position: 'absolute', top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: C.accent, borderWidth: 2, borderColor: C.bg },
 });

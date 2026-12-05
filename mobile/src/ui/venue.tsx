@@ -12,7 +12,7 @@ import { formatPhone } from '../../../web/src/shared/venue';
 import { api, errorText, fill, useApp } from '../lib/app';
 import { LOCAL } from '../lib/strings';
 import { bookingAction, navOptions, openFirst } from '../lib/venueLinks';
-import { Btn, C, Card, Chip, Field, IconBtn, Notice, Row, Small, Txt, useDir } from './kit';
+import { Btn, C, Chip, Field, Section, IconBtn, Notice, Row, Small, Txt, useDir } from './kit';
 
 const REPORT_FIELDS: VenueReportField[] = ['phone', 'address', 'booking', 'website', 'closed', 'other'];
 const day = (ms: number) => { const s = utcToIsrael(ms); return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`; };
@@ -42,9 +42,10 @@ export function VenueActions({ venue, onPropose }: { venue: Venue; onPropose?: (
         {places.length > 0 && <Btn small icon="navigate-outline" label={v.navigate} testID="venue-navigate" onPress={() => setNav(true)} />}
         {!!onPropose && <Btn small icon="tennisball-outline" label={v.propose} testID="venue-propose" onPress={onPropose} />}
       </Row>
+      {booking?.kind === 'book' && !!venue.details.booking_url?.shared && <Small>{v.sharedBooking}</Small>}
       {failed && <Small tone="danger">{LOCAL[locale].venue.openFailed}</Small>}
       <Modal visible={nav} transparent animationType="slide" onRequestClose={() => setNav(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' }} onPress={() => setNav(false)} accessibilityLabel={x.shell.close} />
+        <Pressable style={{ flex: 1, backgroundColor: C.backdrop }} onPress={() => setNav(false)} accessibilityLabel={x.shell.close} />
         <View accessibilityViewIsModal style={{ backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: insets.bottom + 16, gap: 8 }} testID="venue-nav-sheet">
           <View style={{ flexDirection: row, alignItems: 'center' }}><Txt weight="800" size={18} style={{ flex: 1 }}>{v.navigate}</Txt><IconBtn name="close" label={x.shell.close} onPress={() => setNav(false)} /></View>
           {places.map((p) => <Btn key={p.app} icon={p.app === 'web' ? 'globe-outline' : 'navigate-outline'} label={v.navWith[p.app]} onPress={() => { setNav(false); void open(p.app === 'web' ? [p.url] : [p.url, places[places.length - 1].url]); }} />)}
@@ -67,7 +68,7 @@ export function VenueDetails({ venue }: { venue: Venue }) {
     <View key={key} style={{ flexDirection: row, gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line }}>
       <Txt tone="muted" size={14.5} style={{ width: 64 }}>{label}</Txt>
       <View style={{ flex: 1, gap: 2 }}>
-        {onPress ? <Pressable accessibilityRole="link" onPress={onPress}><Txt size={15.5} tone="lime" ltr={ltr} numberOfLines={2}>{value}</Txt></Pressable> : <Txt size={15.5} ltr={ltr} selectable>{value}</Txt>}
+        {onPress ? <Pressable accessibilityRole="link" onPress={onPress}><Txt size={15.5} tone="accent" ltr={ltr} numberOfLines={2}>{value}</Txt></Pressable> : <Txt size={15.5} ltr={ltr} num={ltr} selectable>{value}</Txt>}
         {!!info && <Small>{info}</Small>}
       </View>
     </View>
@@ -108,7 +109,7 @@ export function VenueReport({ venueId }: { venueId: string }) {
     <View style={{ gap: 8 }}>
       {!open && <Btn small kind="ghost" icon="flag-outline" label={v.report} testID="venue-report" onPress={() => { setOpen(true); setMsg(null); }} />}
       {open && (
-        <Card>
+        <Section>
           <Txt weight="700">{v.report}</Txt>
           <Row wrap>{REPORT_FIELDS.map((f) => <Chip key={f} label={v.reportField[f]} on={field === f} onPress={() => setField(f)} />)}</Row>
           <Field label={v.reportNote} value={note} onChangeText={setNote} maxLength={300} multiline />
@@ -116,7 +117,7 @@ export function VenueReport({ venueId }: { venueId: string }) {
             <Btn small kind="primary" label={v.reportSend} disabled={!field} busy={busy} onPress={() => void send()} />
             <Btn small label={t.cancel} disabled={busy} onPress={() => setOpen(false)} />
           </Row>
-        </Card>
+        </Section>
       )}
       {!!msg && <Notice tone={msg.ok ? 'good' : 'error'}>{msg.text}</Notice>}
     </View>
@@ -124,10 +125,10 @@ export function VenueReport({ venueId }: { venueId: string }) {
 }
 
 /** A small "closed" / "joined" / "muted" mark next to a venue name. */
-export function VenueMark({ icon, children, tone = 'muted' }: { icon: keyof typeof Ionicons.glyphMap; children: string; tone?: 'muted' | 'lime' | 'warn' }) {
+export function VenueMark({ icon, children, tone = 'muted' }: { icon: keyof typeof Ionicons.glyphMap; children: string; tone?: 'muted' | 'accent' | 'warn' }) {
   const { row } = useDir();
   return (
-    <View style={{ flexDirection: row, alignItems: 'center', gap: 4, backgroundColor: C.raised, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+    <View style={{ flexDirection: row, alignItems: 'center', gap: 4, backgroundColor: tone === 'accent' ? C.accentSoft : tone === 'warn' ? C.warnSoft : C.sunken, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
       <Ionicons name={icon} size={12} color={C[tone]} />
       <Txt size={12.5} tone={tone}>{children}</Txt>
     </View>

@@ -6,7 +6,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { Listing } from '../../../../../web/src/client/api';
 import { ANGLES, type Angle } from '../../../../../web/src/shared/rackets';
 import { ApiError, api, errorText, fill, useApp } from '../../../lib/app';
-import { Avatar, Btn, C, Card, Chip, Col, Field, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, C, Card, Chip, Col, Field, H1, H2, Loading, Notice, Row, Screen, Section, Small, Txt, useDir } from '../../../ui/kit';
 import { PhotoStrip, ZoomModal } from '../../../ui/Gallery';
 import Viewer360 from '../../../ui/Viewer360';
 import { confirm, listingName, matchesText, price, StatusTag } from '../../../ui/market';
@@ -84,7 +84,7 @@ export default function ListingPage() {
       {all5 && (
         <View accessibilityRole="tablist" accessibilityLabel={m.v3.modes} style={{ flexDirection: row, backgroundColor: C.sunken, borderRadius: 99, padding: 4, gap: 4 }}>
           {(['photos', '360'] as const).map((k) => (
-            <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: mode === k }} testID={`mode-${k}`} onPress={() => { setMode(k); if (k === '360') setV3Fail(null); }} style={{ flex: 1, minHeight: 44, borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === k ? C.raised : 'transparent' }}>
+            <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: mode === k }} testID={`mode-${k}`} onPress={() => { setMode(k); if (k === '360') setV3Fail(null); }} style={{ flex: 1, minHeight: 40, borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: mode === k ? C.card : 'transparent' }}>
               <Txt weight="700" tone={mode === k ? 'ink' : 'muted'}>{k === 'photos' ? m.v3.photos : m.v3.view360}</Txt>
             </Pressable>
           ))}
@@ -96,11 +96,11 @@ export default function ListingPage() {
 
       <Col gap={4}>
         <Row style={{ justifyContent: 'space-between' }}><H1 style={{ flexShrink: 1 }}>{name}</H1><StatusTag status={l.status} /></Row>
-        <Txt size={26} weight="800" tone="lime" ltr style={{ textAlign: 'auto' }}>{price(l.priceIls, m.noPrice)}</Txt>
+        <Txt size={26} weight="800" num ltr style={{ textAlign: 'auto' }}>{price(l.priceIls, m.noPrice)}</Txt>
         {!!l.publishedAt && <Small>{fill(m.publishedOn, { date: new Date(l.publishedAt).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB') })}</Small>}
       </Col>
 
-      <Card>
+      <Section>
         <H2>{m.facts}</H2>
         <View>
           {fact(m.shape, l.shape ? m.shapes[l.shape] : m.notStated)}
@@ -108,8 +108,8 @@ export default function ListingPage() {
           {fact(m.damage, l.damage === 'none_known' ? m.damageNone : l.damage === 'has' ? l.damageNote || m.damageHasOpt : m.notStated)}
           {fact(m.matches, matchesText(l, m))}
         </View>
-      </Card>
-      {!!l.description && <Card><H2>{m.description}</H2><Txt>{l.description}</Txt></Card>}
+      </Section>
+      {!!l.description && <Section><H2>{m.description}</H2><Txt>{l.description}</Txt></Section>}
 
       <Pressable accessibilityRole="button" accessibilityLabel={fill(m.sellerProfile, { name: l.seller.name })} onPress={() => router.push(`/me/u/${l.seller.username}`)}>
         <Card style={{ flexDirection: row, alignItems: 'center' }}>

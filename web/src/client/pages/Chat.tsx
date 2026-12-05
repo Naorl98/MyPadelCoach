@@ -386,7 +386,7 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
         {active && <button className="btn small" aria-expanded={panel === 'info'} onClick={() => setPanel(panel === 'info' ? 'none' : 'info')}>{x.chat.info}</button>}
       </header>
       {skipped.current && <p className="notice">{fill(x.chat.skipped, { names: skipped.current })}</p>}
-      {info.venue && active && <VenueCard venue={info.venue} muted={!!info.muted} onChanged={loadInfo} onLeft={() => { onSeen(); go('/chat/venues'); }} />}
+      {info.venue && active && <VenueCard venue={info.venue} muted={!!info.muted} onChanged={loadInfo} onLeft={() => { onSeen(); go('/chat/venues'); }} onPropose={blockedWrite ? undefined : () => setPanel('game')} />}
       {panel === 'info' && <InfoPanel info={info} reload={loadInfo} onLeft={() => go('/chat')} />}
       {info.state === 'invited' && (
         <div className="card stack"><p>{fill(x.chat.inviteBanner, { name: info.inviter ?? '', title: info.title, n: info.membersCount })}</p>
@@ -434,7 +434,7 @@ export function Conversation({ id, onSeen }: { id: string; onSeen: () => void })
       {err && <p className="notice error" role="alert">{err}</p>}
       {active && (info.venue?.closed ? <p className="notice">{x.venue.closedNote}</p> : blockedWrite ? <p className="notice">{blockedWrite}</p> : (
         <form className="composer chatbox" onSubmit={send}>
-          {panel !== 'game' && <button type="button" className="btn small gamebtn" onPointerDown={(e) => e.preventDefault()} onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); setPanel('game'); }}>{info.venue ? x.venue.propose : x.game.create}</button>}
+          {panel !== 'game' && !info.venue && <button type="button" className="btn small gamebtn" onPointerDown={(e) => e.preventDefault()} onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); setPanel('game'); }}>{info.venue ? x.venue.propose : x.game.create}</button>}
           <div className="row nowrap">
             <textarea dir="auto" rows={1} maxLength={2000} enterKeyHint="send" aria-label={x.chat.write} placeholder={x.chat.write} value={text} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />

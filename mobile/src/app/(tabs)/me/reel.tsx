@@ -135,7 +135,7 @@ export default function ReelEditor() {
   const unpublish = async () => { if (await confirm(r.unpublish, r.unpublishConfirm, r.unpublish, t.cancel, true)) await run('unpublish', () => api.reelUnpublish(), false); };
   const discard = async () => { if (await confirm(r.discard, r.discardConfirm, r.discard, t.cancel, true)) { if (await run('discard', () => api.reelDiscardDraft())) { setEditing(false); setPicker(null); setVideos(null); } } };
 
-  const range = (g: Pick<ReelSeg, 'start' | 'end'>) => <Txt ltr weight="700" tone="lime">{`${stamp(g.start)}–${stamp(g.end)}`}</Txt>;
+  const range = (g: Pick<ReelSeg, 'start' | 'end'>) => <Txt ltr weight="700" tone="accent">{`${stamp(g.start)}–${stamp(g.end)}`}</Txt>;
   const unsure = <Tag icon="help-circle-outline">{r.uncertain}</Tag>;
   const edge = (i: number, g: ReelSeg, key: 'start' | 'end') => {
     const duration = sources.find((s) => s.id === g.sourceId)?.duration ?? null;
@@ -156,7 +156,7 @@ export default function ReelEditor() {
         {/* fixed direction: minus on the left, plus on the right, like the time itself */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {btn(-STEP)}
-          <Txt ltr weight="800" style={{ minWidth: 54, textAlign: 'center' }}>{stamp(g[key])}</Txt>
+          <Txt ltr num weight="800" style={{ minWidth: 54, textAlign: 'center' }}>{stamp(g[key])}</Txt>
           {btn(STEP)}
         </View>
       </View>
@@ -195,7 +195,7 @@ export default function ReelEditor() {
 
       {working && (
         <Card testID="reel-working">
-          <Row gap={10}><ActivityIndicator color={C.lime} /><Txt weight="700" style={{ flex: 1 }}>{r.status[status]}</Txt></Row>
+          <Row gap={10}><ActivityIndicator color={C.accent} /><Txt weight="700" style={{ flex: 1 }}>{r.status[status]}</Txt></Row>
           <Small>{r.working}</Small>
         </Card>
       )}
@@ -228,7 +228,7 @@ export default function ReelEditor() {
           {canPublish && (
             <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12 }}>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: rights }} onPress={() => setRights((v) => !v)} hitSlop={4} style={{ flexDirection: row, alignItems: 'center', gap: 10, minHeight: 44 }} testID="reel-rights">
-                <Ionicons name={rights ? 'checkbox' : 'square-outline'} size={26} color={rights ? C.lime : C.muted} />
+                <Ionicons name={rights ? 'checkbox' : 'square-outline'} size={26} color={rights ? C.accent : C.muted} />
                 <Txt style={{ flex: 1 }}>{r.rights}</Txt>
               </Pressable>
               <Small>{r.publishHint}</Small>
@@ -296,8 +296,8 @@ export default function ReelEditor() {
         ))}
         {up !== null && (
           <View style={{ gap: 8 }}>
-            <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: up }} style={{ height: 8, borderRadius: 4, backgroundColor: C.raised, overflow: 'hidden' }} testID="reel-upload-progress">
-              <View style={{ width: `${up}%`, height: 8, backgroundColor: C.lime }} />
+            <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: up }} style={{ height: 8, borderRadius: 4, backgroundColor: C.sunken, overflow: 'hidden' }} testID="reel-upload-progress">
+              <View style={{ width: `${up}%`, height: 8, backgroundColor: C.accent }} />
             </View>
             <Row><Txt style={{ flex: 1 }}>{fill(r.uploading, { pct: up })}</Txt><Btn small label={r.cancelUpload} onPress={() => { if (upCancel.current) cancel(upCancel.current); }} /></Row>
           </View>
@@ -317,7 +317,7 @@ export default function ReelEditor() {
               return (
                 <Pressable key={v.id} accessibilityRole="checkbox" accessibilityState={{ checked: have || on, disabled: have || full }} disabled={have || full}
                   onPress={() => setChosen((old) => (on ? old.filter((id) => id !== v.id) : [...old, v.id]))} style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line, opacity: have || full ? 0.5 : 1 }}>
-                  <Ionicons name={have || on ? 'checkbox' : 'square-outline'} size={24} color={have || on ? C.lime : C.muted} />
+                  <Ionicons name={have || on ? 'checkbox' : 'square-outline'} size={24} color={have || on ? C.accent : C.muted} />
                   <View style={{ flex: 1 }}>
                     <Txt weight="600" numberOfLines={1}>{v.title}</Txt>
                     <Small>{[v.duration ? stamp(Math.round(v.duration)) : '', have ? r.added : ''].filter(Boolean).join(' · ')}</Small>

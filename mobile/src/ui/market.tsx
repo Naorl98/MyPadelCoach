@@ -19,9 +19,9 @@ export function StatusTag({ status }: { status: Listing['status'] }) {
   const { x } = useApp();
   const m = x.market;
   const label = status === 'sold' ? m.sold : status === 'draft' ? m.draft : m.available;
-  const bg = status === 'sold' ? C.dangerSoft : status === 'draft' ? C.warnSoft : C.limeSoft;
-  const fg = status === 'sold' ? 'danger' : status === 'draft' ? 'warn' : 'lime';
-  return <View style={{ backgroundColor: bg, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' }}><Txt size={12.5} weight="700" tone={fg}>{label}</Txt></View>;
+  const bg = status === 'sold' ? C.dangerSoft : status === 'draft' ? C.warnSoft : C.accentSoft;
+  const fg = status === 'sold' ? 'danger' : status === 'draft' ? 'warn' : 'accent';
+  return <View style={{ backgroundColor: bg, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' }}><Txt size={12.5} weight="600" tone={fg}>{label}</Txt></View>;
 }
 
 export function ListingCard({ l, width, note }: { l: Listing; width: number; note?: string }) {
@@ -32,7 +32,7 @@ export function ListingCard({ l, width, note }: { l: Listing; width: number; not
   const facts = [l.shape ? m.shapes[l.shape] : null, l.condition ? m.conditions[l.condition] : null].filter(Boolean).join(' · ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${name}, ${price(l.priceIls, m.noPrice)}`} onPress={() => router.push(`/market/${l.id}`)}
-      style={({ pressed }) => [{ width, backgroundColor: C.card, borderRadius: R, borderWidth: 1, borderColor: C.line, overflow: 'hidden' }, pressed && { opacity: 0.75 }]}>
+      style={({ pressed }) => [{ width, backgroundColor: C.card, borderRadius: R, borderWidth: 1, borderColor: C.line, overflow: 'hidden' }, pressed && { opacity: 0.8 }]}>
       <View style={{ width: '100%', aspectRatio: 1, backgroundColor: C.sunken, alignItems: 'center', justifyContent: 'center' }}>
         {src ? <Image source={src} style={{ width: '100%', height: '100%' }} contentFit="cover" transition={150} /> : <Small>{m.noPhoto}</Small>}
         {l.status !== 'published' && <View style={{ position: 'absolute', top: 8, left: 8 }}><StatusTag status={l.status} /></View>}
@@ -40,7 +40,7 @@ export function ListingCard({ l, width, note }: { l: Listing; width: number; not
       <View style={{ padding: 10, gap: 2 }}>
         <Txt weight="700" numberOfLines={1}>{name}</Txt>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Txt weight="800" tone="lime" ltr>{price(l.priceIls, m.noPrice)}</Txt>
+          <Txt weight="700" num>{price(l.priceIls, m.noPrice)}</Txt>
         </Row>
         {!!facts && <Small numberOfLines={1}>{facts}</Small>}
         {!!note && <Small numberOfLines={1} tone="warn">{note}</Small>}

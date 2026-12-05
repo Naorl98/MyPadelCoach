@@ -1,5 +1,5 @@
 // The VolleyAlley mark and wordmark. The mark is the exported emblem (brand/emblem.svg); the name is always set as
-// text, in the two tones of brand/wordmark.svg: "Volley" light, "Alley" in the accent.
+// text, in the two tones of brand/wordmark.svg: "Volley" in charcoal, "Alley" in the accent.
 import { Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BRAND } from '../lib/app';
@@ -12,7 +12,7 @@ export const Emblem = ({ size = 72 }: { size?: number }) => (
 /** The name as lettering. Always left-to-right, also inside a Hebrew screen. */
 export const BrandName = ({ size = 22, center }: { size?: number; center?: boolean }) => (
   <Txt ltr size={size} weight="800" center={center} accessibilityLabel={BRAND} style={{ color: C.ink, letterSpacing: -0.02 * size }}>
-    Volley<Text style={{ color: C.lime }}>Alley</Text>
+    Volley<Text style={{ color: C.accent }}>Alley</Text>
   </Txt>
 );
 

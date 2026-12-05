@@ -7,7 +7,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { VideoPlayer } from 'expo-video';
 import type { Comment, Post } from '../../../../../../web/src/client/api';
 import { ApiError, api, errorText, fill, useApp } from '../../../../lib/app';
-import { Avatar, Btn, C, Card, Field, H2, IconBtn, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../../ui/kit';
+import { Avatar, Btn, C, Card, Field, H2, IconBtn, Loading, Notice, Row, Screen, Section, Small, Txt, useDir } from '../../../../ui/kit';
 import { Clip, LikeBtn, PostHeader, ReportBox, ShareSheet, clock, postLink } from '../../../../ui/feedPost';
 import { confirm } from '../../../../ui/market';
 
@@ -102,8 +102,8 @@ export default function PostScreen() {
 
   const stamp = (s: number, key?: string) => (
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={fill(x.post.seek, { t: clock(s) })} onPress={() => seek(s)} hitSlop={8}
-      style={{ borderRadius: 8, borderWidth: 1, borderColor: C.lime, paddingHorizontal: 8, paddingVertical: 3 }} testID={`seek-${Math.round(s * 10)}`}>
-      <Txt size={13} weight="700" tone="lime">{clock(s)}</Txt>
+      style={{ borderRadius: 8, backgroundColor: C.accentSoft, paddingHorizontal: 8, paddingVertical: 2 }} testID={`seek-${Math.round(s * 10)}`}>
+      <Txt size={13} weight="700" tone="accent" num ltr>{clock(s)}</Txt>
     </Pressable>
   );
   const findings = post.findings.length > 0 && (
@@ -114,7 +114,7 @@ export default function PostScreen() {
         <View key={i} style={{ gap: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: C.line }}>
           <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}><Txt weight="700" style={{ flex: 1 }}>{f.title}</Txt>{stamp(f.start)}</View>
           <Txt size={14.5}>{f.interpretation}</Txt>
-          <Txt size={14.5} tone="lime">{f.action}</Txt>
+          <Txt size={14.5} weight="600">{f.action}</Txt>
         </View>
       ))}
     </Card>
@@ -141,7 +141,7 @@ export default function PostScreen() {
             {!!post.caption && <Txt>{post.caption}</Txt>}
             {findings}
             <View style={{ flexDirection: row, alignItems: 'center', gap: 12 }}>
-              <Switch value={rights} onValueChange={setRights} trackColor={{ true: C.lime, false: C.line }} thumbColor={C.ink} accessibilityLabel={x.post.rights} testID="rights" />
+              <Switch value={rights} onValueChange={setRights} trackColor={{ true: C.accent, false: C.line }} thumbColor={C.card} accessibilityLabel={x.post.rights} testID="rights" />
               <Txt size={14.5} style={{ flex: 1 }}>{x.post.rights}</Txt>
             </View>
             <Btn kind="primary" busy={busy} disabled={!rights} label={post.status === 'unpublished' ? x.post.republish : x.post.publish} onPress={() => void act(() => api.publishPost(post.id))} testID="publish" />
@@ -167,7 +167,7 @@ export default function PostScreen() {
       {c.deleted ? <Small>{x.post.deleted}</Small> : <Txt selectable>{c.body}</Txt>}
       {!c.deleted && (
         <View style={{ flexDirection: row, gap: 18 }}>
-          {!child && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { setReplyTo(c); input.current?.focus(); }}><Small tone="lime">{x.post.reply}</Small></Pressable>}
+          {!child && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { setReplyTo(c); input.current?.focus(); }}><Small tone="accent">{x.post.reply}</Small></Pressable>}
           {(c.mine || post.mine) && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => void api.deleteComment(c.id).catch(() => undefined).then(loadComments)}><Small tone="danger">{x.post.deleteComment}</Small></Pressable>}
           {!c.mine && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setReportingC(c.id)}><Small>{x.post.report}</Small></Pressable>}
         </View>
@@ -181,11 +181,11 @@ export default function PostScreen() {
       {replyTo ? (
         <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
           <Small style={{ flex: 1 }}>{fill(x.post.replyTo, { name: replyTo.author.name })}</Small>
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setReplyTo(null)}><Small tone="lime">{x.post.cancelReply}</Small></Pressable>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setReplyTo(null)}><Small tone="accent">{x.post.cancelReply}</Small></Pressable>
         </View>
       ) : (
         <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
-          <Switch value={atOn} onValueChange={(v) => { setAt(now()); setAtOn(v); }} trackColor={{ true: C.lime, false: C.line }} thumbColor={C.ink} accessibilityLabel={fill(x.post.feedbackToggle, { t: clock(at) })} testID="feedback-toggle" />
+          <Switch value={atOn} onValueChange={(v) => { setAt(now()); setAtOn(v); }} trackColor={{ true: C.accent, false: C.line }} thumbColor={C.card} accessibilityLabel={fill(x.post.feedbackToggle, { t: clock(at) })} testID="feedback-toggle" />
           <Small style={{ flex: 1 }}>{fill(x.post.feedbackToggle, { t: clock(atOn ? at : now()) })}</Small>
         </View>
       )}
@@ -193,13 +193,13 @@ export default function PostScreen() {
       <View style={{ flexDirection: row, gap: 8, alignItems: 'flex-end' }}>
         <TextInput ref={input} value={body} onChangeText={setBody} placeholder={x.post.addComment} placeholderTextColor={C.muted} accessibilityLabel={x.post.addComment} multiline maxLength={500} testID="comment-input"
           style={{ flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.ink, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} />
-        <IconBtn name="send" label={x.post.send} color={body.trim() && !sending ? C.lime : C.muted} onPress={() => void send()} />
+        <IconBtn name="send" label={x.post.send} color={body.trim() && !sending ? C.accent : C.muted} onPress={() => void send()} />
       </View>
     </View>
   );
   return (
     <Screen tabs title={post.author.name} scroll={false} footer={composer}>
-      <ScrollView ref={scroller} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ padding: 16, gap: 14 }}>
+      <ScrollView ref={scroller} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ padding: 16, paddingBottom: 28, gap: 16 }}>
         <PostHeader post={post} showStatus />
         {!!err && <Notice tone="error">{err}</Notice>}
         <Clip post={post} always onPlayer={onPlayer} />
@@ -213,7 +213,7 @@ export default function PostScreen() {
           <LikeBtn post={post} onChange={setPost} />
           <View style={{ flex: 1 }} />
           <IconBtn name="paper-plane-outline" label={x.post.toChat} onPress={() => setSharing(true)} />
-          <IconBtn name={copied ? 'checkmark' : 'link-outline'} label={copied ? x.post.linkCopied : x.post.copyLink} color={copied ? C.lime : C.ink} onPress={() => void copy()} />
+          <IconBtn name={copied ? 'checkmark' : 'link-outline'} label={copied ? x.post.linkCopied : x.post.copyLink} color={copied ? C.accent : C.ink} onPress={() => void copy()} />
           <IconBtn name="share-outline" label={x.post.share} onPress={() => void Share.share({ message: postLink(post.id) }).catch(() => undefined)} />
           {!post.mine && <IconBtn name="flag-outline" label={x.post.report} onPress={() => setReporting(true)} />}
         </View>
@@ -227,12 +227,12 @@ export default function PostScreen() {
           {top.map((c) => item(c, false))}
         </View>
         {post.mine && (
-          <Card style={{ gap: 8 }}>
+          <Section style={{ gap: 8 }}>
             <Txt weight="700">{x.feed.mine}</Txt>
             <Btn small label={x.post.editCaption} onPress={() => { setCaption(post.caption); setEditing(true); scroller.current?.scrollTo({ y: 0, animated: true }); }} />
             <Btn small busy={busy} label={x.post.unpublish} onPress={async () => { if (await confirm(x.post.unpublish, x.post.unpublishConfirm, x.post.unpublish, t.cancel)) void act(() => api.unpublishPost(post.id)); }} />
             <Btn small kind="danger" label={x.post.delete} onPress={() => void del()} />
-          </Card>
+          </Section>
         )}
       </ScrollView>
       <ShareSheet postId={sharing ? post.id : null} onClose={() => setSharing(false)} />

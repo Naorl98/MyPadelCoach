@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import * as Linking from 'expo-linking';
 import { api, errorText, SERVER, useApp } from '../../../lib/app';
-import { Btn, Card, Field, Notice, Screen, Small, Txt } from '../../../ui/kit';
+import { Btn, Section, Field, Notice, Screen, Small, Txt } from '../../../ui/kit';
 
 export default function Account() {
   const { who, t, x } = useApp();
@@ -17,16 +17,16 @@ export default function Account() {
   };
   return (
     <Screen tabs title={x.settings.emailPassword}>
-      <Card>
+      <Section>
         <Small>{x.sign.loginEmail}</Small>
         <Txt weight="700" ltr selectable>{who.email ?? ''}</Txt>
         <Btn small icon="open-outline" label={x.sign.changeEmailDo} onPress={() => void Linking.openURL(`${SERVER}/#/settings/account`).catch(() => undefined)} />
-      </Card>
-      <Card>
+      </Section>
+      <Section>
         <Field label={x.auth.currentPassword} value={cur} onChangeText={setCur} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" ltr />
         <Field label={x.auth.newPassword} hint={x.sign.passwordHint} value={next} onChangeText={setNext} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" ltr />
         <Btn kind="primary" busy={busy} disabled={!cur || next.length < 8} label={x.auth.changePassword} testID="change-password" onPress={() => void change()} />
-      </Card>
+      </Section>
       {!!msg && <Notice tone={msg.ok ? 'good' : 'error'}>{msg.text}</Notice>}
     </Screen>
   );

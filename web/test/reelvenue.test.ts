@@ -66,3 +66,32 @@ test('venue quick actions are built from stored details only', () => {
   assert.equal(formatPhone('0525550100'), '052-555-0100');
   assert.equal(formatPhone('*2345'), '*2345');
 });
+
+test('a venue without coordinates navigates by its verified address; with neither there is no navigation', async () => {
+  const { venueNavLinks } = await import('../src/shared/venue');
+  assert.equal(venueNavLinks({ name: 'X', location: null, address: null }), null);
+  const a = venueNavLinks({ name: 'X', location: null, address: 'דוד רמז 96, ראשון לציון' })!;
+  assert.match(a.waze, /^https:\/\/waze\.com\/ul\?q=%D7%93/);
+  assert.match(a.google, /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=%D7%93/);
+  assert.match(venueNavLinks({ name: 'X', location: { lat: 32, lng: 34.8 }, address: 'a' })!.waze, /ll=32,34\.8/);
+});
+
+test('the reviewed venue backlog: one final status per candidate, nothing invented, branches separate', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { decisions } = JSON.parse(readFileSync(new URL('../data/venue-decisions-2026-12.json', import.meta.url), 'utf8')) as { decisions: { court: string; status: string; into?: string; note?: string; externalId?: string; venue?: Record<string, unknown> }[] };
+  assert.equal(new Set(decisions.map((d) => d.court)).size, decisions.length, 'each candidate is decided once');
+  const live = new Set<string>();
+  for (const d of decisions) {
+    assert.ok(['verified', 'matched', 'duplicate', 'non_padel', 'closed', 'unresolved'].includes(d.status));
+    if (d.status === 'verified' || d.status === 'matched') {
+      const v = d.venue!;
+      assert.ok(String(v.name).length >= 2 && v.city, `${d.court} has a name and a city`);
+      for (const k of ['website', 'bookingUrl']) assert.ok(v[k] === null || /^https:\/\//.test(String(v[k])), `${d.court} ${k} is https`);
+      const id = d.status === 'matched' ? d.into! : d.court;
+      assert.ok(!live.has(id), `${id} is one community`); live.add(id);
+    } else assert.ok(d.note, `${d.court} says why`);
+  }
+  for (const d of decisions.filter((x) => x.status === 'duplicate')) assert.ok(live.has(d.into!), `${d.court} merges into a live venue`);
+  // provider data: only the place id travels with a decision
+  assert.ok(decisions.every((d) => !('rating' in d) && !('googleName' in d)));
+});

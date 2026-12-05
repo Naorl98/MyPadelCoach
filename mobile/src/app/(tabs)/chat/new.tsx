@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api, errorText, fill, useApp } from '../../../lib/app';
-import { Btn, Card, Chip, Field, Notice, Row, Screen, Small } from '../../../ui/kit';
+import { Btn, Section, Chip, Field, Notice, Row, Screen, Small } from '../../../ui/kit';
 
 export default function NewChat() {
   const params = useLocalSearchParams<{ to?: string }>();
@@ -34,16 +34,16 @@ export default function NewChat() {
     <Screen tabs title={ch.newChat}>
       <Row><Chip label={ch.direct} on={kind === 'direct'} onPress={() => setKind('direct')} /><Chip label={ch.group} on={kind === 'group'} onPress={() => setKind('group')} /></Row>
       {kind === 'direct' ? (
-        <Card>
+        <Section>
           <Field label={ch.username} hint={ch.usernameHint} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} ltr />
           <Field label={ch.firstMessage} value={body} onChangeText={setBody} multiline maxLength={1000} />
           <Small>{ch.firstNote}</Small>
-        </Card>
+        </Section>
       ) : (
-        <Card>
+        <Section>
           <Field label={ch.groupName} value={title} onChangeText={setTitle} maxLength={60} />
           <Field label={ch.groupMembers} hint={ch.groupMembersHint} value={members} onChangeText={setMembers} autoCapitalize="none" autoCorrect={false} ltr />
-        </Card>
+        </Section>
       )}
       {!!err && <Notice tone="error">{err}</Notice>}
       <Btn kind="primary" busy={busy} label={kind === 'direct' ? ch.startDirect : ch.createGroup} disabled={kind === 'direct' ? !username.trim() || !body.trim() : !title.trim()} onPress={() => void go()} />

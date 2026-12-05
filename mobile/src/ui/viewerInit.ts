@@ -5,6 +5,15 @@ import type { Listing } from '../../../web/src/client/api';
 import { ANGLES, type Angle } from '../../../web/src/shared/rackets';
 import { useApp } from '../lib/app';
 import { dataUrl } from '../lib/photo';
+import { C } from './kit';
+
+// The bundled page is built by the website (web/scripts/build-viewer-embed.mjs) with its own colours. The app lays its
+// palette over them: the same custom properties and the few fixed colours, set again after the page's own rules.
+const THEME = `<style>:root{--navy:${C.ink};--court:${C.accent};--ink:${C.ink};--muted:${C.muted};--line:${C.line};--card:${C.card};color-scheme:light}`
+  + `html,body{background:${C.bg}}.chip.on{background:${C.accentSoft};border-color:${C.accent};color:${C.accent}}`
+  + `.v3stage{background:${C.sunken}}.v3btn{color:${C.ink}}.v3tag{background:${C.scrim}}</style>`;
+/** The viewer page in the colours of the app. */
+export const themedViewer = (html: string) => html.replace('</head>', `${THEME}</head>`);
 
 export interface Viewer360Props { listing: Listing; width: number; onOpenPhoto: (a: Angle) => void; onUnavailable: (reason: string) => void }
 

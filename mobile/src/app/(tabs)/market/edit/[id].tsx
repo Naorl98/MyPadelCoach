@@ -9,7 +9,7 @@ import type { Condition, Listing, ListingIn, Shape } from '../../../../../../web
 import { ANGLES, CATALOG, CONDITIONS, SHAPES, type Angle } from '../../../../../../web/src/shared/rackets';
 import { ApiError, api, errorText, fill, media, useApp } from '../../../../lib/app';
 import { pickPhoto, putJpeg, toJpeg } from '../../../../lib/photo';
-import { Btn, C, Card, Chip, Col, Field, H2, Loading, Notice, R, Row, Screen, Small, Txt, useDir } from '../../../../ui/kit';
+import { Btn, C, Section, Chip, Col, Field, H2, Loading, Notice, R, Row, Screen, Small, Txt, useDir } from '../../../../ui/kit';
 import { confirm } from '../../../../ui/market';
 
 interface Form { brand: string; model: string; shape: Shape | null; price: string; description: string; condition: Condition | null; damage: 'none_known' | 'has' | null; damageNote: string; matchesKind: 'exact' | 'approx' | 'unknown' | null; matchesN: string }
@@ -124,7 +124,7 @@ export default function Edit() {
           <Btn label={m.viewListing} disabled={!!busy} onPress={() => router.push(`/market/${id}`)} />
         </Row>
       )}>
-      <Card>
+      <Section>
         <H2>{m.photosTitle}</H2>
         <Small>{m.photosLede}</Small>
         {ANGLES.map((a) => {
@@ -141,7 +141,7 @@ export default function Edit() {
                 <Small>{m.angleHints[a]}</Small>
                 {uploading ? (
                   <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round((s!.progress ?? 0) * 100) }} style={{ gap: 4 }}>
-                    <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' }}><View style={{ height: 6, width: `${Math.round((s!.progress ?? 0) * 100)}%`, backgroundColor: C.lime }} /></View>
+                    <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden' }}><View style={{ height: 6, width: `${Math.round((s!.progress ?? 0) * 100)}%`, backgroundColor: C.accent }} /></View>
                     <Small>{`${m.uploading} ${Math.round((s!.progress ?? 0) * 100)}%`}</Small>
                   </View>
                 ) : (
@@ -156,10 +156,10 @@ export default function Edit() {
             </View>
           );
         })}
-        <Small tone={missingPhotos.length ? 'warn' : 'lime'}>{missingPhotos.length === 0 ? m.photosAll : missingPhotos.length === 1 ? fill(m.photosMissing1, { list: m.angles[missingPhotos[0]] }) : fill(m.photosMissingN, { n: missingPhotos.length, list: missingPhotos.map((a) => m.angles[a]).join(', ') })}</Small>
-      </Card>
+        <Small tone={missingPhotos.length ? 'warn' : 'accent'}>{missingPhotos.length === 0 ? m.photosAll : missingPhotos.length === 1 ? fill(m.photosMissing1, { list: m.angles[missingPhotos[0]] }) : fill(m.photosMissingN, { n: missingPhotos.length, list: missingPhotos.map((a) => m.angles[a]).join(', ') })}</Small>
+      </Section>
 
-      <Card>
+      <Section>
         <Field label={m.brand} value={f.brand} onChangeText={(v) => set('brand', v)} maxLength={40} error={fe('brand')} autoCorrect={false} />
         <Row wrap>
           {Object.keys(CATALOG).map((b) => <Chip key={b} label={b} on={f.brand === b} onPress={() => set('brand', b)} />)}
@@ -170,15 +170,15 @@ export default function Edit() {
             {models.map((b) => <Chip key={b} label={b} on={f.model === b} onPress={() => set('model', b)} />)}
           </Row>
         )}
-      </Card>
+      </Section>
 
-      <Card>
+      <Section>
         <Col gap={6}><Txt weight="600" size={15}>{m.shape}</Txt><Row wrap>{SHAPES.map((s) => <Chip key={s} label={m.shapes[s]} on={f.shape === s} onPress={() => set('shape', s)} />)}</Row>{!!fe('shape') && <Txt size={13.5} tone="danger">{fe('shape')}</Txt>}</Col>
         <Field label={`${m.price} (${m.priceUnit})`} hint={m.priceHint} value={f.price} onChangeText={(v) => set('price', v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" ltr error={fe('priceIls')} />
         <Col gap={6}><Txt weight="600" size={15}>{m.condition}</Txt><Row wrap>{CONDITIONS.map((s) => <Chip key={s} label={m.conditions[s]} on={f.condition === s} onPress={() => set('condition', s)} />)}</Row>{!!fe('condition') && <Txt size={13.5} tone="danger">{fe('condition')}</Txt>}</Col>
-      </Card>
+      </Section>
 
-      <Card>
+      <Section>
         <Col gap={6}>
           <Txt weight="600" size={15}>{m.damageQ}</Txt>
           <Row wrap><Chip label={m.damageNoneOpt} on={f.damage === 'none_known'} onPress={() => set('damage', 'none_known')} /><Chip label={m.damageHasOpt} on={f.damage === 'has'} onPress={() => set('damage', 'has')} /></Row>
@@ -196,7 +196,7 @@ export default function Edit() {
         </Col>
         {!!f.matchesKind && f.matchesKind !== 'unknown' && <Field label={m.matchesN} value={f.matchesN} onChangeText={(v) => set('matchesN', v.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" ltr error={fe('matchesN')} />}
         <Field label={m.descLabel} hint={m.descHint} value={f.description} onChangeText={(v) => set('description', v)} multiline maxLength={2000} error={fe('description')} />
-      </Card>
+      </Section>
 
       {missing && (
         <Notice tone="warn">{[m.missingTitle, ...missing.fields.map((k) => `• ${m.fieldNames[k] ?? k}`), ...(missing.photos.length ? [`• ${fill(m.missingPhotosLine, { list: missing.photos.map((a) => m.angles[a]).join(', ') })}`] : [])].join('\n')}</Notice>

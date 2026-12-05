@@ -87,3 +87,37 @@ analysis, the level questionnaire, changing the sign-in e-mail, account deletion
   `npx eas-cli build --platform ios --profile preview` in a terminal, signing in with an Apple Developer account so EAS
   can create the distribution certificate and an ad hoc profile with the test devices (`eas device:create`).
 - No TestFlight or Play internal testing track exists for this project, so nothing was submitted.
+
+## Light redesign and the new bottom bar, 5 Dec 2026
+
+- Theme: the dark, lime theme is replaced by a light one. All colours live in `C` in `src/ui/kit.tsx` (paper `#F7F4EE`,
+  white surfaces, charcoal text, one accent `#1E5B45`, danger and warning with their soft tints). The keys `lime`,
+  `onLime`, `limeSoft` and `raised` are gone (`accent`, `onAccent`, `accentSoft`, `sunken`). Video and photos stay on
+  black; what is drawn over them uses `C.onMedia` on `C.scrim`. The only other literal colours are the role marks drawn
+  over footage (`ROLE_COLOR`) and the clip timeline (`STATE_COLOR`).
+- Layout: forms, lists and settings are flat (`Section`: a hairline, no box). `Card` stays for discrete objects (a
+  listing, a match proposal, a venue's details, a finding of a report). Times, prices and counts use tabular digits
+  (`num` on `Txt`). `Count` is the one unread badge.
+- Bottom bar (`src/app/(tabs)/_layout.tsx`, order in `src/lib/tabs.ts`): from the right edge in Hebrew: יד שנייה,
+  המאמן שלי, הוספה (the plus, 40 px, with its label), פיד, צ׳אט. The bar fixes `direction: 'ltr'` on itself and takes
+  `row-reverse` from the app's language alone, so neither the system direction nor a page direction can turn it a
+  second time. Icons are drawn with `react-native-svg` (`src/ui/icons.tsx`; the racket with a price tag is the
+  website's drawing). `react-native-svg` 15.16.0 was added with `npx expo install`: it has native code, so the next
+  device build must be a new EAS build, not an update of the existing one.
+- Creation sheet (`src/app/upload.tsx`): rises 28 px in 200 ms; with the system's reduced-motion setting it appears at once.
+- Match proposals: the form shows the "this does not book a court" text as a notice, an open proposal card repeats
+  `x.game.purpose`, and the venue card of a community shows `x.venue.proposeHint` under its quick actions.
+- 360° view: the bundled page keeps the website's old dark colours (`web/scripts/build-viewer-embed.mjs`, not changed
+  here). The app lays its palette over the page at run time (`themedViewer` in `src/ui/viewerInit.ts`).
+- `app.json`: `userInterfaceStyle` light, root and splash background `#F7F4EE`, Android adaptive icon background
+  `#1E5B45`. Status bar: dark content (light inside the full-screen photo view). No identifier changed.
+- Brand: `brand/generate.mjs` now draws the icon in the accent with a white mark and the in-app emblem in the accent on
+  paper. Run here with `--app-only` (new flag), so `mobile/assets` and `mobile/brand` changed and `web/public` did not:
+  the website's icons still show the old colours until `npm run build:icons` is run without the flag.
+
+Verified: `npx tsc --noEmit` (clean), `npm test` (19 pass, three new in `test/tabs.test.ts` for the order of the bar
+and its labels), `npx expo export -p web` and `npx expo export -p ios -p android` to a directory outside the repository
+(both bundle). Not verified: nothing was rendered. No browser preview, simulator or device run was made, so the look of
+every screen, the real order of the bar on a phone, the labels at large system font sizes, the keyboard above the chat
+composer and the 360° page in its new colours have not been seen. `npx expo lint` was not run (the project has no
+ESLint setup; running it would install one).

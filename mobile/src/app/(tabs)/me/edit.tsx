@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import type { Court } from '../../../../../web/src/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
 import { pickPhoto, putJpeg, toJpeg } from '../../../lib/photo';
-import { Avatar, Btn, C, Card, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, C, Section, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { LevelBadge } from '../../../ui/profileParts';
 
@@ -63,7 +63,7 @@ export default function EditProfile() {
   const eye = (k: string) => (
     <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
       <Small style={{ flex: 1 }}>{pr.visibleTo}</Small>
-      <Switch value={!!vis[k]} onValueChange={(v) => setVis((o) => ({ ...o, [k]: v }))} trackColor={{ true: C.lime, false: C.line }} thumbColor={C.ink} accessibilityLabel={pr.visibleTo} testID={`vis-${k}`} />
+      <Switch value={!!vis[k]} onValueChange={(v) => setVis((o) => ({ ...o, [k]: v }))} trackColor={{ true: C.accent, false: C.line }} thumbColor={C.card} accessibilityLabel={pr.visibleTo} testID={`vis-${k}`} />
     </View>
   );
   const choice = (k: 'gender' | 'hand' | 'style', label: string, opts: Record<string, string>) => (
@@ -106,7 +106,7 @@ export default function EditProfile() {
 
   return (
     <Screen tabs title={pr.edit} footer={<Btn kind="primary" busy={busy} disabled={!f.displayName.trim()} label={pr.save} testID="save-profile" onPress={() => void save()} />}>
-      <Card style={{ alignItems: 'center' }}>
+      <Section style={{ alignItems: 'center' }}>
         <Avatar url={me.avatarUrl} name={me.displayName} size={96} />
         <Row wrap style={{ justifyContent: 'center' }}>
           <Btn small icon="camera-outline" label={x.market.shoot} busy={photoBusy} testID="avatar-camera" onPress={() => void photo('camera')} />
@@ -115,9 +115,9 @@ export default function EditProfile() {
         </Row>
         {photoBusy && <Small>{s.photoUploading}</Small>}
         {!!photoErr && <Notice tone="error">{photoErr}</Notice>}
-      </Card>
+      </Section>
       <Notice>{pr.visibilityHint}</Notice>
-      <Card>
+      <Section>
         <Field label={x.auth.displayName} value={f.displayName} onChangeText={set('displayName')} maxLength={40} />
         <Field label={pr.city} value={f.city} onChangeText={set('city')} maxLength={40} />
         {eye('city')}
@@ -126,13 +126,13 @@ export default function EditProfile() {
         {choice('gender', `${pr.gender} (${pr.optional})`, pr.genders)}
         {choice('hand', pr.hand, pr.hands)}
         {choice('style', pr.style, pr.styles)}
-      </Card>
-      <Card>
+      </Section>
+      <Section>
         <H2>{pr.courts}</H2>
         <CourtPicker value={courts} onChange={setCourts} />
         {eye('courts')}
-      </Card>
-      <Card>
+      </Section>
+      <Section>
         <View style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
           <Txt tone="muted" style={{ flex: 1 }}>{pr.level}</Txt>
           {me.level ? <LevelBadge level={me.level.level} /> : <Small>{pr.noLevel}</Small>}
@@ -143,7 +143,7 @@ export default function EditProfile() {
           <Txt>{me.videoCount}</Txt>
         </View>
         {eye('videoCount')}
-      </Card>
+      </Section>
       {!!err && <Notice tone="error">{err}</Notice>}
     </Screen>
   );

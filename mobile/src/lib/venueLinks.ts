@@ -1,7 +1,7 @@
 // What the quick actions of a venue card open. Links only, built from the details the server stored: nothing here
 // (or anywhere in the app) asks a maps or places service about the venue. Pure, so the Node tests exercise it.
 import type { Venue } from '../../../web/src/client/api';
-import { navLinks } from '../../../web/src/shared/venue';
+import { venueNavLinks } from '../../../web/src/shared/venue';
 
 export interface BookingAction { kind: 'book' | 'site'; /** tried in this order until one opens */ urls: string[] }
 /** "הזמנת מגרש" (the booking app first, then the booking page) or "לאתר המתחם"; null when there is nowhere to go. */
@@ -15,10 +15,10 @@ export function bookingAction(v: Pick<Venue, 'booking' | 'bookingAppUrl' | 'book
 }
 
 export type NavApp = 'google' | 'waze' | 'apple' | 'web';
-/** Navigation choices for a venue with a stored location. Apple Maps is offered on iOS only. */
-export function navOptions(v: Pick<Venue, 'location' | 'name'>, os: string): { app: NavApp; url: string }[] {
-  if (!v.location) return [];
-  const l = navLinks(v.location, v.name);
+/** Navigation choices for a venue with a stored location or a verified address. Apple Maps is offered on iOS only. */
+export function navOptions(v: Pick<Venue, 'location' | 'name'> & { address?: string | null }, os: string): { app: NavApp; url: string }[] {
+  const l = venueNavLinks(v);
+  if (!l) return [];
   const apps: NavApp[] = os === 'ios' ? ['google', 'waze', 'apple', 'web'] : ['google', 'waze', 'web'];
   return apps.map((app) => ({ app, url: l[app] }));
 }

@@ -110,12 +110,13 @@ export default function Conversation() {
     return (
       <Card style={{ gap: 6, alignSelf: 'stretch' }}>
         <Txt weight="700">{gm.court.name}{gm.court.city ? `, ${gm.court.city}` : ''}{gm.courtNo ? ` · ${fill(v.courtNoShort, { n: gm.courtNo })}` : ''}</Txt>
-        <Txt tone="lime" weight="700" ltr style={{ textAlign: rtl ? 'right' : 'left' }}>{gameWhen(gm.startsAt)}</Txt>
+        <Txt tone="accent" weight="700" ltr num style={{ textAlign: rtl ? 'right' : 'left' }}>{gameWhen(gm.startsAt)}</Txt>
         <Small>{g.israelTime} · {fill(g.organizer, { name: gm.organizer.name ?? gm.organizer.username ?? deleted })}</Small>
         {!!gm.level && <Small tone="ink">{fill(v.levelShort, { level: gm.level })}</Small>}
         {!!gm.note && <Txt size={14.5}>{gm.note}</Txt>}
         <Small>{gm.players.map((p) => p.name ?? p.username ?? deleted).join(', ')}</Small>
         <Small tone={state === 'cancelled' ? 'danger' : 'muted'}>{state === 'cancelled' ? g.cancelled : state === 'expired' ? (gm.state ? v.expired : g.past) : state === 'full' ? g.full : gm.left === 1 ? g.left1 : fill(g.left, { n: gm.left })}</Small>
+        {live && <Small>{g.purpose}</Small>}
         {live && (
           <Row wrap>
             {gm.joined ? <Btn small label={g.leave} onPress={() => void act(gm, 'leave')} /> : gm.left > 0 ? <Btn small kind="primary" label={g.join} onPress={() => void act(gm, 'join')} /> : null}
@@ -137,24 +138,24 @@ export default function Conversation() {
       <View style={{ alignSelf: m.kind === 'game' ? 'stretch' : side, maxWidth: m.kind === 'game' ? '100%' : '84%', gap: 3 }}>
         {info?.kind === 'group' && !mine && <Small>{name}</Small>}
         {m.hidden ? <Small style={{ fontStyle: 'italic' }}>{ch.hidden}</Small> : game ? gameCard(game) : (
-          <View style={{ backgroundColor: mine ? C.lime : C.card, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, gap: 8, borderWidth: mine ? 0 : 1, borderColor: C.line }}>
-            {m.post && (m.post.unavailable ? <Txt size={14} tone={mine ? 'onLime' : 'muted'}>{ch.postGone}</Txt> : (
+          <View style={{ backgroundColor: mine ? C.accent : C.card, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, gap: 8, borderWidth: mine ? 0 : 1, borderColor: C.line }}>
+            {m.post && (m.post.unavailable ? <Txt size={14} tone={mine ? 'onAccent' : 'muted'}>{ch.postGone}</Txt> : (
               <Pressable accessibilityRole="button" accessibilityLabel={ch.openPost} onPress={() => router.push(`/feed/post/${m.post?.id}`)} style={{ gap: 6 }}>
-                {!!m.post.posterUrl && <Image source={media(m.post.posterUrl)} style={{ width: 200, height: 130, borderRadius: 10, backgroundColor: C.raised }} contentFit="cover" />}
-                <Txt size={13.5} tone={mine ? 'onLime' : 'muted'}>{fill(ch.by, { name: m.post.author ?? deleted })}</Txt>
-                {!!m.post.caption && <Txt size={14.5} tone={mine ? 'onLime' : 'ink'} numberOfLines={2}>{m.post.caption}</Txt>}
+                {!!m.post.posterUrl && <Image source={media(m.post.posterUrl)} style={{ width: 200, height: 130, borderRadius: 8, backgroundColor: C.black }} contentFit="cover" />}
+                <Txt size={13.5} tone={mine ? 'onAccent' : 'muted'}>{fill(ch.by, { name: m.post.author ?? deleted })}</Txt>
+                {!!m.post.caption && <Txt size={14.5} tone={mine ? 'onAccent' : 'ink'} numberOfLines={2}>{m.post.caption}</Txt>}
               </Pressable>
             ))}
-            {m.listing && (m.listing.unavailable ? <Txt size={14} tone={mine ? 'onLime' : 'muted'}>{x.market.notFound}</Txt> : (
+            {m.listing && (m.listing.unavailable ? <Txt size={14} tone={mine ? 'onAccent' : 'muted'}>{x.market.notFound}</Txt> : (
               <Pressable accessibilityRole="button" onPress={() => router.push(`/market/${(m.listing as { id: string }).id}`)} style={{ flexDirection: row, gap: 10, alignItems: 'center' }}>
-                {!!m.listing.photoUrl && <Image source={media(m.listing.photoUrl)} style={{ width: 56, height: 56, borderRadius: 10, backgroundColor: C.raised }} contentFit="cover" />}
+                {!!m.listing.photoUrl && <Image source={media(m.listing.photoUrl)} style={{ width: 56, height: 56, borderRadius: 8, backgroundColor: C.sunken }} contentFit="cover" />}
                 <View style={{ gap: 2, flexShrink: 1 }}>
-                  <Txt weight="700" tone={mine ? 'onLime' : 'ink'} numberOfLines={1}>{`${m.listing.brand} ${m.listing.model}`.trim()}</Txt>
-                  {m.listing.priceIls !== null && <Txt size={14} tone={mine ? 'onLime' : 'lime'} weight="700">{price(m.listing.priceIls, '')}</Txt>}
+                  <Txt weight="700" tone={mine ? 'onAccent' : 'ink'} numberOfLines={1}>{`${m.listing.brand} ${m.listing.model}`.trim()}</Txt>
+                  {m.listing.priceIls !== null && <Txt size={14} tone={mine ? 'onAccent' : 'ink'} weight="700" num>{price(m.listing.priceIls, '')}</Txt>}
                 </View>
               </Pressable>
             ))}
-            {!!m.body && <Txt tone={mine ? 'onLime' : 'ink'} selectable>{m.body}</Txt>}
+            {!!m.body && <Txt tone={mine ? 'onAccent' : 'ink'} selectable>{m.body}</Txt>}
           </View>
         )}
       </View>
@@ -168,7 +169,7 @@ export default function Conversation() {
     <View style={{ flexDirection: row, gap: 8, alignItems: 'flex-end' }}>
       <TextInput value={text} onChangeText={setText} placeholder={ch.write} placeholderTextColor={C.muted} multiline maxLength={1000} accessibilityLabel={ch.write}
         style={{ flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, color: C.ink, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, textAlign: rtl ? 'right' : 'left' }} />
-      <View style={rtl ? { transform: [{ scaleX: -1 }] } : undefined}><IconBtn name="send" label={ch.send} color={text.trim() ? C.lime : C.muted} onPress={() => void send()} /></View>
+      <View style={rtl ? { transform: [{ scaleX: -1 }] } : undefined}><IconBtn name="send" label={ch.send} color={text.trim() ? C.accent : C.muted} onPress={() => void send()} /></View>
     </View>
   ) : closed && info?.state === 'active' && !gone ? <Small center>{v.closedNote}</Small> : undefined;
   const place = venue ? [venue.city, venue.address].filter(Boolean).join(' · ') : '';
@@ -197,15 +198,16 @@ export default function Conversation() {
           {!!venue && info.state === 'active' && (
             <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8, backgroundColor: C.card, borderBottomWidth: 1, borderBottomColor: C.line }} testID="venue-card">
               <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} accessibilityLabel={`${venue.name}. ${details ? v.hideDetails : v.details}`} onPress={() => setDetails((on) => !on)} style={{ flexDirection: row, alignItems: 'center', gap: 10 }}>
-                <Ionicons name="location" size={20} color={C.lime} />
+                <Ionicons name="location-outline" size={20} color={C.accent} />
                 <View style={{ flex: 1 }}>
                   <Txt weight="700" numberOfLines={1}>{venue.name}</Txt>
                   {!!place && <Small numberOfLines={1}>{place}</Small>}
                 </View>
-                <Small tone="lime">{details ? v.hideDetails : v.details}</Small>
-                <Ionicons name={details ? 'chevron-up' : 'chevron-down'} size={18} color={C.lime} />
+                <Small tone="accent">{details ? v.hideDetails : v.details}</Small>
+                <Ionicons name={details ? 'chevron-up' : 'chevron-down'} size={18} color={C.accent} />
               </Pressable>
               <VenueActions venue={venue} onPropose={closed ? undefined : propose} />
+              {!closed && <Small>{v.proposeHint}</Small>}
               {menu && (
                 <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 }} testID="community-menu">
                   <Small>{membersText(v, info.membersCount)}</Small>
@@ -218,7 +220,6 @@ export default function Conversation() {
               )}
               {details && (
                 <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ gap: 10, paddingBottom: 4 }} keyboardShouldPersistTaps="handled">
-                  {!closed && <Small>{v.proposeHint}</Small>}
                   <VenueDetails venue={venue} />
                   <VenueReport venueId={venue.id} />
                 </ScrollView>

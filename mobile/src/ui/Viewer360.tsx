@@ -7,7 +7,9 @@ import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import type { Angle } from '../../../web/src/shared/rackets';
 import { VIEWER_HTML } from '../generated/viewerHtml';
-import { useViewerInit, type Viewer360Props } from './viewerInit';
+import { themedViewer, useViewerInit, type Viewer360Props } from './viewerInit';
+
+const HTML = themedViewer(VIEWER_HTML);
 
 // the library's class typing does not resolve under this React version; its props type does
 const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebView> }>;
@@ -31,7 +33,7 @@ export default function Viewer360({ listing, width, onOpenPhoto, onUnavailable }
 
   return (
     <View style={{ width, height }}>
-      <Web ref={ref} originWhitelist={['*']} source={{ html: VIEWER_HTML, baseUrl: 'https://viewer.vibora.invalid/' }} onMessage={onMessage}
+      <Web ref={ref} originWhitelist={['*']} source={{ html: HTML, baseUrl: 'https://viewer.vibora.invalid/' }} onMessage={onMessage}
         javaScriptEnabled domStorageEnabled={false} scrollEnabled={false} bounces={false} overScrollMode="never" nestedScrollEnabled={false}
         setBuiltInZoomControls={false} androidLayerType="hardware" automaticallyAdjustContentInsets={false} contentInsetAdjustmentBehavior="never"
         // the page is self-contained: it may not navigate anywhere or load anything from the network

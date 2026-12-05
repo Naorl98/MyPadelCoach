@@ -1,34 +1,47 @@
 // The sheet behind the middle button: publish a clip to the feed, send a video for private analysis, or list a racket.
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/app';
-import { C, H2, IconBtn, Row, Small, Txt, useDir } from '../ui/kit';
+import { C, H2, IconBtn, Row, Small, Txt, useDir, useReducedMotion } from '../ui/kit';
+import { Icon, type TabIcon } from '../ui/icons';
 
 export default function UploadSheet() {
   const { x } = useApp();
-  const { row } = useDir();
+  const { row, rtl } = useDir();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  // the sheet rises a short way while the screen behind dims; with reduced motion it is simply there
+  const rise = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) { rise.setValue(1); return; }
+    Animated.timing(rise, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [reduced, rise]);
   const sh = x.shell;
   const go = (href: string) => { router.back(); setTimeout(() => router.push(href as never), 0); };
-  const items: { icon: keyof typeof Ionicons.glyphMap; title: string; hint: string; href: string }[] = [
-    { icon: 'play-circle-outline', title: sh.upPost, hint: sh.upPostHint, href: '/feed/compose' },
-    { icon: 'analytics-outline', title: sh.upPrivate, hint: sh.upPrivateHint, href: '/coach/new' },
-    { icon: 'pricetag-outline', title: sh.upRacket, hint: sh.upRacketHint, href: '/market/edit/new' },
+  const items: { icon: TabIcon; title: string; hint: string; href: string }[] = [
+    { icon: 'feed', title: sh.upPost, hint: sh.upPostHint, href: '/feed/compose' },
+    { icon: 'lock', title: sh.upPrivate, hint: sh.upPrivateHint, href: '/coach/new' },
+    { icon: 'market', title: sh.upRacket, hint: sh.upRacketHint, href: '/market/edit/new' },
   ];
   return (
     <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-      <Pressable accessibilityLabel={sh.close} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} onPress={() => router.back()} />
-      <View accessibilityViewIsModal style={{ backgroundColor: C.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 16, paddingBottom: insets.bottom + 16, gap: 10, borderTopWidth: 1, borderColor: C.line }}>
+      <Pressable accessibilityLabel={sh.close} style={[StyleSheet.absoluteFill, { backgroundColor: C.backdrop }]} onPress={() => router.back()} />
+      <Animated.View accessibilityViewIsModal testID="upload-sheet"
+        style={{ backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 16, paddingTop: 10, paddingBottom: insets.bottom + 12, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }}>
+        <View style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: C.line, marginBottom: 6 }} />
         <Row><H2 style={{ flex: 1 }}>{sh.uploadTitle}</H2><IconBtn name="close" label={sh.close} onPress={() => router.back()} /></Row>
-        {items.map((it) => (
-          <Pressable key={it.href} accessibilityRole="button" onPress={() => go(it.href)} style={({ pressed }) => [{ flexDirection: row, alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line }, pressed && { opacity: 0.7 }]}>
-            <Ionicons name={it.icon} size={28} color={C.lime} />
+        {items.map((it, i) => (
+          <Pressable key={it.href} accessibilityRole="button" onPress={() => go(it.href)}
+            style={({ pressed }) => [{ flexDirection: row, alignItems: 'center', gap: 14, paddingVertical: 14, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }, pressed && { opacity: 0.6 }]}>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={it.icon} color={C.accent} under={C.accentSoft} /></View>
             <View style={{ flex: 1, gap: 2 }}><Txt weight="700">{it.title}</Txt><Small>{it.hint}</Small></View>
+            <Ionicons name={rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={C.muted} />
           </Pressable>
         ))}
-      </View>
+      </Animated.View>
     </View>
   );
 }

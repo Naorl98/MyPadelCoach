@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { ListedUser } from '../../../../../web/src/client/api';
 import { api, ApiError, errorText, fill, useApp } from '../../../lib/app';
-import { Avatar, Btn, C, Card, Chip, Empty, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, C, Section, Chip, Empty, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 
 export default function UserList() {
@@ -47,7 +47,7 @@ export default function UserList() {
       </Row>
       {!!err && <Notice tone="error">{err}</Notice>}
       {!list && !err ? <Loading label={t.loading} /> : list && list.length === 0 ? <Empty>{empty}</Empty> : list && (
-        <Card style={{ gap: 0, paddingVertical: 2 }}>
+        <Section style={{ gap: 0, paddingBottom: 0, borderBottomWidth: 0 }}>
           {list.map((u) => (
             <View key={u.username} style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
               <Pressable accessibilityRole="button" onPress={() => router.push(u.isMe ? '/me' : `/me/u/${u.username}`)} style={{ flexDirection: row, alignItems: 'center', gap: 10, flex: 1 }}>
@@ -62,7 +62,7 @@ export default function UserList() {
                 : <Btn small kind={u.following === 'none' ? 'primary' : 'plain'} disabled={busy} label={u.following === 'active' ? s.followingNow : u.following === 'pending' ? s.requested : s.follow} onPress={() => void follow(u)} />}
             </View>
           ))}
-        </Card>
+        </Section>
       )}
     </Screen>
   );

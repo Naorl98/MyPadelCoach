@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import type { Me, PublicProfile } from '../../../web/src/client/api';
 import { useApp } from '../lib/app';
-import { Avatar, C, Card, Small, Txt, useDir } from './kit';
+import { Avatar, C, Count, Small, Txt, useDir } from './kit';
 
 export const fmtLevel = (level: number) => level.toFixed(1);
 export const names = (s: string) => s.split(/[\s,]+/).map((v) => v.replace(/^@/, '')).filter(Boolean);
@@ -22,7 +22,7 @@ export function deviceLabel(ua: string | null): string | null {
 export function Tag({ children, icon }: { children: ReactNode; icon?: keyof typeof Ionicons.glyphMap }) {
   const { row } = useDir();
   return (
-    <View style={{ flexDirection: row, alignItems: 'center', gap: 4, backgroundColor: C.raised, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+    <View style={{ flexDirection: row, alignItems: 'center', gap: 4, backgroundColor: C.sunken, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
       {!!icon && <Ionicons name={icon} size={12} color={C.muted} />}
       <Txt size={12.5} tone="muted">{children}</Txt>
     </View>
@@ -35,7 +35,7 @@ export function LevelBadge({ level }: { level: number }) {
   const band = (x.level.bands as Record<string, string>)[String(Math.min(7, Math.max(1, Math.floor(level))))];
   return (
     <View style={{ flexDirection: row, alignItems: 'center', gap: 6 }}>
-      <Txt weight="800" tone="lime">{fmtLevel(level)}</Txt>
+      <Txt weight="800" tone="accent" num>{fmtLevel(level)}</Txt>
       <Txt size={14.5}>{band}</Txt>
     </View>
   );
@@ -47,7 +47,7 @@ export function ProfileHead({ name, username, avatarUrl, tags }: { name: string 
     <View style={{ flexDirection: row, alignItems: 'center', gap: 14 }}>
       <Avatar url={avatarUrl} name={name} size={76} />
       <View style={{ flex: 1, gap: 4 }}>
-        <Txt size={22} weight="800" numberOfLines={2}>{name ?? ''}</Txt>
+        <Txt size={24} weight="800" numberOfLines={2}>{name ?? ''}</Txt>
         <View style={{ flexDirection: row, alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {!!username && <Txt tone="muted" ltr>@{username}</Txt>}
           {tags}
@@ -62,17 +62,17 @@ export function Counts({ username, counts, links }: { username: string; counts: 
   const { x } = useApp();
   const { row } = useDir();
   const cell = (n: number, label: string, kind?: 'followers' | 'following') => {
-    const inner = <><Txt size={19} weight="800" center>{n}</Txt><Small center>{label}</Small></>;
+    const inner = <><Txt size={19} weight="800" center num>{n}</Txt><Small center>{label}</Small></>;
     return kind && links
       ? <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${n}`} testID={`count-${kind}`} onPress={() => router.push({ pathname: '/me/list', params: { username, kind } })} style={({ pressed }) => [{ flex: 1, paddingVertical: 10 }, pressed && { opacity: 0.6 }]}>{inner}</Pressable>
       : <View style={{ flex: 1, paddingVertical: 10 }}>{inner}</View>;
   };
   return (
-    <Card style={{ flexDirection: row, paddingVertical: 4 }}>
+    <View style={{ flexDirection: row, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line }}>
       {cell(counts.posts, x.social.posts)}
       {cell(counts.followers, x.social.followers, 'followers')}
       {cell(counts.following, x.social.following, 'following')}
-    </Card>
+    </View>
   );
 }
 
@@ -91,7 +91,7 @@ export function Details({ p, vis }: { p: Me | PublicProfile; vis?: Record<string
   );
   const pick = (map: Record<string, string>, v: string | null) => (v ? map[v] ?? v : null);
   return (
-    <Card style={{ gap: 0, paddingVertical: 4 }}>
+    <View style={{ borderTopWidth: 1, borderTopColor: C.line }}>
       {line('level', pr.level, p.level ? <LevelBadge level={p.level.level} /> : <Txt tone="muted" size={14.5}>{pr.noLevel}</Txt>)}
       {line('city', pr.city, p.city)}
       {line('hand', pr.hand, pick(pr.hands, p.hand))}
@@ -100,7 +100,7 @@ export function Details({ p, vis }: { p: Me | PublicProfile; vis?: Record<string
       {(vis || p.gender !== null) && line('gender', pr.gender, pick(pr.genders, p.gender))}
       {(vis || p.courts !== null) && line('courts', pr.courts, p.courts?.length ? p.courts.map((c) => c.name).join(', ') : null)}
       {(vis || p.videoCount !== null) && line('videoCount', pr.videoCount, String(p.videoCount ?? 0))}
-    </Card>
+    </View>
   );
 }
 
@@ -112,7 +112,7 @@ export function LinkRow({ label, onPress, count, value, danger, icon, testID, ex
       {!!icon && <Ionicons name={icon} size={20} color={danger ? C.danger : C.muted} />}
       <Txt style={{ flex: 1 }} tone={danger ? 'danger' : 'ink'}>{label}</Txt>
       {!!value && <Small>{value}</Small>}
-      {!!count && <View style={{ minWidth: 22, height: 22, borderRadius: 11, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}><Txt size={12} weight="800" tone="onLime">{count}</Txt></View>}
+      {!!count && <Count n={count} />}
       <Ionicons name={external ? 'open-outline' : rtl ? 'chevron-back' : 'chevron-forward'} size={18} color={C.muted} />
     </Pressable>
   );
@@ -121,8 +121,8 @@ export function LinkRow({ label, onPress, count, value, danger, icon, testID, ex
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ gap: 6 }}>
-      <Txt size={14} weight="700" tone="muted" accessibilityRole="header">{title}</Txt>
-      <Card style={{ gap: 0, paddingVertical: 2 }}>{children}</Card>
+      <Txt size={13.5} weight="700" tone="muted" accessibilityRole="header">{title}</Txt>
+      <View style={{ borderTopWidth: 1, borderTopColor: C.line }}>{children}</View>
     </View>
   );
 }

@@ -3,7 +3,9 @@ import { createElement, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Angle } from '../../../web/src/shared/rackets';
 import { VIEWER_HTML } from '../generated/viewerHtml';
-import { useViewerInit, type Viewer360Props } from './viewerInit';
+import { themedViewer, useViewerInit, type Viewer360Props } from './viewerInit';
+
+const HTML = themedViewer(VIEWER_HTML);
 
 export default function Viewer360({ listing, width, onOpenPhoto, onUnavailable }: Viewer360Props) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -27,5 +29,5 @@ export default function Viewer360({ listing, width, onOpenPhoto, onUnavailable }
     if (booted && init) (frame.current?.contentWindow as unknown as { __viewer: (i: unknown) => void } | null)?.__viewer(JSON.parse(init));
   }, [booted, init]);
 
-  return <View style={{ width, height }}>{createElement('iframe', { ref: frame, srcDoc: VIEWER_HTML, title: '360', style: { border: 0, width: '100%', height: '100%', background: 'transparent' } })}</View>;
+  return <View style={{ width, height }}>{createElement('iframe', { ref: frame, srcDoc: HTML, title: '360', style: { border: 0, width: '100%', height: '100%', background: 'transparent' } })}</View>;
 }

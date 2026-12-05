@@ -1,0 +1,1711 @@
+{
+ "decidedAt": 1796468400000,
+ "note": "Final status of every venue candidate in the queue on 5 Dec 2026. Venue facts were read from the venue's own site or official booking page; coordinates come from OpenStreetMap (Nominatim, ODbL). A provider place id is kept for matching only; no other provider field is stored.",
+ "decisions": [
+  {
+   "court": "c_01276q1r35546h121s3p",
+   "provider": "google",
+   "externalId": "ChIJueyq9y5zABURFW4Fj22tTOM",
+   "status": "unresolved",
+   "note": "An official page seems to exist but could not be read (app-only or blocked). Needs its address, phone and courts confirmed from the venue.",
+   "sources": [],
+   "reason": "unreadable"
+  },
+  {
+   "court": "c_2o0h4t5y3r6o1b6c2n1v",
+   "provider": "google",
+   "externalId": "ChIJmT_QagBzABUROhy1gGWSGEI",
+   "status": "unresolved",
+   "note": "No first-party source, and it may be the same courts as another candidate; the two need to be resolved together with the venue.",
+   "sources": [],
+   "reason": "maybe_same"
+  },
+  {
+   "court": "c_454j0d304c5w4k0f6x5b",
+   "provider": "google",
+   "externalId": "ChIJAR0wSABzABURmNiOY0X2F5c",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_595w3o4z320k5p2b0635",
+   "provider": "google",
+   "externalId": "ChIJtbZR5QOf46QRptfE2jUlkM8",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padel-b7.co.il/",
+    "https://www.instagram.com/b7_padel.club/"
+   ],
+   "venue": {
+    "name": "מועדון הפאדל באר שבע",
+    "nameHe": "מועדון הפאדל באר שבע",
+    "nameEn": "Beer Sheva Padel Club",
+    "city": "באר שבע",
+    "address": "חיל ההנדסה 1, באר שבע (מתחם מקס אמות, מעל מקסטוק, הכניסה דרך UFC GYM)",
+    "phone": "053-7184218",
+    "website": "https://padel-b7.co.il/",
+    "bookingUrl": null,
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "פאדל באר שבע",
+     "B7 Padel Club"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0b575z2v204v293c531f",
+   "provider": "google",
+   "externalId": "ChIJQdu1L8RlAhURKxSgg9a1xvQ",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.instagram.com/padelz_il/",
+    "https://onelink.to/bedycf",
+    "https://apps.apple.com/us/app/padelz-club/id6748637578"
+   ],
+   "venue": {
+    "name": "פאדלז",
+    "nameHe": "פאדלז",
+    "nameEn": "Padelz",
+    "city": "באר שבע",
+    "address": "מתחם סטארבול, אילן רמון 36, באר שבע",
+    "phone": null,
+    "website": "https://www.instagram.com/padelz_il/",
+    "bookingUrl": "https://onelink.to/bedycf",
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "Padelz Club",
+     "מועדון Padelz"
+    ],
+    "lat": 31.2556896,
+    "lng": 34.7577656
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0i0w5l2d2k6f0d4t2a3m",
+   "provider": "google",
+   "externalId": "ChIJE4PSs7dnAhUR7DLtCgpRDD4",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://tennis.org.il/programs/padel-tennis/",
+    "https://tennis.org.il/centers/beer-sheva/"
+   ],
+   "venue": {
+    "name": "מרכז הטניס והחינוך באר שבע",
+    "nameHe": "מרכז הטניס והחינוך באר שבע",
+    "nameEn": null,
+    "city": "באר שבע",
+    "address": "יהודה הלוי, באר שבע - ליד האיצטדיון הישן (וסרמיל)",
+    "phone": "08-6436444",
+    "website": "https://tennis.org.il/centers/beer-sheva/",
+    "bookingUrl": "https://center.tennis.org.il/self_services/login",
+    "bookingAppUrl": null,
+    "courtsN": 2,
+    "aliases": [],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0f3u5p1i5e2c3z60626n",
+   "provider": "google",
+   "externalId": "ChIJPRAyGeCdAhUR4Er1JH9Nu1c",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelclubashkelon.com/"
+   ],
+   "venue": {
+    "name": "פאדל קלאב אשקלון",
+    "nameHe": "פאדל קלאב אשקלון",
+    "nameEn": "Padel Club Ashkelon",
+    "city": "אשקלון",
+    "address": "אקו פארק, אשקלון",
+    "phone": null,
+    "website": "https://padelclubashkelon.com/",
+    "bookingUrl": "https://matchpointer.app/he/clubs/padel-club-ashkelon",
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "פאדל אשקלון"
+    ],
+    "lat": 31.6459842,
+    "lng": 34.5639191
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_4w2u4r0j2z4u5k1c4r3p",
+   "provider": "google",
+   "externalId": "ChIJH917ZfWcAhURRtazvNy6Y_Q",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_260q222p2v5g6b2i175j",
+   "provider": "google",
+   "externalId": "ChIJ_e3ZVdTXAhURMi5PQqPiqZU",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://v3manager.com/moadonjerusalem"
+   ],
+   "venue": {
+    "name": "מועדון הפאדל של ירושלים",
+    "nameHe": "מועדון הפאדל של ירושלים",
+    "nameEn": "Padel Club Jerusalem",
+    "city": "ירושלים",
+    "address": "האומן 17, קומה 2, ירושלים (קניון לב תלפיות)",
+    "phone": "053-986-5431",
+    "website": "https://www.moadonpadel.com/",
+    "bookingUrl": "https://v3manager.com/moadonjerusalem",
+    "bookingAppUrl": null,
+    "courtsN": 5,
+    "aliases": [
+     "Moadon Padel",
+     "Jerusalem Padel Club",
+     "מועדון פאדל"
+    ],
+    "lat": 31.7507631,
+    "lng": 35.2090365
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_6i6p6n700421650w4d5g",
+   "provider": "google",
+   "externalId": "ChIJJ1nanpLXAhUR4fH7P8wFYfg",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://tennis.org.il/programs/padel-tennis/",
+    "https://tennis.org.il/centers/jerusalem/"
+   ],
+   "venue": {
+    "name": "מרכז הטניס והחינוך ירושלים",
+    "nameHe": "מרכז הטניס והחינוך ירושלים",
+    "nameEn": null,
+    "city": "ירושלים",
+    "address": "אלמליח 1, קטמון ט', ירושלים (ליד איצטדיון טדי וקניון מלחה)",
+    "phone": "02-6791866",
+    "website": "https://tennis.org.il/centers/jerusalem/",
+    "bookingUrl": "https://center.tennis.org.il/self_services/login",
+    "bookingAppUrl": null,
+    "courtsN": 1,
+    "aliases": [
+     "המרכז לטניס בישראל"
+    ],
+    "lat": 31.7528791,
+    "lng": 35.1915663
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_4b4g2l2v2j170165435f",
+   "provider": "google",
+   "externalId": "ChIJAWF1t2jXAhURC3zkMv5gbUw",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_695n6f732n5l426o1115",
+   "provider": "google",
+   "externalId": "ChIJH7mOUuPXAhURKl7ckPqwOpM",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_6a2v0w1v1k4w321x0a4j",
+   "provider": "google",
+   "externalId": "ChIJ00GWc_OjAhURf7mzM8dGshE",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_4s382p533c2m4b685c01",
+   "provider": "google",
+   "externalId": "ChIJLYixxZIpAxURxsbesDwoeNY",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://thepadel.co.il/",
+    "https://thepadel.co.il/il/"
+   ],
+   "venue": {
+    "name": "הפאדל — ירושלים",
+    "nameHe": "הפאדל — ירושלים",
+    "nameEn": "The Padel — Jerusalem",
+    "city": "ירושלים",
+    "address": "רחוב צ׳רצ׳יל 1, הר הצופים, ירושלים (מרכז הספורט ע\"ש לרנר)",
+    "phone": "054-956-1313",
+    "website": "https://thepadel.co.il/",
+    "bookingUrl": "https://wa.me/972549561313",
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "The Padel"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0h691f4i4s0451296r5c",
+   "provider": "google",
+   "externalId": "ChIJnTbcqc63AhURqhXtsKvoYCk",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_17065f2x6x4f326i6347",
+   "provider": "google",
+   "externalId": "ChIJ8_WZ_ia3AhURV3CR_LnpCdc",
+   "status": "non_padel",
+   "note": "A company address, not courts: the operator lists no club there.",
+   "sources": [],
+   "reason": "office"
+  },
+  {
+   "court": "c_4u374v1k6b0b2d6l1z45",
+   "provider": "google",
+   "externalId": "ChIJi25oH4_NAhURcnYhMlVOlj0",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.instagram.com/padel_club_modiin/",
+    "https://linktr.ee/padel_club_modiin"
+   ],
+   "venue": {
+    "name": "פאדל קלאב מודיעין",
+    "nameHe": "פאדל קלאב מודיעין",
+    "nameEn": "Padel Club Modiin",
+    "city": "מודיעין",
+    "address": "עמק זבולון 5, מודיעין",
+    "phone": "052-751-5648",
+    "website": "https://linktr.ee/padel_club_modiin",
+    "bookingUrl": "https://lazuz.co.il/club?id=284",
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "פאדל קלאב מודיעין מכבים רעות"
+    ],
+    "lat": 31.9025354,
+    "lng": 35.0009385
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_1c5c3x1r3s4n39464d41",
+   "provider": "google",
+   "externalId": "ChIJQ5aaE8O3AhURT-tGHCKi8kU",
+   "status": "matched",
+   "note": "The same physical venue as a record that already had a community; details confirmed on the operator's own site.",
+   "sources": [
+    "https://tomertennis.com/padalgametime/"
+   ],
+   "venue": {
+    "name": "פאדל game time – פאדל הפקולטה לחקלאות",
+    "nameHe": "פאדל game time – פאדל הפקולטה לחקלאות",
+    "nameEn": "Padel Game Time",
+    "city": "רחובות",
+    "address": "הפקולטה לחקלאות, רחובות",
+    "phone": "052-4864515",
+    "website": "https://tomertennis.com/padalgametime/",
+    "bookingUrl": "https://apps.apple.com/il/app/weplay/id6743112758",
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "פאדל הפקולטה",
+     "Game Time"
+    ],
+    "lat": 31.9052114,
+    "lng": 34.8036548
+   },
+   "into": "c_padelgametime",
+   "reason": "first_party"
+  },
+  {
+   "court": "c_4a3j1o4a4l5o3b563z2l",
+   "provider": "google",
+   "externalId": "ChIJQ3IkSgC3AhURSqGQJ6c67no",
+   "status": "unresolved",
+   "note": "No first-party source, and it may be the same courts as another candidate; the two need to be resolved together with the venue.",
+   "sources": [],
+   "reason": "maybe_same"
+  },
+  {
+   "court": "c_6x6x4l5p316l0c026r4s",
+   "provider": "google",
+   "externalId": "ChIJi2TNeAC3AhURuZ2ADqy7TYE",
+   "status": "unresolved",
+   "note": "No first-party source, and it may be the same courts as another candidate; the two need to be resolved together with the venue.",
+   "sources": [],
+   "reason": "maybe_same"
+  },
+  {
+   "court": "c_2n3x5d6a3b294t2i035o",
+   "provider": "google",
+   "externalId": "ChIJqeNMbgC3AhUR0BLoFhygSWE",
+   "status": "unresolved",
+   "note": "No first-party source, and it may be the same courts as another candidate; the two need to be resolved together with the venue.",
+   "sources": [],
+   "reason": "maybe_same"
+  },
+  {
+   "court": "c_0r1x5n1i0k362g4s696m",
+   "provider": "google",
+   "externalId": "ChIJza5Evli3AhURUEM1ND9ksXw",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_2q443i4q4b3q3r086n71",
+   "provider": "google",
+   "externalId": "ChIJvd6ZRgC1AhURfLDx9T6pwAc",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.padelcenter.online/"
+   ],
+   "venue": {
+    "name": "פאדל סנטר ראשון לציון",
+    "nameHe": "פאדל סנטר ראשון לציון",
+    "nameEn": "Padel Center Rishon LeZion",
+    "city": "ראשון לציון",
+    "address": "דוד רמז 96, ראשון לציון",
+    "phone": "054-317-1163",
+    "website": "https://www.padelcenter.online/",
+    "bookingUrl": "https://www.padelcenter.online/book",
+    "bookingAppUrl": null,
+    "courtsN": 8,
+    "aliases": [
+     "פאדל סנטר",
+     "Padel Center"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_56575m04583h4b3w172l",
+   "provider": "google",
+   "externalId": "ChIJR8Uet59LHRURRWeKSJZIBg4",
+   "status": "non_padel",
+   "note": "A coach or coaching brand, not a venue with its own courts.",
+   "sources": [],
+   "reason": "coach_not_venue"
+  },
+  {
+   "court": "c_571e402n6i4i431a0a51",
+   "provider": "google",
+   "externalId": "ChIJWbOFAgC1AhURk2mvaQTWRzY",
+   "status": "unresolved",
+   "note": "No first-party source, and it may be the same courts as another candidate; the two need to be resolved together with the venue.",
+   "sources": [],
+   "reason": "maybe_same"
+  },
+  {
+   "court": "c_091j3n4o0p6g5m0k0s5e",
+   "provider": "google",
+   "externalId": "ChIJRz4fNgC1AhUR1gKlg-ljPPk",
+   "status": "unresolved",
+   "note": "No first-party source, and it may be the same courts as another candidate; the two need to be resolved together with the venue.",
+   "sources": [],
+   "reason": "maybe_same"
+  },
+  {
+   "court": "c_1g5h0z296p252x44535h",
+   "provider": "google",
+   "externalId": "ChIJvzDZkUu1AhURvm5iNeMKD5Q",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelisrael.co.il/",
+    "https://padelisrael.co.il/ourclubs/club-4",
+    "https://padelisrael.co.il/ordercourt"
+   ],
+   "venue": {
+    "name": "מועדון פאדל פארק המשפחות",
+    "nameHe": "מועדון פאדל פארק המשפחות",
+    "nameEn": null,
+    "city": "ראשון לציון",
+    "address": "פארק המשפחות, ראשון-לציון",
+    "phone": "073-2187130",
+    "website": "https://padelisrael.co.il/",
+    "bookingUrl": "https://get.goplay.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 4,
+    "aliases": [
+     "פאדל ישראל ראשון לציון",
+     "פאדל ישראל פארק המשפחות"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_3a3x0o0t4u5o1s5h1y3s",
+   "provider": "google",
+   "externalId": "ChIJrT2jfFS1AhURBybGHeYq7wI",
+   "status": "non_padel",
+   "note": "A coach or coaching brand, not a venue with its own courts.",
+   "sources": [],
+   "reason": "coach_not_venue"
+  },
+  {
+   "court": "c_1u475n1k5f0l653g653m",
+   "provider": "google",
+   "externalId": "ChIJgZnLr-O1AhURTpL2EFQejws",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padel-plus.co.il/"
+   ],
+   "venue": {
+    "name": "פאדל קלאב אזור",
+    "nameHe": "פאדל קלאב אזור",
+    "nameEn": "The Padel Club Azor",
+    "city": "אזור",
+    "address": "ז׳בוטינסקי 28, אזור",
+    "phone": "052-701-6953",
+    "website": "https://padel-plus.co.il/",
+    "bookingUrl": "https://www.lazuz.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 4,
+    "aliases": [
+     "Padel Club Azor",
+     "padelclub.azor"
+    ],
+    "lat": 32.0188485,
+    "lng": 34.8138727
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_5c060e6k57674o5f1b55",
+   "provider": "google",
+   "externalId": "ChIJpcJiYEuzAhURvcngJxbYBRw",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_6h3a5p4a0h0t0854666a",
+   "provider": "google",
+   "externalId": "ChIJ_7VJOABLHRURUfk_nP_k4T0",
+   "status": "verified",
+   "note": "Mapped in OpenStreetMap as a named padel venue; no venue website was found, so it has a name and a city only.",
+   "sources": [
+    "https://www.openstreetmap.org/way/1004089462"
+   ],
+   "venue": {
+    "name": "PadeLir",
+    "nameHe": null,
+    "nameEn": "PadeLir",
+    "city": "רמת גן",
+    "address": null,
+    "phone": null,
+    "website": null,
+    "bookingUrl": null,
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "פאדליר",
+     "Padelir",
+     "פאדל רמת גן הפארק הלאומי"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "osm"
+  },
+  {
+   "court": "c_5i6b301j5k1m0u3v0h14",
+   "provider": "google",
+   "externalId": "ChIJOUtXXO1LHRURI5E1sPQsb38",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelnet.co.il/",
+    "https://padelnet.co.il/index2.php?id=12&lang=HEB"
+   ],
+   "venue": {
+    "name": "פאדלנט רמת אפעל",
+    "nameHe": "פאדלנט רמת אפעל",
+    "nameEn": null,
+    "city": "רמת גן",
+    "address": "האורנים 2, רמת גן",
+    "phone": "054-9604434",
+    "website": "https://padelnet.co.il/",
+    "bookingUrl": "https://padelnet.co.il/index2.php?id=12&lang=HEB",
+    "bookingAppUrl": "https://get.goplay.co.il/store",
+    "courtsN": null,
+    "aliases": [
+     "PadelNet Ramat Efal",
+     "פאדל נט רמת אפעל"
+    ],
+    "lat": 32.0457817,
+    "lng": 34.8368651
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_620e234a2g1a6u5u2a3f",
+   "provider": "google",
+   "externalId": "ChIJR5bIhO9LHRURGMLfafaIY8I",
+   "status": "non_padel",
+   "note": "A coach or coaching brand, not a venue with its own courts.",
+   "sources": [],
+   "reason": "coach_not_venue"
+  },
+  {
+   "court": "c_05050i531g24535y0x06",
+   "provider": "google",
+   "externalId": "ChIJv_e8jKg1HRURZOjhjb-eUOQ",
+   "status": "unresolved",
+   "note": "An official page seems to exist but could not be read (app-only or blocked). Needs its address, phone and courts confirmed from the venue.",
+   "sources": [],
+   "reason": "unreadable"
+  },
+  {
+   "court": "c_4e6t1a0f0h0k1s4q266d",
+   "provider": "google",
+   "externalId": "ChIJDTI0vd_-DWkRJ4g0qBC_jEo",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://savyonpadel.co.il/",
+    "https://toppadel.co.il/"
+   ],
+   "venue": {
+    "name": "Savyon Padel Club",
+    "nameHe": null,
+    "nameEn": "Savyon Padel Club",
+    "city": "סביון",
+    "address": "השקמה 1, סביון",
+    "phone": "054-5990760",
+    "website": "https://savyonpadel.co.il/",
+    "bookingUrl": "https://toppadel.co.il/savion/",
+    "bookingAppUrl": null,
+    "courtsN": 5,
+    "aliases": [
+     "טופ פאדל סביון",
+     "Top Padel Savyon",
+     "מועדון פאדל סביון"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_3k5x1z1o512h253n2v0a",
+   "provider": "google",
+   "externalId": "ChIJL7dc_hFLHRUREwDCybsYnCo",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_6u0d3i3m1h372l5a0a3y",
+   "provider": "google",
+   "externalId": "ChIJn9AAEflKHRURMpO1-Yka7t4",
+   "status": "duplicate",
+   "note": "The host site of a verified venue at the same address; the padel courts are that venue.",
+   "sources": [],
+   "into": "c_340y0g34611c0j4l0t2k",
+   "reason": "host_site"
+  },
+  {
+   "court": "c_340y0g34611c0j4l0t2k",
+   "provider": "google",
+   "externalId": "ChIJI0tdbQBLHRUR2xSE6ziYNIA",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelisrael.co.il/",
+    "https://padelisrael.co.il/ourclubs/club-5",
+    "https://www.openstreetmap.org/way/349620872"
+   ],
+   "venue": {
+    "name": "פאדל ישראל - מועדון כפר-המכביה",
+    "nameHe": "פאדל ישראל - מועדון כפר-המכביה",
+    "nameEn": "Padel Israel",
+    "city": "רמת גן",
+    "address": "פרץ ברנשטיין 7, רמת-גן",
+    "phone": "073-2187130",
+    "website": "https://padelisrael.co.il/",
+    "bookingUrl": "https://get.goplay.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 8,
+    "aliases": [
+     "פאדל ישראל כפר המכביה",
+     "פאדל כפר המכביה"
+    ],
+    "lat": 32.053683,
+    "lng": 34.8238872
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_205v010e293227203b70",
+   "provider": "google",
+   "externalId": "ChIJeUIS2G9LHRURWYgK_XkdrYI",
+   "status": "non_padel",
+   "note": "A coach or coaching brand, not a venue with its own courts.",
+   "sources": [],
+   "reason": "coach_not_venue"
+  },
+  {
+   "court": "c_391f351i5r125i1o1y0r",
+   "provider": "google",
+   "externalId": "ChIJ44KQU1RLHRUROf9EBemmJTk",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_1f5r5s6y665c3v536g6c",
+   "provider": "google",
+   "externalId": "ChIJNcEdDQVLHRURFYmbLQmG8lo",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_6r1u3z154h61191m5o6n",
+   "provider": "google",
+   "externalId": "ChIJaVK9bhG3AhUR69EpRw7ZuGU",
+   "status": "duplicate",
+   "note": "The host site of a verified venue at the same address; the padel courts are that venue.",
+   "sources": [],
+   "into": "c_6q6i124p0m5j4e246z38",
+   "reason": "host_site"
+  },
+  {
+   "court": "c_6q6i124p0m5j4e246z38",
+   "provider": "google",
+   "externalId": "ChIJzUgH2UFNHRURLXhUVtXgdjE",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://housepadel.co.il/"
+   ],
+   "venue": {
+    "name": "House TLV",
+    "nameHe": null,
+    "nameEn": "House TLV",
+    "city": "תל אביב-יפו",
+    "address": "מלון דבורה (Brown Hotels), בן יהודה 87, תל אביב",
+    "phone": "055-953-0555",
+    "website": "https://housepadel.co.il/",
+    "bookingUrl": "https://lazuz.co.il/club?id=268",
+    "bookingAppUrl": null,
+    "courtsN": 1,
+    "aliases": [
+     "House Padel",
+     "האוס פאדל תל אביב",
+     "האוס פאדל TLV"
+    ],
+    "lat": 32.0825078,
+    "lng": 34.771092
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_590b3o3i3y0a1v371t4d",
+   "provider": "google",
+   "externalId": "ChIJ9cSouRtKHRUR2wiZUx8zy9A",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_6p635m0l6l714t2t4a3i",
+   "provider": "google",
+   "externalId": "ChIJNR02FwA2HRURFYPcDyFeeK8",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_1g296p3p141f2p6x343r",
+   "provider": "google",
+   "externalId": "ChIJbb-udAA3HRURwilIRS9tWTU",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelnet.co.il/",
+    "https://padelnet.co.il/index2.php?id=12&lang=HEB"
+   ],
+   "venue": {
+    "name": "פאדלנט פתח תקווה",
+    "nameHe": "פאדלנט פתח תקווה",
+    "nameEn": null,
+    "city": "פתח תקווה",
+    "address": "גרינשפן 8, פתח תקווה (בספורטן)",
+    "phone": "054-3441405",
+    "website": "https://padelnet.co.il/",
+    "bookingUrl": "https://padelnet.co.il/index2.php?id=12&lang=HEB",
+    "bookingAppUrl": "https://get.goplay.co.il/store",
+    "courtsN": null,
+    "aliases": [
+     "PadelNet Petah Tikva",
+     "פאדלנט ספורטן",
+     "פאדל נט פתח תקווה"
+    ],
+    "lat": 32.0964064,
+    "lng": 34.8686939
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_2q214z4r1z1s3e1d0x3c",
+   "provider": "google",
+   "externalId": "ChIJyWUM5tRLHRUROPRKUNWkmIk",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_1w3o0o075r1f6217640t",
+   "provider": "google",
+   "externalId": "ChIJ9ySrydtLHRURAEUbl5GIPmk",
+   "status": "duplicate",
+   "note": "The host site of a verified venue at the same address; the padel courts are that venue.",
+   "sources": [],
+   "into": "c_padeltime",
+   "reason": "host_site"
+  },
+  {
+   "court": "c_1v6e5a4z6u30003h5y3p",
+   "provider": "google",
+   "externalId": "ChIJR21VlylLHRURIs2H5rSCdv0",
+   "status": "matched",
+   "note": "The same physical venue as a record that already had a community; details confirmed on the operator's own site.",
+   "sources": [
+    "https://padeltimeclub.com/",
+    "https://padeltimeclub.com/clubs.html",
+    "https://padeltimeclub.com/club.html?c=tlv",
+    "https://padeltimeclub.com/site.js",
+    "https://wilson.co.il/clubs/"
+   ],
+   "venue": {
+    "name": "פאדל טיים תל אביב",
+    "nameHe": "פאדל טיים תל אביב",
+    "nameEn": "Padel Time Club Tel Aviv",
+    "city": "תל אביב-יפו",
+    "address": "קאנטרי דקל, הרב קוסובסקי 69, תל אביב",
+    "phone": "053-9485784",
+    "website": "https://padeltimeclub.com/",
+    "bookingUrl": "https://apps.apple.com/il/app/weplay/id6743112758",
+    "bookingAppUrl": null,
+    "courtsN": 4,
+    "aliases": [
+     "Padel Time Club",
+     "פאדל טיים קלאב קאנטרי דקל",
+     "וילסון קלאב קאנטרי דקל ת\"א",
+     "פאדל טיים דקל"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "into": "c_padeltime",
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0j24373a6s5u4i214w3h",
+   "provider": "google",
+   "externalId": "ChIJT-n6N_FLHRUR7SoX08jOd88",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_4e0h3m063h2h252y6a1t",
+   "provider": "google",
+   "externalId": "ChIJM_frNQBLHRURWcWxjf5yqTE",
+   "status": "duplicate",
+   "note": "A second map entry for a venue that is already verified.",
+   "sources": [],
+   "into": "c_padeltime",
+   "reason": "second_pin"
+  },
+  {
+   "court": "c_6w0b1c3f206k671d7212",
+   "provider": "google",
+   "externalId": "ChIJF3He3e9LHRUR0-h6TAXbo4E",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_010f3n380q0y3k42735m",
+   "provider": "google",
+   "externalId": "ChIJq-p3SPFLHRURzXztO2V_cH8",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_3e2v154s226k626k5409",
+   "provider": "google",
+   "externalId": "ChIJmTWvbTFLHRURhMs2ebQVxfU",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_2g1x3g526o464f3s356e",
+   "provider": "google",
+   "externalId": "ChIJZ7RPqLFLHRURju-_s8jtHOY",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_5q2f5m5z386v4u012h3w",
+   "provider": "google",
+   "externalId": "ChIJZVv2DQA3HRURD6ocZDp9GfY",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelisrael.co.il/",
+    "https://padelisrael.co.il/ourclubs/club-3"
+   ],
+   "venue": {
+    "name": "פאדל ישראל פתח-תקווה",
+    "nameHe": "פאדל ישראל פתח-תקווה",
+    "nameEn": "Padel Israel Petah Tikva",
+    "city": "פתח תקווה",
+    "address": "המפלסים 21, פתח-תקווה",
+    "phone": "073-2187130",
+    "website": "https://padelisrael.co.il/",
+    "bookingUrl": "https://get.goplay.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 4,
+    "aliases": [
+     "מועדון פאדל פתח-תקווה"
+    ],
+    "lat": 32.1015485,
+    "lng": 34.8634652
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_29332c5o576x2z546a2p",
+   "provider": "google",
+   "externalId": "ChIJT8RTo3hJHRURw6pjCPHjU1k",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_1p2g2j1s6p306f2y1a0w",
+   "provider": "google",
+   "externalId": "ChIJa5RwoINJHRURP1u5pxQFPI0",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://terosports.co.il/",
+    "https://terosports.co.il/clubs",
+    "https://terosports.co.il/clubs/tero-x-wilson-tel-aviv"
+   ],
+   "venue": {
+    "name": "TERO x Wilson תל אביב",
+    "nameHe": "TERO x Wilson תל אביב",
+    "nameEn": "TERO x Wilson Tel Aviv",
+    "city": "תל אביב-יפו",
+    "address": "בכור שלום שטרית 2, תל אביב-יפו",
+    "phone": "054-2193030",
+    "website": "https://terosports.co.il/",
+    "bookingUrl": "https://lazuz.co.il/club?id=251",
+    "bookingAppUrl": null,
+    "courtsN": 6,
+    "aliases": [
+     "TERO × Wilson Padel Club Tel Aviv",
+     "טרו פאדל הדר יוסף"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_2b0o075y2e1q3m0h1b4t",
+   "provider": "google",
+   "externalId": "ChIJn0eYZz1JHRURMQ0jNbCndgQ",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_6q1a3d3h34121o335321",
+   "provider": "google",
+   "externalId": "ChIJ2XYuU05JHRURfwK6vjFpu7I",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelisrael.co.il/",
+    "https://padelisrael.co.il/ourclubs/club-6",
+    "https://www.sports-center.co.il/facility/padel/"
+   ],
+   "venue": {
+    "name": "פאדל ישראל - מרכז הספורט אוניברסיטת תל-אביב",
+    "nameHe": "פאדל ישראל - מרכז הספורט אוניברסיטת תל-אביב",
+    "nameEn": "Padel Israel Tel Aviv University",
+    "city": "תל אביב-יפו",
+    "address": "חיים לבנון 64, תל-אביב",
+    "phone": "073-2187130",
+    "website": "https://padelisrael.co.il/",
+    "bookingUrl": "https://get.goplay.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 2,
+    "aliases": [
+     "פאדל ישראל אוניברסיטת תל-אביב",
+     "פאדל מרכז הספורט"
+    ],
+    "lat": 32.1134812,
+    "lng": 34.8022366
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_2o0v1m5x6b336j3k6l0g",
+   "provider": "google",
+   "externalId": "ChIJEcaIRG9JHRURsILqdCxqvz4",
+   "status": "duplicate",
+   "note": "The host site of a verified venue at the same address; the padel courts are that venue.",
+   "sources": [],
+   "into": "c_6q1a3d3h34121o335321",
+   "reason": "host_site"
+  },
+  {
+   "court": "c_071f0o0k056m23365k6e",
+   "provider": "google",
+   "externalId": "ChIJLYD7Q21JHRUR0x4zxEnCQIY",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_370x3k2q214i3s3j3g4h",
+   "provider": "google",
+   "externalId": "ChIJb_gbq7NJHRURMjW69Uww_e8",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://tennis.org.il/",
+    "https://tennis.org.il/programs/padel-tennis/",
+    "https://tennis.org.il/centers/ramat-hasharon/"
+   ],
+   "venue": {
+    "name": "מרכז הטניס רמת השרון",
+    "nameHe": "מרכז הטניס רמת השרון",
+    "nameEn": "Israel Tennis & Education Centers - Ramat HaSharon",
+    "city": "רמת השרון",
+    "address": "דרך הטניס 6, צומת הכפר הירוק, רמת השרון",
+    "phone": "03-6456666",
+    "website": "https://tennis.org.il/centers/ramat-hasharon/",
+    "bookingUrl": "https://center.tennis.org.il/self_services/login",
+    "bookingAppUrl": null,
+    "courtsN": 6,
+    "aliases": [
+     "מרכז הטניס בישראל רמת השרון",
+     "מרכזי הטניס והחינוך רמת השרון"
+    ],
+    "lat": 32.1310815,
+    "lng": 34.8357322
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_2w1y1b1u3y6m5q06210e",
+   "provider": "google",
+   "externalId": "ChIJnfoPa7E3HRUR98mTUzXBjhw",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_336h6m700q2f055f103d",
+   "provider": "google",
+   "externalId": "ChIJ_dyFJT5JHRURzr4y-VcLG2Y",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://housepadel.co.il/",
+    "https://housepadel.co.il/big-glilot"
+   ],
+   "venue": {
+    "name": "House Padel ביג פאשן גלילות",
+    "nameHe": "House Padel ביג פאשן גלילות",
+    "nameEn": "House Padel BIG Glilot",
+    "city": "רמת השרון",
+    "address": "BIG Fashion גלילות, מחלף גלילות (כביש 2), רמת השרון",
+    "phone": "050-724-3755",
+    "website": "https://housepadel.co.il/big-glilot",
+    "bookingUrl": "https://lazuz.co.il/club?id=276",
+    "bookingAppUrl": null,
+    "courtsN": 5,
+    "aliases": [
+     "House Padel BIG גלילות",
+     "האוס פאדל גלילות",
+     "שחורי פאדל גלילות"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_622m0e6j5h043d0m1d5h",
+   "provider": "google",
+   "externalId": "ChIJpSTYEP1JHRUROLmsOnZ07Fw",
+   "status": "duplicate",
+   "note": "The host site of a verified venue at the same address; the padel courts are that venue.",
+   "sources": [],
+   "into": "c_336h6m700q2f055f103d",
+   "reason": "host_site"
+  },
+  {
+   "court": "c_3k2i0q036j130i4k6a4n",
+   "provider": "google",
+   "externalId": "ChIJwxvgOxJJHRURxKyt4SPYj0U",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_6q0h6a3c4g190h5q2z0j",
+   "provider": "google",
+   "externalId": "ChIJ5_k9PZRIHRURtQ6EMgD7WUg",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://steelesclub.com/",
+    "https://steelesclub.com/he-padel",
+    "https://www.toppadel.co.il/",
+    "https://toppadel.co.il/hertzelia/"
+   ],
+   "venue": {
+    "name": "סטיל קלאב",
+    "nameHe": "סטיל קלאב",
+    "nameEn": "Steele's Club",
+    "city": "הרצליה",
+    "address": "רמת ים 100, הרצליה פיתוח",
+    "phone": "054-8615-556",
+    "website": "https://steelesclub.com/",
+    "bookingUrl": "https://toppadel.co.il/hertzelia/",
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "טופ פאדל הרצליה",
+     "TopPadel Herzliya",
+     "Steele Tennis and Padel Club",
+     "מתחם מלון דן אכדיה"
+    ],
+    "lat": 32.1685424,
+    "lng": 34.8001127
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_4x3o564g2k0m411v713x",
+   "provider": "google",
+   "externalId": "ChIJRbqVOwo5HRURp5b_RYtVd6E",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_075h6c0e5402535h4s6k",
+   "provider": "google",
+   "externalId": "ChIJ_zpieAA5HRURarHrMPCEDgg",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_135a0i1o0a6d5d5l5e2y",
+   "provider": "google",
+   "externalId": "ChIJxUwaQfJBHRUReByABKqdYl8",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.toppadel.co.il/",
+    "https://toppadel.co.il/poleg/"
+   ],
+   "venue": {
+    "name": "טופ פאדל פולג, נתניה",
+    "nameHe": "טופ פאדל פולג, נתניה",
+    "nameEn": "Top Padel Poleg",
+    "city": "נתניה",
+    "address": "שולמית 3, נתניה (מתחם החוף הירוק)",
+    "phone": "054-255-3898",
+    "website": "https://www.toppadel.co.il/",
+    "bookingUrl": null,
+    "bookingAppUrl": null,
+    "courtsN": 1,
+    "aliases": [
+     "טופ פאדל",
+     "TopPadel",
+     "טופ פאדל נתניה פולג"
+    ],
+    "lat": 32.2698104,
+    "lng": 34.8380682
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0002590w1c6m4n644c25",
+   "provider": "google",
+   "externalId": "ChIJb8wGc45AHRURz87MfGbJOIc",
+   "status": "duplicate",
+   "note": "The host site of a verified venue at the same address; the padel courts are that venue.",
+   "sources": [],
+   "into": "c_6r1x6z002u4f0a641p5u",
+   "reason": "host_site"
+  },
+  {
+   "court": "c_5230280w6k6u4z2m3u1d",
+   "provider": "google",
+   "externalId": "ChIJM8JN341AHRURqSvt9KiPavE",
+   "status": "duplicate",
+   "note": "A second map entry for a venue that is already verified.",
+   "sources": [],
+   "into": "c_6r1x6z002u4f0a641p5u",
+   "reason": "second_pin"
+  },
+  {
+   "court": "c_6r1x6z002u4f0a641p5u",
+   "provider": "google",
+   "externalId": "ChIJz9vYd45AHRUR43mgtCe80mk",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.toppadel.co.il/",
+    "https://toppadel.co.il/iryamin/"
+   ],
+   "venue": {
+    "name": "טופ פאדל עיר ימים נתניה",
+    "nameHe": "טופ פאדל עיר ימים נתניה",
+    "nameEn": "Top Padel Ir Yamim",
+    "city": "נתניה",
+    "address": "שדרות בן גוריון 170, נתניה",
+    "phone": "054-255-3898",
+    "website": "https://www.toppadel.co.il/",
+    "bookingUrl": null,
+    "bookingAppUrl": null,
+    "courtsN": null,
+    "aliases": [
+     "טופ פאדל נתניה עיר ימים",
+     "מועדון הטניס מכבי נתניה"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0d0l565w0t2w2g4t5p05",
+   "provider": "google",
+   "externalId": "ChIJl1X3zIY_HRUR_fV47t12suM",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_3i1e1h1k6r1971682z1z",
+   "provider": "google",
+   "externalId": "ChIJC_K25UZNDAIRo2ThDf-5Y4E",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_08620w3m6g1x3f6j672i",
+   "provider": "google",
+   "externalId": "ChIJE9wCzNsTHRURxL_deQtOI9o",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://terosports.co.il/clubs/tero-hadera"
+   ],
+   "venue": {
+    "name": "TERO חדרה",
+    "nameHe": "TERO חדרה",
+    "nameEn": "Tero Hadera",
+    "city": "חדרה",
+    "address": "תמנע 4, חדרה",
+    "phone": "054-5434260",
+    "website": "https://terosports.co.il/clubs/tero-hadera",
+    "bookingUrl": "https://lazuz.co.il/club?id=224",
+    "bookingAppUrl": null,
+    "courtsN": 2,
+    "aliases": [
+     "Tero טניס חדרה",
+     "טרו חדרה"
+    ],
+    "lat": 32.4267741,
+    "lng": 34.9351891
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_485f5m0r1l4e5z6q2k4j",
+   "provider": "google",
+   "externalId": "ChIJE8D4llYNHRURTbx6GRKfUKQ",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://padelisrael.co.il/",
+    "https://padelisrael.co.il/ourclubs/club-2"
+   ],
+   "venue": {
+    "name": "פאדל ישראל קיסריה — פארק העסקים",
+    "nameHe": "פאדל ישראל קיסריה — פארק העסקים",
+    "nameEn": "Padel Israel Caesarea Business Park",
+    "city": "קיסריה",
+    "address": "הטוחן 13, קיסריה",
+    "phone": "073-2187130",
+    "website": "https://padelisrael.co.il/ourclubs/club-2",
+    "bookingUrl": "https://get.goplay.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 2,
+    "aliases": [
+     "פאדל ישראל פארק העסקים קיסריה"
+    ],
+    "lat": 32.486406,
+    "lng": 34.9532218
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_2r33502k203e4n1k3b1e",
+   "provider": "google",
+   "externalId": "ChIJq160pi8NHRURRb_fq9xfhIQ",
+   "status": "matched",
+   "note": "The same physical venue as a record that already had a community; details confirmed on the operator's own site.",
+   "sources": [
+    "https://padelisrael.co.il/",
+    "https://padelisrael.co.il/ourclubs/club-1"
+   ],
+   "venue": {
+    "name": "פאדל ישראל קיסריה — בישוב",
+    "nameHe": "פאדל ישראל קיסריה — בישוב",
+    "nameEn": "Padel Israel Caesarea",
+    "city": "קיסריה",
+    "address": "רוטשילד 71, קיסריה",
+    "phone": "073-2187130",
+    "website": "https://padelisrael.co.il/ourclubs/club-1",
+    "bookingUrl": "https://get.goplay.co.il/",
+    "bookingAppUrl": null,
+    "courtsN": 4,
+    "aliases": [
+     "מועדון פאדל ישראל קיסריה",
+     "פאדל ישראל - קיסריה"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "into": "c_5l6k3e392n5y6411172c",
+   "reason": "first_party"
+  },
+  {
+   "court": "c_0c4x0h0m0i3q1k3j235v",
+   "provider": "google",
+   "externalId": "ChIJAWedvJNTHBURbtgF856Pr9E",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.tennis.org.il/programs/padel-tennis/",
+    "https://tennis.org.il/center-sitemap.xml"
+   ],
+   "venue": {
+    "name": "מרכז הטניס והחינוך מגדל העמק",
+    "nameHe": "מרכז הטניס והחינוך מגדל העמק",
+    "nameEn": null,
+    "city": "מגדל העמק",
+    "address": null,
+    "phone": null,
+    "website": "https://www.tennis.org.il/programs/padel-tennis/",
+    "bookingUrl": "https://center.tennis.org.il/self_services/login",
+    "bookingAppUrl": null,
+    "courtsN": 2,
+    "aliases": [
+     "מגרש פאדל מגדל העמק"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_6u32451g0c0t3p5i2b6a",
+   "provider": "google",
+   "externalId": "ChIJnTBjMACxHRURqZCDYovtEi0",
+   "status": "matched",
+   "note": "The same physical venue as a record that already had a community; details confirmed on the operator's own site.",
+   "sources": [
+    "https://padelnet.co.il/",
+    "https://padelnet.co.il/index2.php?id=12&lang=HEB"
+   ],
+   "venue": {
+    "name": "פאדלנט נשר",
+    "nameHe": "פאדלנט נשר",
+    "nameEn": "PadelNet Nesher",
+    "city": "נשר",
+    "address": "דרך בר יהודה 113, נשר",
+    "phone": "054-2797492",
+    "website": "https://padelnet.co.il/",
+    "bookingUrl": "https://padelnet.co.il/index2.php?id=12&lang=HEB",
+    "bookingAppUrl": "https://get.goplay.co.il/store",
+    "courtsN": null,
+    "aliases": [
+     "פאדל נט נשר",
+     "Padel Net Nesher"
+    ],
+    "lat": 32.7581799,
+    "lng": 35.0573123
+   },
+   "into": "c_431t386w1b5k2y3o6p4t",
+   "reason": "first_party"
+  },
+  {
+   "court": "c_1v1j3q16125w2s2l0d67",
+   "provider": "google",
+   "externalId": "ChIJz81j4am7HRURQ6yu_V-Ig3E",
+   "status": "non_padel",
+   "note": "Tennis facility: its own site lists no padel courts.",
+   "sources": [],
+   "reason": "tennis_only"
+  },
+  {
+   "court": "c_12723r6t4x224l3l3u60",
+   "provider": "google",
+   "externalId": "ChIJjRPIZ6m7HRURPvTR2u9S64U",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_1q366c4u2f3l1m6v5r3n",
+   "provider": "google",
+   "externalId": "ChIJ-W09aAxHHBUR-PYKhXcMa-s",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_6a3v1l546w471i062w3t",
+   "provider": "google",
+   "externalId": "ChIJe9rvlW67HRUR6veBdBn0RHk",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://tennis.org.il/centers/haifa/",
+    "https://www.tennis.org.il/programs/padel-tennis/"
+   ],
+   "venue": {
+    "name": "מרכז הטניס והחינוך חיפה",
+    "nameHe": "מרכז הטניס והחינוך חיפה",
+    "nameEn": "Israel Tennis & Education Centers - Haifa",
+    "city": "חיפה",
+    "address": "צביה ויצחק 2, כפר סמיר, חיפה",
+    "phone": "04-8522721",
+    "website": "https://tennis.org.il/centers/haifa/",
+    "bookingUrl": "https://center.tennis.org.il/self_services/login",
+    "bookingAppUrl": null,
+    "courtsN": 2,
+    "aliases": [
+     "המרכז לטניס בישראל - חיפה",
+     "מרכז הטניס חיפה"
+    ],
+    "lat": 32.7937328,
+    "lng": 34.9658881
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_5c0f446o3h0j025v4k2g",
+   "provider": "google",
+   "externalId": "ChIJN_voIHCxHRURrhwx3Mn4vT0",
+   "status": "unresolved",
+   "note": "No venue website, official booking page or official social page was found. Needs a first-party source for the name, address and courts.",
+   "sources": [],
+   "reason": "no_source"
+  },
+  {
+   "court": "c_4s453u716c052l6e5553",
+   "provider": "google",
+   "externalId": "ChIJaYoWrGG7HRUR-gz58Y_8Xx8",
+   "status": "unresolved",
+   "note": "A sports facility with no first-party statement that it has padel courts.",
+   "sources": [],
+   "reason": "not_confirmed"
+  },
+  {
+   "court": "c_5y0c0p6a3i445z1m4d1q",
+   "provider": "google",
+   "externalId": "ChIJI2-fSJg9HBURLduFGWXkuCw",
+   "status": "verified",
+   "note": "Details confirmed on the venue's own site or official booking page.",
+   "sources": [
+    "https://www.ginosar.co.il/paddle",
+    "https://english.ginosar.co.il/hotel-facilities",
+    "https://www.ginosar.co.il/"
+   ],
+   "venue": {
+    "name": "מועדון פאדל גינוסר",
+    "nameHe": "מועדון פאדל גינוסר",
+    "nameEn": "Padel Club Ginosar",
+    "city": "גינוסר",
+    "address": null,
+    "phone": "04-6700320",
+    "website": "https://www.ginosar.co.il/paddle",
+    "bookingUrl": null,
+    "bookingAppUrl": null,
+    "courtsN": 4,
+    "aliases": [
+     "פאדל קלאב גינוסר",
+     "פאדל נוף גינוסר"
+    ],
+    "lat": null,
+    "lng": null
+   },
+   "reason": "first_party"
+  },
+  {
+   "court": "c_1u3w67064q1m411c4c1b",
+   "provider": "google",
+   "externalId": "ChIJcwRvtBTJHRURAPG49qjxc6M",
+   "status": "non_padel",
+   "note": "Equipment shop or brand, not courts.",
+   "sources": [],
+   "reason": "shop_or_brand"
+  },
+  {
+   "court": "c_5h6l030w1f2c6u3c6f20",
+   "provider": "google",
+   "externalId": "ChIJ44ii8cq2HRURRILx_YYamf8",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_4h484i3z5g0f36241266",
+   "provider": "google",
+   "externalId": "ChIJATMXrgFNHBURzZXnLSv6Slk",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_4n2p0y2o0y4n4i3v274u",
+   "provider": "google",
+   "externalId": "ChIJB-jB08CzHRURux2YELaQcMw",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_0b1u1w664i6f3p5a1g11",
+   "provider": "google",
+   "externalId": "ChIJB2BIXGozHBURr-elIS1btYc",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_6u0c064d522u525m304j",
+   "provider": "google",
+   "externalId": "ChIJBcCfWPOvHRURsN0-2RLpDbY",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_4d6u082d2l3p482o6d1k",
+   "provider": "google",
+   "externalId": "ChIJK-b5oN3NHRUR-Br_o1EIP4s",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_1q3f3u2u064w0d3h4670",
+   "provider": "google",
+   "externalId": "ChIJQUq6Y7UzHBURA0DONU8uPec",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_224c434q1m3w5i640l0c",
+   "provider": "google",
+   "externalId": "ChIJQaovU0a3HRUREJg4s4Hts9I",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_4x2j6f6l193k3t5t5p1m",
+   "provider": "google",
+   "externalId": "ChIJSzD7XwAuHBURlolA3ZMohco",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_596w6k3c4i6g0y593m5e",
+   "provider": "google",
+   "externalId": "ChIJT8Y-b7-uHRURGdLuX96fntU",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_5n6v2h3y1y4d6t210m0l",
+   "provider": "google",
+   "externalId": "ChIJV3y06qpNHBURmS5kTQUwNAI",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_6q4q5c286y452g5s4f1m",
+   "provider": "google",
+   "externalId": "ChIJ_ULv0sxvABUR7zFsL-LP-aw",
+   "status": "non_padel",
+   "note": "Outside Israel.",
+   "sources": [],
+   "reason": "outside_israel"
+  },
+  {
+   "court": "c_1g2y4z6w0v0w6e0o145c",
+   "provider": "google",
+   "externalId": "ChIJb60QX5Y7HBURRroXeM6QcVY",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_015f2827546c1t5p4s3q",
+   "provider": "google",
+   "externalId": "ChIJfzm9K_22HRURirRJC0mdg60",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_0r2c38682j5w2r3r2a47",
+   "provider": "google",
+   "externalId": "ChIJnwo8YgBNHBURoT9Hi9tvCuU",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_723p0u6j416b1j360w11",
+   "provider": "google",
+   "externalId": "ChIJsRsAfQBNHBURPV56Mp6hN3M",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_2i6m4p3765322x05402m",
+   "provider": "google",
+   "externalId": "ChIJt8vCg2ZxABUR1JsKikH63CM",
+   "status": "non_padel",
+   "note": "Outside Israel.",
+   "sources": [],
+   "reason": "outside_israel"
+  },
+  {
+   "court": "c_2138084s445y516x4h2c",
+   "provider": "google",
+   "externalId": "ChIJz-MX6KpNHBURFxX_HAOWCxc",
+   "status": "non_padel",
+   "note": "Another kind of place whose name matched the search; not a padel venue.",
+   "sources": [],
+   "reason": "other_place"
+  },
+  {
+   "court": "c_3c4c3o1617564l4h062x",
+   "provider": "osm",
+   "externalId": "node/12585801177",
+   "status": "unresolved",
+   "note": "Mapped in OpenStreetMap as padel, with no venue website, booking page or address to confirm public courts.",
+   "sources": [
+    "https://www.openstreetmap.org/node/12585801177"
+   ],
+   "reason": "osm_only"
+  }
+ ]
+}

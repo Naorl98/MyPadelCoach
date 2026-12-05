@@ -38,7 +38,7 @@ function Routes() {
 export default function Root() {
   return (
     <AppProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <Routes />
     </AppProvider>
   );

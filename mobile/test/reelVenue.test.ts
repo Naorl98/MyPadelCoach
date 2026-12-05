@@ -93,6 +93,10 @@ test('navigation: nothing without a location, Apple Maps on iOS only, a web map 
   assert.deepEqual(navOptions(at, 'ios').map((o) => o.app), ['google', 'waze', 'apple', 'web']);
   assert.deepEqual(navOptions(at, 'android').map((o) => o.app), ['google', 'waze', 'web']);
   assert.match(navOptions(at, 'android')[0].url, /destination=32\.1,34\.8/);
+  // no coordinates, but a verified address: the same choices, searching the address
+  const byAddress = navOptions({ location: null, name: 'x', address: 'Remez 96, Rishon' }, 'android');
+  assert.deepEqual(byAddress.map((o) => o.app), ['google', 'waze', 'web']);
+  assert.match(byAddress[1].url, /waze\.com\/ul\?q=Remez/);
 });
 
 test('openFirst falls back to the next address when one cannot be opened', async () => {

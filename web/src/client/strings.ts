@@ -10,7 +10,7 @@ import { P7 } from './strings.p7';
 import { P8 } from './strings.p8';
 
 const he = {
-  tabs: { feed: 'פיד', coach: 'המאמן שלי', upload: 'העלאה', market: 'יד שנייה', chat: 'צ׳אט' },
+  tabs: { feed: 'פיד', coach: 'המאמן שלי', upload: 'הוספה', market: 'יד שנייה', chat: 'צ׳אט' },
   navLabel: 'ניווט ראשי',
   unread: '{n} הודעות שלא נקראו',
   coach: {
@@ -50,7 +50,7 @@ const he = {
 };
 
 const en: typeof he = {
-  tabs: { feed: 'Feed', coach: 'My coach', upload: 'Upload', market: 'Second hand', chat: 'Chat' },
+  tabs: { feed: 'Feed', coach: 'My coach', upload: 'Add', market: 'Second hand', chat: 'Chat' },
   navLabel: 'Main navigation',
   unread: '{n} unread messages',
   coach: {

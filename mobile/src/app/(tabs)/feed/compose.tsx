@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { Court } from '../../../../../web/src/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
-import { Btn, C, Card, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Btn, C, Section, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { FEED_MAX_FILE, clock, uploadPostFile } from '../../../ui/feedPost';
 
 const CLIP_MIN_S = 2;
@@ -56,7 +56,7 @@ function Trim({ uri, hint, value, onChange }: { uri: string; hint: number; value
       <Small>{label}</Small>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${label} -1`} hitSlop={6} onPress={() => nudge(key, -1)} style={st.step}><Txt weight="800">−</Txt></Pressable>
-        <Txt weight="800" size={17} tone="lime" style={{ minWidth: 52, textAlign: 'center' }} testID={`trim-${key}`}>{clock(value[key])}</Txt>
+        <Txt weight="800" size={17} tone="accent" num ltr style={{ minWidth: 52, textAlign: 'center' }} testID={`trim-${key}`}>{clock(value[key])}</Txt>
         <Pressable accessibilityRole="button" accessibilityLabel={`${label} +1`} hitSlop={6} onPress={() => nudge(key, 1)} style={st.step}><Txt weight="800">+</Txt></Pressable>
       </View>
       <Btn small label={setLabel} onPress={() => set({ [key]: here() })} testID={`set-${key}`} />
@@ -64,7 +64,7 @@ function Trim({ uri, hint, value, onChange }: { uri: string; hint: number; value
   );
   return (
     <View style={{ gap: 10 }}>
-      <VideoView player={player} nativeControls contentFit="contain" style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000', borderRadius: 12 }} />
+      <VideoView player={player} nativeControls contentFit="contain" style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: C.black, borderRadius: 12 }} />
       <View style={{ flexDirection: row, gap: 12 }}>
         {edge('start', c.start, c.setStart)}
         {edge('end', c.end, c.setEnd)}
@@ -133,23 +133,23 @@ export default function Compose() {
   const chosen = courts.find((v) => v.id === courtId);
   return (
     <Screen tabs title={c.title} footer={file ? <Btn kind="primary" busy={busy} disabled={!ready} label={pct !== null ? fill(c.uploading, { pct }) : c.next} onPress={() => void submit()} testID="compose-next" /> : undefined}>
-      <Card style={{ gap: 10 }}>
+      <Section style={{ gap: 10 }}>
         {!!file && <Txt weight="700" numberOfLines={1}>{file.name}</Txt>}
         <Row wrap>
           <Btn kind={file ? 'plain' : 'primary'} icon="film-outline" label={c.pick} disabled={busy} onPress={() => void pick('library')} testID="pick-video" />
           {CAN_RECORD && <Btn icon="videocam-outline" label={x.market.shoot} disabled={busy} onPress={() => void pick('camera')} testID="record-video" />}
         </Row>
         <Small>{c.pickHint}</Small>
-      </Card>
+      </Section>
       {!!file && (
-        <Card style={{ gap: 10 }}>
+        <Section style={{ gap: 10 }}>
           <H2>{c.trim}</H2>
           <Small>{fill(c.trimHint, { min: CLIP_MIN_S, max: CLIP_MAX_S })}</Small>
           <Trim key={file.uri} uri={file.uri} hint={file.duration} value={range} onChange={setRange} />
-        </Card>
+        </Section>
       )}
       {!!file && (
-        <Card style={{ gap: 10 }}>
+        <Section style={{ gap: 10 }}>
           <Field label={`${c.caption} (${x.profile.optional})`} hint={c.captionHint} value={caption} onChangeText={setCaption} multiline maxLength={500} testID="compose-caption" />
           {chosen ? (
             <Row><Txt weight="700" style={{ flex: 1 }}>{chosen.name}{chosen.city ? `, ${chosen.city}` : ''}</Txt><Btn small kind="ghost" icon="close" label={c.noCourt} onPress={() => setCourtId('')} /></Row>
@@ -162,13 +162,13 @@ export default function Compose() {
               </Row>
             </>
           )}
-        </Card>
+        </Section>
       )}
       {!!file && <Small>{c.privacy}</Small>}
       {!!err && <Notice tone="error">{err}</Notice>}
       {pct !== null && (
-        <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }} style={{ height: 8, borderRadius: 4, backgroundColor: C.raised, overflow: 'hidden' }} testID="upload-progress">
-          <View style={{ width: `${pct}%`, height: 8, backgroundColor: C.lime }} />
+        <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }} style={{ height: 8, borderRadius: 4, backgroundColor: C.sunken, overflow: 'hidden' }} testID="upload-progress">
+          <View style={{ width: `${pct}%`, height: 8, backgroundColor: C.accent }} />
         </View>
       )}
     </Screen>

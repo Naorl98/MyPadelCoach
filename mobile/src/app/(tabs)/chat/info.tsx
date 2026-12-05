@@ -6,7 +6,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { ConvInfo, ReportReason } from '../../../../../web/src/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
-import { Avatar, Btn, Card, Chip, Field, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Avatar, Btn, Section, Chip, Field, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';
 import { membersText } from '../../../ui/venue';
 import { convTitle } from './index';
@@ -51,7 +51,7 @@ export default function ChatInfo() {
         <>
           <H2>{venue ? `${LOCAL[locale].venue.membersList} · ${membersText(x.venue, info.membersCount)}` : `${ch.members} · ${fill(ch.membersN, { n: info.membersCount })}`}</H2>
           {!!venue && info.members.length < info.membersCount && <Small>{fill(LOCAL[locale].venue.membersShown, { n: info.members.length, total: info.membersCount })}</Small>}
-          <Card style={{ gap: 0 }}>
+          <Section style={{ gap: 0 }}>
             {info.members.map((m, i) => (
               <View key={m.username ?? i} style={{ flexDirection: row, alignItems: 'center', gap: 10, paddingVertical: 8 }}>
                 <Pressable accessibilityRole="button" disabled={!m.username} onPress={() => router.push(`/me/u/${m.username}`)} style={{ flexDirection: row, alignItems: 'center', gap: 10, flex: 1 }}>
@@ -64,9 +64,9 @@ export default function ChatInfo() {
                 {owner && !m.me && !!m.username && <Btn small kind="ghost" label={ch.remove} onPress={() => void run(async () => { await api.chatRemove(id, m.username as string); })} />}
               </View>
             ))}
-          </Card>
+          </Section>
           {owner && (
-            <Card>
+            <Section>
               <Field label={ch.invite} hint={ch.groupMembersHint} value={invite} onChangeText={setInvite} autoCapitalize="none" autoCorrect={false} ltr />
               <Btn label={ch.invite} disabled={!invite.trim()} onPress={() => void run(async () => {
                 const r = await api.chatInvite(id, names(invite));
@@ -75,7 +75,7 @@ export default function ChatInfo() {
               })} />
               <Field label={ch.rename} value={title} onChangeText={setTitle} maxLength={60} />
               <Btn label={ch.rename} disabled={!title.trim() || title.trim() === info.title} onPress={() => void run(async () => { await api.chatRename(id, title.trim()); })} />
-            </Card>
+            </Section>
           )}
           {!!venue && info.state === 'active' && <Btn icon={info.muted ? 'notifications-outline' : 'notifications-off-outline'} label={info.muted ? x.venue.unmute : x.venue.mute} testID="venue-mute" onPress={() => void run(async () => { await api.venueMute(venue.id, !info.muted); })} />}
           {info.state === 'active' && <Btn kind="danger" label={venue ? x.venue.leave : ch.leave} onPress={() => void leave()} />}
@@ -83,15 +83,15 @@ export default function ChatInfo() {
       ) : peer?.username ? (
         <>
           <Btn icon="person-outline" label={ch.profile} onPress={() => router.push(`/me/u/${peer.username}`)} />
-          <Card>
+          <Section>
             <Btn kind={peer.blocked ? 'plain' : 'danger'} label={peer.blocked ? ch.unblock : ch.block} onPress={() => void run(async () => { await api.block(peer.username as string, !peer.blocked); })} />
             <Small>{ch.blockNote}</Small>
-          </Card>
-          <Card>
+          </Section>
+          <Section>
             <Txt weight="700">{ch.reportUser}</Txt>
             <Row wrap>{REASONS.map((r) => <Chip key={r} label={reasons[r] ?? r} on={reason === r} onPress={() => setReason(r)} />)}</Row>
             <Btn label={ch.report} disabled={!reason} onPress={() => void run(async () => { await api.report('user', peer.username as string, reason as ReportReason); }, ch.reported)} />
-          </Card>
+          </Section>
         </>
       ) : <Small>{deleted}</Small>}
     </Screen>

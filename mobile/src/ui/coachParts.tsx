@@ -33,21 +33,21 @@ export function videoState(v: VideoListItem, x: XStrings): { state: CoachState; 
 
 export type PillTone = 'good' | 'warn' | 'bad' | 'busy' | 'quiet';
 const TONES: Record<PillTone, { bg: string; fg: string }> = {
-  good: { bg: C.limeSoft, fg: C.lime }, warn: { bg: C.warnSoft, fg: C.warn }, bad: { bg: C.dangerSoft, fg: C.danger },
-  busy: { bg: C.raised, fg: C.ink }, quiet: { bg: C.raised, fg: C.muted },
+  good: { bg: C.accentSoft, fg: C.accent }, warn: { bg: C.warnSoft, fg: C.warn }, bad: { bg: C.dangerSoft, fg: C.danger },
+  busy: { bg: C.sunken, fg: C.ink }, quiet: { bg: C.sunken, fg: C.muted },
 };
 export const stateTone = (s: CoachState): PillTone => (s === 'complete' ? 'good' : s === 'failed' ? 'bad' : s === 'processing' || s === 'analyzing' ? 'busy' : s === 'cancelled' || s === 'empty' ? 'quiet' : 'warn');
 
 export function Pill({ label, tone = 'quiet' }: { label: string; tone?: PillTone }) {
   const c = TONES[tone];
-  return <View style={{ backgroundColor: c.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' }}><Txt size={12.5} weight="700" style={{ color: c.fg }}>{label}</Txt></View>;
+  return <View style={{ backgroundColor: c.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' }}><Txt size={12.5} weight="600" style={{ color: c.fg }}>{label}</Txt></View>;
 }
 
 /** A progress bar; `value` 0..1, or null while the amount is not known. Always drawn left to right, like the numbers beside it. */
 export function Bar({ value }: { value: number | null }) {
   return (
-    <View accessibilityRole="progressbar" accessibilityValue={value === null ? undefined : { min: 0, max: 100, now: Math.round(value * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: C.raised, overflow: 'hidden', direction: 'ltr' }}>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: C.lime, width: value === null ? '30%' : `${Math.max(2, Math.min(100, value * 100))}%`, opacity: value === null ? 0.5 : 1 }} />
+    <View accessibilityRole="progressbar" accessibilityValue={value === null ? undefined : { min: 0, max: 100, now: Math.round(value * 100) }} style={{ height: 8, borderRadius: 4, backgroundColor: C.sunken, overflow: 'hidden', direction: 'ltr' }}>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: C.accent, width: value === null ? '30%' : `${Math.max(2, Math.min(100, value * 100))}%`, opacity: value === null ? 0.5 : 1 }} />
     </View>
   );
 }

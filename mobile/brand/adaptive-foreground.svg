@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><g transform="translate(512 512) scale(0.64) translate(-504 -536)"><mask id="r2" maskUnits="userSpaceOnUse" x="-300" y="-300" width="600" height="960"><g fill="#fff"><ellipse rx="262" ry="270"/><path d="M-200 160 L200 160 L62 400 L-62 400 Z"/><rect x="-62" y="360" width="124" height="262" rx="34"/></g>
     <g fill="#000"><circle cx="-58" cy="-168" r="36"/><circle cx="58" cy="-168" r="36"/><circle cx="-174" cy="-56" r="36"/><circle cx="-58" cy="-56" r="36"/><circle cx="58" cy="-56" r="36"/><circle cx="174" cy="-56" r="36"/><circle cx="-174" cy="56" r="36"/><circle cx="-58" cy="56" r="36"/><circle cx="58" cy="56" r="36"/><circle cx="174" cy="56" r="36"/><circle cx="-58" cy="168" r="36"/><circle cx="58" cy="168" r="36"/>
     <path d="M-108 286 L-18 286 L-18 384 L-48 384 Z"/><path d="M108 286 L18 286 L18 384 L48 384 Z"/><rect x="-70" y="436" width="140" height="18"/></g></mask>
-  <g transform="translate(596 404) rotate(38)"><rect x="-300" y="-300" width="600" height="960" fill="#F1F6EC" mask="url(#r2)"/></g>
-  <circle cx="232" cy="262" r="88" fill="#B8F53B"/></g></svg>
+  <g transform="translate(596 404) rotate(38)"><rect x="-300" y="-300" width="600" height="960" fill="#FFFFFF" mask="url(#r2)"/></g>
+  <circle cx="232" cy="262" r="88" fill="#FFFFFF"/></g></svg>

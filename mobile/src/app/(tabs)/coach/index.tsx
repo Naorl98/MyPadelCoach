@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import type { VideoListItem } from '../../../../../web/src/client/api';
 import { ApiError, api, fill, useApp } from '../../../lib/app';
-import { Btn, C, Card, Chip, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
+import { Btn, C, Chip, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
 import { clock, Pill, stateTone, videoState, type Group } from '../../../ui/coachParts';
 
@@ -50,15 +50,15 @@ export default function Coach() {
         <Txt tone="muted">{co.lede}</Txt>
         <Btn testID="coach-upload" kind="primary" icon="cloud-upload-outline" label={co.upload} onPress={() => router.push('/coach/new')} />
 
-        <Card style={{ flexDirection: row, alignItems: 'center', gap: 12 }}>
+        <View style={{ flexDirection: row, alignItems: 'center', gap: 12, paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Txt weight="700">{x.level.card}</Txt>
             <Small>{level ? x.level.estimate : x.level.intro}</Small>
           </View>
           {level
-            ? <View style={{ alignItems: 'center' }}><Txt size={24} weight="800" tone="lime" ltr>{level.level.toFixed(1)}</Txt><Small>{(x.level.bands as Record<string, string>)[String(Math.max(1, Math.min(7, Math.floor(level.level))))] ?? ''}</Small></View>
+            ? <View style={{ alignItems: 'center' }}><Txt size={24} weight="800" tone="accent" ltr num>{level.level.toFixed(1)}</Txt><Small>{(x.level.bands as Record<string, string>)[String(Math.max(1, Math.min(7, Math.floor(level.level))))] ?? ''}</Small></View>
             : <Btn small label={x.level.cta} onPress={() => router.push('/me')} />}
-        </Card>
+        </View>
 
         <Row>
           <H2 style={{ flex: 1 }}>{co.historyTitle}</H2>
@@ -75,17 +75,17 @@ export default function Coach() {
         )}
         {!!videos?.length && shown.length === 0 && <Small>{co.noneInFilter}</Small>}
         {shown.map(({ v, state, hint }) => (
-          <Pressable key={v.id} testID={`video-${v.id}`} accessibilityRole="button" onPress={() => router.push(`/coach/${v.id}`)} style={({ pressed }) => pressed && { opacity: 0.75 }}>
-            <Card style={{ gap: 6 }}>
+          <Pressable key={v.id} testID={`video-${v.id}`} accessibilityRole="button" onPress={() => router.push(`/coach/${v.id}`)} style={({ pressed }) => [{ gap: 6, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: C.line }, pressed && { opacity: 0.6 }]}>
+            <>
               <View style={{ flexDirection: row, alignItems: 'center', gap: 8 }}>
                 <Pill tone={stateTone(state)} label={co.states[state] + (state === 'processing' && v.job_progress ? ` ${Math.round(v.job_progress * 100)}%` : '')} />
-                <Small style={{ flex: 1 }} numberOfLines={1}>{`${t.modes[v.mode]}, ${new Date(v.created_at).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB')}${v.duration ? `, ${clock(v.duration)}` : ''}`}</Small>
+                <Small num style={{ flex: 1 }} numberOfLines={1}>{`${t.modes[v.mode]}, ${new Date(v.created_at).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB')}${v.duration ? `, ${clock(v.duration)}` : ''}`}</Small>
               </View>
               {!!hint && <Txt>{hint}</Txt>}
               {v.shared_from !== null && <View style={{ flexDirection: row, alignItems: 'center', gap: 6 }}><Pill label={x.share.sharedBadge} /><Small>{v.shared_from ? fill(x.share.sharedFrom, { name: v.shared_from }) : ''}</Small></View>}
               {v.shared_with > 0 && <View style={{ flexDirection: row, alignItems: 'center', gap: 6 }}><Pill label={x.share.sharedBadge} /><Small>{fill(x.share.sharedWith, { n: v.shared_with })}</Small></View>}
               <Small numberOfLines={1}>{v.title}</Small>
-            </Card>
+            </>
           </Pressable>
         ))}
       </Screen>
