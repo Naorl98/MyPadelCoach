@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import type { LegalDoc } from '../../../../../web/src/client/api';
+import type { LegalDoc } from '@/legacy/client/api';
 import { api, errorText, SERVER, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';

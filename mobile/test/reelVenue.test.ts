@@ -1,7 +1,7 @@
 // The pure helpers behind the reel editor and the venue card.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ReelSeg, ReelSource } from '../../web/src/client/api';
+import type { ReelSeg, ReelSource } from '../src/legacy/client/api';
 import { candidateOf, editProblem, fromOffer, isUncertain, moveSeg, offers, sameEdit, stamp, totalSeconds, trimSeg } from '../src/lib/reelEdit';
 import { bookingAction, navOptions, openFirst } from '../src/lib/venueLinks';
 

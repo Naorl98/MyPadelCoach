@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { Court, VenueListItem } from '../../../../../web/src/client/api';
+import type { Court, VenueListItem } from '@/legacy/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Count, Section, Empty, Field, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { VenueMark, communityLine } from '../../../ui/venue';

@@ -4,7 +4,7 @@ import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import type { Post } from '../../../web/src/client/api';
+import type { Post } from '@/legacy/client/api';
 import { api, errorText, media, useApp } from '../lib/app';
 import { Btn, C, Empty, H2, Loading, Notice, Txt } from './kit';
 

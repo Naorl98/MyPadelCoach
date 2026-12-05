@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
 import { router } from 'expo-router';
-import type { Court } from '../../../../../web/src/client/api';
+import type { Court } from '@/legacy/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
 import { pickPhoto, putJpeg, toJpeg } from '../../../lib/photo';
 import { Avatar, Btn, C, Section, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';

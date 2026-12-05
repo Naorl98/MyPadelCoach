@@ -1,8 +1,8 @@
 // What both forms of the 360° view (native web view, browser preview) share: the props, and the data handed to the page.
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import type { Listing } from '../../../web/src/client/api';
-import { ANGLES, type Angle } from '../../../web/src/shared/rackets';
+import type { Listing } from '@/legacy/client/api';
+import { ANGLES, type Angle } from '@/legacy/shared/rackets';
 import { useApp } from '../lib/app';
 import { dataUrl } from '../lib/photo';
 import { C } from './kit';

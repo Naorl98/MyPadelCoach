@@ -6,7 +6,7 @@
 import { Platform } from 'react-native';
 import { Directory, File, Paths, UploadType } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import type { Mode } from '../../../web/src/client/api';
+import type { Mode } from '@/legacy/client/api';
 import { ApiError, api, client, kv } from './app';
 
 const web = Platform.OS === 'web';

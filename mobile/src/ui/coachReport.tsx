@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import type { Finding, Role } from '../../../web/src/shared/coach/types';
-import type { CalibrationState, PointRow, Selection, VideoDetail } from '../../../web/src/client/api';
+import type { Finding, Role } from '@/legacy/shared/coach/types';
+import type { CalibrationState, PointRow, Selection, VideoDetail } from '@/legacy/client/api';
 import { SERVER, api, client, fill, useApp } from '../lib/app';
 import { Btn, C, Card, Chip, H2, Notice, Row, Small, Txt, useDir } from './kit';
 import { clock, Pill, type PillTone } from './coachParts';

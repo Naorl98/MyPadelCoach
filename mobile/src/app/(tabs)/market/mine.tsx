@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { Listing } from '../../../../../web/src/client/api';
+import type { Listing } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { Btn, Empty, H2, Loading, Notice, Screen, useDir } from '../../../ui/kit';
 import { ListingCard } from '../../../ui/market';

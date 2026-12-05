@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { Listing, Shape } from '../../../../../web/src/client/api';
-import { SHAPES } from '../../../../../web/src/shared/rackets';
+import type { Listing, Shape } from '@/legacy/client/api';
+import { SHAPES } from '@/legacy/shared/rackets';
 import { api, errorText, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Empty, Field, H1, Loading, Notice, Row, Screen, Small, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';

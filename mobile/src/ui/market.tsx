@@ -2,7 +2,7 @@
 import { Alert, Platform, Pressable, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import type { Listing } from '../../../web/src/client/api';
+import type { Listing } from '@/legacy/client/api';
 import { fill, media, useApp } from '../lib/app';
 import { C, R, Row, Small, Txt } from './kit';
 

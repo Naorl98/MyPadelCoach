@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import type { Me, PublicProfile } from '../../../web/src/client/api';
+import type { Me, PublicProfile } from '@/legacy/client/api';
 import { useApp } from '../lib/app';
 import { Avatar, C, Count, Small, Txt, useDir } from './kit';
 

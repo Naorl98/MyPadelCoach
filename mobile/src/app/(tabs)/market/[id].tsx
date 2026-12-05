@@ -3,8 +3,8 @@
 import { useCallback, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Listing } from '../../../../../web/src/client/api';
-import { ANGLES, type Angle } from '../../../../../web/src/shared/rackets';
+import type { Listing } from '@/legacy/client/api';
+import { ANGLES, type Angle } from '@/legacy/shared/rackets';
 import { ApiError, api, errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Card, Chip, Col, Field, H1, H2, Loading, Notice, Row, Screen, Section, Small, Txt, useDir } from '../../../ui/kit';
 import { PhotoStrip, ZoomModal } from '../../../ui/Gallery';

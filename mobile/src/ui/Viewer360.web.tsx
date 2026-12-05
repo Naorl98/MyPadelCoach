@@ -1,7 +1,7 @@
 // Browser preview of the 360° view: the same bundled page in an iframe, driven by the same messages.
 import { createElement, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import type { Angle } from '../../../web/src/shared/rackets';
+import type { Angle } from '@/legacy/shared/rackets';
 import { VIEWER_HTML } from '../generated/viewerHtml';
 import { themedViewer, useViewerInit, type Viewer360Props } from './viewerInit';
 

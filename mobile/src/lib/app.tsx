@@ -2,9 +2,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Networking, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { DICTS, fill, type Locale, type Strings } from '../../../web/src/client/i18n';
-import { XDICTS, type XStrings } from '../../../web/src/client/strings';
-import type { Who } from '../../../web/src/client/api';
+import { DICTS, fill, type Locale, type Strings } from '@/legacy/client/i18n';
+import { XDICTS, type XStrings } from '@/legacy/client/strings';
+import type { Who } from '@/legacy/client/api';
 import { ApiError, createClient, type TokenStore } from './client';
 
 export { ApiError };

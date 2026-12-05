@@ -1,7 +1,7 @@
 // Another member's profile: follow, message, their clips; block and report under "more".
 import { useCallback, useState } from 'react';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { PublicProfile, ReportReason } from '../../../../../../web/src/client/api';
+import type { PublicProfile, ReportReason } from '@/legacy/client/api';
 import { api, ApiError, errorText, fill, useApp } from '../../../../lib/app';
 import { Btn, Card, Chip, Field, IconBtn, Loading, Notice, Row, Screen, Small, Txt } from '../../../../ui/kit';
 import { confirm } from '../../../../ui/market';

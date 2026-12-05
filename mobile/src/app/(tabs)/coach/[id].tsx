@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { VideoDetail } from '../../../../../web/src/client/api';
+import type { VideoDetail } from '@/legacy/client/api';
 import { ApiError, api, fill, useApp } from '../../../lib/app';
 import { Btn, Card, H2, IconBtn, Loading, Notice, Screen, Small, Txt } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';

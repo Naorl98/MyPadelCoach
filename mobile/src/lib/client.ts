@@ -2,7 +2,7 @@
 // (`mpc_session`). The server is unchanged: the app reads that cookie from the sign-in response, keeps its
 // value in the secure storage of the platform, and sends it back in a Cookie header. Nothing here uses React
 // or React Native, so the same code is exercised by the Node tests against the real server.
-import { ApiError, makeApi, type Requester } from '../../../web/src/client/api';
+import { ApiError, makeApi, type Requester } from '@/legacy/client/api';
 
 export { ApiError };
 export const COOKIE = 'mpc_session';

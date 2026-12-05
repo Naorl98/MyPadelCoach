@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { FollowRequest } from '../../../../../web/src/client/api';
+import type { FollowRequest } from '@/legacy/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Section, Empty, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 

@@ -32,6 +32,12 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      # the app must not reach outside mobile/ (mobile/docs/refactor-baseline.md)
+      - name: Self-contained
+        run: |
+          if grep -rnE "from ['\"](\.\./)+(web|media-service)/|require\(['\"](\.\./)+(web|media-service)/" src test viewer; then
+            echo "::error::The files above import from outside mobile/"; exit 1
+          fi
       - name: Type check
         run: npm run typecheck
       - name: Tests

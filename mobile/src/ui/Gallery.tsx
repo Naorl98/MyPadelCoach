@@ -5,8 +5,8 @@ import { Modal, Pressable, ScrollView, View, useWindowDimensions, type NativeScr
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Listing } from '../../../web/src/client/api';
-import { ANGLES, type Angle } from '../../../web/src/shared/rackets';
+import type { Listing } from '@/legacy/client/api';
+import { ANGLES, type Angle } from '@/legacy/shared/rackets';
 import { fill, media, useApp } from '../lib/app';
 import { C, IconBtn, R, Row, Small, Txt } from './kit';
 

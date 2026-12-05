@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ListedUser } from '../../../../../web/src/client/api';
+import type { ListedUser } from '@/legacy/client/api';
 import { api, ApiError, errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Section, Chip, Empty, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';

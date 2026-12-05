@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import type { VideoListItem } from '../../../../../web/src/client/api';
+import type { VideoListItem } from '@/legacy/client/api';
 import { ApiError, api, fill, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';

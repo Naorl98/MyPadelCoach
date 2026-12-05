@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import type { ConvItem } from '../../../../../web/src/client/api';
+import type { ConvItem } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { Avatar, Btn, C, Count, Empty, H1, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';

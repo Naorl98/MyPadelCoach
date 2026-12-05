@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import type { Mode } from '../../../../../web/src/client/api';
+import type { Mode } from '@/legacy/client/api';
 import { ApiError, api, useApp } from '../../../lib/app';
 import { cancel, canceller, Cancelled, pendingUploadFor, pickVideo, uploadVideo, validateVideo, type Canceller, type PickedVideo } from '../../../lib/videoUpload';
 import { Btn, C, Card, Chip, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';

@@ -8,8 +8,8 @@ import { File, Paths, UploadType } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { ConvItem, Post } from '../../../web/src/client/api';
-import { clock } from '../../../web/src/client/i18n';
+import type { ConvItem, Post } from '@/legacy/client/api';
+import { clock } from '@/legacy/client/i18n';
 import { ApiError, api, client, errorText, media, useApp } from '../lib/app';
 import { Avatar, Btn, C, Card, IconBtn, Loading, Notice, Small, Txt, useDir } from './kit';
 

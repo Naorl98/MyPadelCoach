@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { ConvInfo, ReportReason } from '../../../../../web/src/client/api';
+import type { ConvInfo, ReportReason } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
 import { Avatar, Btn, Section, Chip, Field, H2, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';

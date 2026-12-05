@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-nat
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { VideoPlayer } from 'expo-video';
-import type { Comment, Post } from '../../../../../../web/src/client/api';
+import type { Comment, Post } from '@/legacy/client/api';
 import { ApiError, api, errorText, fill, useApp } from '../../../../lib/app';
 import { Avatar, Btn, C, Card, Field, H2, IconBtn, Loading, Notice, Row, Screen, Section, Small, Txt, useDir } from '../../../../ui/kit';
 import { Clip, LikeBtn, PostHeader, ReportBox, ShareSheet, clock, postLink } from '../../../../ui/feedPost';

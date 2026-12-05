@@ -1,7 +1,7 @@
 // Small pieces shared by the My Coach screens: the one-word state of an analysis, pills, the clock, a progress bar.
 import { View } from 'react-native';
-import type { VideoListItem } from '../../../web/src/client/api';
-import type { XStrings } from '../../../web/src/client/strings';
+import type { VideoListItem } from '@/legacy/client/api';
+import type { XStrings } from '@/legacy/client/strings';
 import { fill } from '../lib/app';
 import { C, Txt } from './kit';
 

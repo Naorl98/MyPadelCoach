@@ -10,7 +10,8 @@ Expo SDK 58 / React Native app for iPhone first, Android compatible. It talks to
 - `src/lib/app.tsx` – server address, language (Hebrew by default, English switch), shared strings, the signed-in member.
 - `src/ui` – components. `Viewer360` shows the website's 360° racket view inside a web view; the photos are downloaded with the session and handed to the page, so the page never needs a session of its own.
 - `brand/` – the icon drawn as code. `npm run build:icons` rewrites the SVGs and the PNGs in `assets/`.
-- Types, strings and the API definition are imported from `../web/src`. `npm run build:viewer` rebuilds the 360° page after a change in `web/src/client/racket3d`.
+- The app is self-contained: nothing in `mobile/` imports from outside it. Types, strings and the API definition that used to come from `../web/src` are copies in `src/legacy/` (temporary, see its README). Import app code through the `@/` alias, which means `src/`.
+- `viewer/` – the 360° racket page. `npm run build:viewer` rebuilds `src/generated/viewerHtml.ts` after a change there.
 
 ## Commands
 

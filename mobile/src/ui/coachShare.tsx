@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import type { ShareItem } from '../../../web/src/client/api';
+import type { ShareItem } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../lib/app';
 import { Btn, C, Card, H2, Notice, Row, Small, Txt, useDir } from './kit';
 import { confirm } from './market';

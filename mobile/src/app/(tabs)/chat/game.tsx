@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import type { Court } from '../../../../../web/src/client/api';
-import { israelToUtc, utcToIsrael } from '../../../../../web/src/shared/time';
-import { GAME_LEVELS } from '../../../../../web/src/shared/venue';
+import type { Court } from '@/legacy/client/api';
+import { israelToUtc, utcToIsrael } from '@/legacy/shared/time';
+import { GAME_LEVELS } from '@/legacy/shared/venue';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
 import { Btn, C, Section, Chip, Field, Notice, Row, Screen, Txt } from '../../../ui/kit';

@@ -2,7 +2,7 @@
 // and the way in. Messages and member names are not available here; the server gives them to members only.
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import type { Venue, VenueCommunity } from '../../../../../web/src/client/api';
+import type { Venue, VenueCommunity } from '@/legacy/client/api';
 import { api, errorText, useApp } from '../../../lib/app';
 import { Btn, Card, H1, Loading, Notice, Row, Screen, Small } from '../../../ui/kit';
 import { VenueActions, VenueDetails, VenueMark, VenueReport, communityLine } from '../../../ui/venue';

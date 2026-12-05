@@ -1,7 +1,7 @@
 // The fixed bottom bar: the order asked for, in Hebrew (from the right edge) and in English (from the left edge).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { XDICTS } from '../../web/src/client/strings';
+import { XDICTS } from '../src/legacy/client/strings';
 import { TAB_ORDER, barRow, visualOrder } from '../src/lib/tabs';
 
 test('in Hebrew the bar reads from the right edge: second hand, my coach, add, feed, chat', () => {

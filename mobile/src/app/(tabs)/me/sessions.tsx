@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import type { SessionItem } from '../../../../../web/src/client/api';
+import type { SessionItem } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { Btn, C, Section, Loading, Notice, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { confirm } from '../../../ui/market';

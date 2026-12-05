@@ -6,7 +6,7 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import type { Court } from '../../../../../web/src/client/api';
+import type { Court } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { Btn, C, Section, Chip, Field, H2, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { FEED_MAX_FILE, clock, uploadPostFile } from '../../../ui/feedPost';

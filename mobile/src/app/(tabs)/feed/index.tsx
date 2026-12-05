@@ -4,7 +4,7 @@ import { Pressable, Share, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import type { Post } from '../../../../../web/src/client/api';
+import type { Post } from '@/legacy/client/api';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { Btn, C, Chip, Empty, H1, IconBtn, Loading, Notice, Row, Screen, Small, Txt, useDir } from '../../../ui/kit';
 import { TopBar } from '../../../ui/TopBar';
