@@ -33,6 +33,8 @@
     "@resvg/resvg-wasm": "^2.6.2",
     "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
@@ -44,7 +46,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "build:viewer": "cd ../web && node scripts/build-viewer-embed.mjs",
-    "build:icons": "node brand/generate.mjs"
+    "build:icons": "node brand/generate.mjs",
+    "lint": "expo lint"
   },
   "private": true
 }

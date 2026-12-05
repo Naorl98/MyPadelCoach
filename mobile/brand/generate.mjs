@@ -8,6 +8,7 @@
 // Colours: the icon is the accent (deep green) with the mark in white; inside the app and on the splash screen the
 // mark is the accent on paper. The Android adaptive background is the solid colour BG
 // (app.json android.adaptiveIcon.backgroundColor).
+import { Buffer } from 'node:buffer';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';

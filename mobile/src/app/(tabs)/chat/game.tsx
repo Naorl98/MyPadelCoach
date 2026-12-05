@@ -8,7 +8,7 @@ import { israelToUtc, utcToIsrael } from '../../../../../web/src/shared/time';
 import { GAME_LEVELS } from '../../../../../web/src/shared/venue';
 import { api, errorText, fill, useApp } from '../../../lib/app';
 import { LOCAL } from '../../../lib/strings';
-import { Btn, C, Section, Chip, Field, Notice, Row, Screen, Small, Txt } from '../../../ui/kit';
+import { Btn, C, Section, Chip, Field, Notice, Row, Screen, Txt } from '../../../ui/kit';
 
 export default function GameForm() {
   const p = useLocalSearchParams<{ conv: string; game?: string; courtId?: string; courtName?: string; at?: string; capacity?: string; note?: string; venue?: string; courtNo?: string; level?: string }>();
